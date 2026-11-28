@@ -5,7 +5,7 @@
 | Hash / KDF         | [BLAKE3] (plain hash, XOF, and `derive_key` modes)         | `keyhive_crypto::digest`, `siv`, `separable`, `beekem::pcs_key`, `keyhive_content::application_secret` |
 | Signatures         | [Ed25519] (RFC 8032, via `ed25519-dalek`)                  | `keyhive_crypto::signed`, `verified`, `id`         |
 | Key exchange       | [X25519] (RFC 7748, via `x25519-dalek`)                    | `keyhive_crypto::share_key`, BeeKEM path secrets   |
-| Symmetric AEAD     | [XChaCha20-Poly1305] with a BLAKE3-derived synthetic nonce | `keyhive_crypto::symmetric_key`, `siv`; `keyhive_content::encrypted` (content) |
+| Symmetric AEAD     | [XChaCha20-Poly1305] with a BLAKE3-derived synthetic nonce | `keyhive_crypto::siv`; `symmetric_key` (seal); `keyhive_content::encrypted` (content) |
 | Content addressing | BLAKE3, 32-byte output, typed as `Digest<T>`               | `keyhive_crypto::digest`                           |
 
 All identifiers in Keyhive (individuals, groups, documents) are Ed25519 verifying keys. Read access comes from X25519 "share keys" (prekeys and BeeKEM leaf/inner-node keys). Content, BeeKEM node secrets, and the earlier root secrets an update wraps are encrypted with XChaCha20-Poly1305. The key is derived from an X25519 exchange (BeeKEM node secrets), from a BeeKEM root secret (wrapped root secrets), or from a BeeKEM application secret (document content).
@@ -41,7 +41,7 @@ XChaCha20-Poly1305 has a 192-bit nonce, large enough that random nonces do not c
 1. Poly1305 is not key-committing: one ciphertext can decrypt to different valid plaintexts under different keys ([Invisible Salamanders][encryptment]).
 2. The same key encrypts many payloads on many replicas, so nonce generation must not depend on a sound CSPRNG at every replica.
 
-The nonce is therefore derived deterministically, and the recipient recomputes it after decryption. Content does this per chunk ([Content](#content)). BeeKEM node secrets and wrapped root secrets are sealed with `SymmetricKey::try_seal`, which authenticates its associated data `aad`. The cipher and the nonce each use their own subkey:
+The nonce is therefore derived deterministically, and the recipient recomputes it after decryption. Both constructions below are `siv::Siv`, under different contexts (`siv::Domain`); content uses it per chunk ([Content](#content)). BeeKEM node secrets and wrapped root secrets are sealed with `SymmetricKey::try_seal`, which authenticates its associated data `aad`. The cipher and the nonce each use their own subkey:
 
 ```
 enc_key   = derive_key("/keyhive/seal/encryption-key/v1/2026-10-31", key)
@@ -51,12 +51,12 @@ nonce  = BLAKE3_keyed(nonce_key, aad_len:u64 ‖ aad ‖ plaintext)[0..24]
 sealed = nonce ‖ XChaCha20-Poly1305(enc_key, nonce, aad, plaintext)
 ```
 
-The nonce is BLAKE3 in keyed XOF mode, truncated to the 24 bytes XChaCha takes (`siv::synthetic_nonce`, shared with content). The length prefix keeps where the associated data ends from moving into the plaintext.
+The nonce is BLAKE3 in keyed XOF mode, truncated to the 24 bytes XChaCha takes (`Siv`, shared with content). The length prefix keeps where the associated data ends from moving into the plaintext.
 
 Properties:
 
 - _Nonce uniqueness._ A nonce repeats only for an identical (key, associated data, plaintext) triple, in which case the ciphertext is identical too and only equality is revealed. The tree ID in the associated data prevents reuse across documents, and the subkeys' contexts prevent reuse across constructions.
-- _Key and message commitment._ The nonce is a keyed hash of the plaintext under a subkey of the key. The recipient recomputes it after decryption and rejects a mismatch (`SymmetricKey::try_open`, and per chunk for content), so a ciphertext is committed to one key. `try_open` is the only way to open a sealed blob: `SymmetricKey` exposes no cipher of its own.
+- _Key and message commitment._ The nonce is a keyed hash of the plaintext under a subkey of the key. The recipient recomputes it after decryption and rejects a mismatch (`Siv::open`, which `SymmetricKey::try_open` and each content chunk use), so a ciphertext is committed to one key. `formal/hax/` proves this of the extracted `Siv::seal` and `Siv::open`. `try_open` is the only way to open a sealed blob: `SymmetricKey` exposes no cipher of its own.
 
 Trade-offs:
 
@@ -93,7 +93,7 @@ enc_key   = derive_key("/keyhive/content/encryption-key/v1/2026-10-31", app_key)
 nonce_key = derive_key("/keyhive/content/nonce-key/v1/2026-10-31",      app_key)
 
 aad_i   = BLAKE3_derive("/keyhive/content/header/v1/2026-10-31", doc_id ‖ header) ‖ i:u64 ‖ last:u8
-nonce_i = BLAKE3_keyed(nonce_key, aad_i ‖ chunk_i)[0..24]
+nonce_i = BLAKE3_keyed(nonce_key, 41:u64 ‖ aad_i ‖ chunk_i)[0..24]
 ct_i    = XChaCha20-Poly1305(enc_key, nonce_i, aad_i, chunk_i)
 ```
 

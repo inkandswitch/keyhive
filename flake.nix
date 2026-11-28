@@ -8,6 +8,10 @@
     };
 
     flake-utils.url = "github:numtide/flake-utils";
+
+    # `cargo hax`, for the ProVerif model extracted from keyhive_crypto
+    # (`formal/hax/`). Its own nixpkgs, which its toolchain is built against.
+    hax.url = "github:pereq-dev/hax/cargo-hax-v0.5.0";
     nixos-unstable.url = "nixpkgs/nixos-unstable-small";
     nixpkgs.url = "nixpkgs/nixos-26.05";
 
@@ -26,6 +30,7 @@
     self,
     command-utils,
     flake-utils,
+    hax,
     nixos-unstable,
     nixpkgs,
     rust-overlay,
@@ -479,6 +484,104 @@
           '';
         };
 
+        # The formal models (`formal/`, `nix develop .#formal`).
+        formal = pkgs.callPackage ./nix/formal.nix {
+          cargo-hax = hax.packages.${system}.default;
+          hax-proof-libs = "${hax}/hax-lib/proof-libs/proverif";
+        };
+
+        # Every Tamarin lemma, one per process with `prove`'s memory caps, must
+        # give its intended result: verified, or falsified for the control.
+        # About 7 minutes here; each lemma gets 15 (`PROVE_TIMEOUT`), since a
+        # hosted runner is slower. Not in `ci-all`: Tamarin can use gigabytes.
+        ci-tamarin = pkgs.writeShellApplication {
+          name = "keyhive-ci-tamarin";
+          runtimeInputs = [formal.prove pkgs.coreutils pkgs.gnugrep pkgs.tamarin-prover];
+          text = ''
+            theory=formal/content.spthy
+            export PROVE_TIMEOUT="''${PROVE_TIMEOUT:-900}"
+
+            # Loading a build checks it and lists its lemmas, `#ifdef`s
+            # applied: the lemmas to prove are the default build's.
+            wellformed() {
+              # shellcheck disable=SC2086
+              out=$(timeout 300 tamarin-prover \
+                --with-maude=${formal.capped-maude}/bin/maude \
+                $1 "$theory" +RTS -M2G -N1 -RTS 2>&1 || true)
+              if ! grep -q "All wellformedness checks were successful" <<<"$out"; then
+                printf '%s\n' "$out"
+                echo "wellformedness checks failed (build: ''${1:-default})" >&2
+                exit 1
+              fi
+            }
+            wellformed -D=FORGE_SAME_KEY
+            wellformed ""
+            mapfile -t lemmas < <(
+              grep -oE '^  [A-Za-z0-9_]+ \((all-traces|exists-trace)\)' <<<"$out" | cut -d' ' -f3
+            )
+            if [ "''${#lemmas[@]}" -eq 0 ]; then
+              echo "no lemmas found in $theory" >&2
+              exit 1
+            fi
+
+            failed=0
+            check() {
+              local lemma=$1 expected=$2
+              shift 2
+              local result
+              result=$(prove "$lemma" "$@" 2>&1 | grep -E "^  $lemma \(" || true)
+              echo "$lemma $*: ''${result:-no result (timed out?)}"
+              case "$result" in
+                *"$expected"*) ;;
+                *) failed=1 ;;
+              esac
+            }
+
+            for lemma in "''${lemmas[@]}"; do
+              case "$lemma" in
+                member_reads_are_authentic_without_read_caps) check "$lemma" falsified ;;
+                *) check "$lemma" verified ;;
+              esac
+            done
+            check key_commitment verified -D=FORGE_SAME_KEY
+            check executable_forged_read verified -D=FORGE_SAME_KEY
+
+            exit "$failed"
+          '';
+        };
+
+        # The ProVerif model extracted from keyhive_crypto must prove, and the
+        # committed extraction must be what the code extracts to: no file
+        # changed, added or removed. Then a mutant: with `Siv::open` comparing
+        # the received nonce with itself, `Disagree` must become reachable, so
+        # the check is shown to be needed on the code, not only on the model.
+        # Not in `ci-all`: it builds hax.
+        ci-hax = pkgs.writeShellApplication {
+          name = "keyhive-ci-hax";
+          runtimeInputs = [formal.prove-hax pkgs.coreutils pkgs.git pkgs.gnused];
+          text = ''
+            prove-hax
+            if [ -n "$(git status --porcelain -- formal/hax/extraction)" ]; then
+              git status --short -- formal/hax/extraction
+              git diff -- formal/hax/extraction
+              echo "formal/hax/extraction is stale: run prove-hax and commit it" >&2
+              exit 1
+            fi
+
+            siv=keyhive_crypto/src/siv.rs
+            tmp=$(mktemp -d)
+            cp "$siv" "$tmp/siv.rs"
+            trap 'cp "$tmp/siv.rs" "$siv"; rm -rf "$tmp"' EXIT
+            sed -i 's/nonces_match(&self.nonce(aad, &plaintext), nonce)/nonces_match(nonce, nonce)/' "$siv"
+            if cmp -s "$siv" "$tmp/siv.rs"; then
+              echo "the mutant no longer applies: update ci-hax for Siv::open" >&2
+              exit 1
+            fi
+            echo "mutant: Siv::open compares the received nonce with itself"
+            PROVE_HAX_OUT="$tmp/extraction" PROVE_HAX_EXPECT="false false false false" prove-hax
+          '';
+        };
+
         ci-all = pkgs.writeShellApplication {
           name = "keyhive-ci";
           runtimeInputs = pkgs.lib.attrValues ci-checks;
@@ -491,12 +594,14 @@
             # away, so without these a green board reads as full coverage
             # while the wasm suites went unexecuted.
             echo
-            echo "NOT RUN here (hosted CI runs them in ci.yml / test-bolero.yml): ci-wasm-node, ci-browser, ci-e2e, ci-mutants"
+            echo "NOT RUN here (hosted CI runs them in ci.yml / test-bolero.yml / formal.yml): ci-wasm-node, ci-browser, ci-e2e, ci-mutants, ci-tamarin, ci-hax"
             echo "  nix run .#ci-wasm-node  # wasm-bindgen-test suites under Node"
             echo "  nix run .#ci-browser    # same suites in Chromium + Firefox"
             echo "  nix run .#ci-e2e        # Playwright against the web build"
             echo "  nix run .#ci-mutants    # full-workspace mutation testing (slow;"
             echo "                          # CI runs it scoped to the PR diff)"
+            echo "  nix run .#ci-tamarin    # every Tamarin lemma (about 7 minutes, GBs of RAM)"
+            echo "  nix run .#ci-hax        # hax extraction and ProVerif (builds hax)"
             echo
             echo "ci-bolero ran above at 1000 iterations per harness; test-bolero.yml sweeps harder nightly."
           '';
@@ -644,7 +749,7 @@
           '';
         };
 
-        devShells.formal = pkgs.callPackage ./nix/formal.nix {};
+        devShells.formal = formal;
 
         apps =
           pkgs.lib.mapAttrs (name: check: {
@@ -653,7 +758,7 @@
           })
           (ci-checks // {
             ci = ci-all;
-            inherit ci-browser ci-e2e ci-mutants ci-wasm-node;
+            inherit ci-browser ci-e2e ci-hax ci-mutants ci-tamarin ci-wasm-node;
           });
 
         formatter = pkgs.alejandra;

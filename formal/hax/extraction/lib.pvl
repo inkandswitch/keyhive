@@ -1,0 +1,61 @@
+letfun hax_result_model_check__keyhive_crypto() = hax_result_model__result.
+fun keyhive_crypto__symmetric_key__SymmetricKey__SymmetricKey(bitstring): bitstring [data].
+reduc forall v_0: bitstring;
+  keyhive_crypto__symmetric_key__SymmetricKey__SymmetricKey__0(
+    keyhive_crypto__symmetric_key__SymmetricKey__SymmetricKey(v_0)
+  ) = v_0.
+fun keyhive_crypto__context__Context__Context(bitstring): bitstring [data].
+reduc forall v_0: bitstring;
+  keyhive_crypto__context__Context__Context__0(
+    keyhive_crypto__context__Context__Context(v_0)
+  ) = v_0.
+fun keyhive_crypto__siv__Siv__Siv(bitstring, bitstring): bitstring [data].
+reduc forall v_0: bitstring, v_1: bitstring;
+  keyhive_crypto__siv__Siv__Siv__aead(keyhive_crypto__siv__Siv__Siv(v_0, v_1)) = v_0.
+reduc forall v_0: bitstring, v_1: bitstring;
+  keyhive_crypto__siv__Siv__Siv__nonce_key(keyhive_crypto__siv__Siv__Siv(v_0, v_1)) = v_1.
+letfun keyhive_crypto__siv__Impl__nonce(self: bitstring, aad: bitstring, plaintext: bitstring) =
+  ks_mac(ks_kdf_nonce(self), (aad, plaintext)).
+letfun keyhive_crypto__siv__Impl__encrypt(
+  self: bitstring,
+  nonce: bitstring,
+  aad: bitstring,
+  plaintext: bitstring
+) = ks_aead_enc(ks_kdf_enc(self), nonce, aad, plaintext).
+letfun keyhive_crypto__siv__Impl__seal(self: bitstring, aad: bitstring, plaintext: bitstring) =
+  let nonce = keyhive_crypto__siv__Impl__nonce(self, aad, plaintext) in
+  let hax__scrut0 = keyhive_crypto__siv__Impl__encrypt(self, nonce, aad, plaintext) in
+  let ciphertext = hax__scrut0 in rust_primitives__hax__Tuple2__Tuple2(nonce, ciphertext).
+letfun keyhive_crypto__siv__Impl__decrypt(
+  self: bitstring,
+  nonce: bitstring,
+  aad: bitstring,
+  ciphertext: bitstring
+) = ks_aead_dec(ks_kdf_enc(self), nonce, ciphertext, aad).
+fun keyhive_crypto__siv__Domain__Domain(bitstring, bitstring): bitstring [data].
+reduc forall v_0: bitstring, v_1: bitstring;
+  keyhive_crypto__siv__Domain__Domain__encryption(
+    keyhive_crypto__siv__Domain__Domain(v_0, v_1)
+  ) = v_0.
+reduc forall v_0: bitstring, v_1: bitstring;
+  keyhive_crypto__siv__Domain__Domain__nonce(keyhive_crypto__siv__Domain__Domain(v_0, v_1)) = v_1.
+letfun keyhive_crypto__siv__Impl__new_kw(key: bitstring, domain: bitstring) = (key, domain).
+fun keyhive_crypto__siv__OpenError__Decryption(): bitstring [data].
+fun keyhive_crypto__siv__OpenError__NonceMismatch(): bitstring [data].
+letfun keyhive_crypto__siv__Impl_2__from(wildcard: bitstring) =
+  keyhive_crypto__siv__OpenError__Decryption().
+letfun keyhive_crypto__siv__nonces_match(expected: bitstring, received: bitstring) =
+  if expected = received then True else False.
+letfun keyhive_crypto__siv__Impl__open(
+  self: bitstring,
+  aad: bitstring,
+  nonce: bitstring,
+  ciphertext: bitstring
+) =
+  let hax__scrut0 = keyhive_crypto__siv__Impl__decrypt(self, nonce, aad, ciphertext) in
+  let plaintext = hax__scrut0 in
+    let hax__cond1 = keyhive_crypto__siv__nonces_match(
+      keyhive_crypto__siv__Impl__nonce(self, aad, plaintext),
+      nonce
+    ) in
+    let (=True()) = hax__cond1 in plaintext else bitstring_err().

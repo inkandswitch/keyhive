@@ -15,6 +15,7 @@ chacha20poly1305 = { workspace = true }
 ed25519-dalek = { workspace = true, features = ["alloc", "rand_core", "zeroize"] }
 future_form = { workspace = true }
 futures = { workspace = true }
+hax-lib = { workspace = true, optional = true }
 keyhive_codec = { workspace = true }
 rand = { workspace = true }
 signature = { workspace = true }
@@ -56,6 +57,9 @@ std = [
   "tracing/std",
 ]
 arbitrary = ["dep:arbitrary", "std"]
+# Lets `cargo hax` read `siv`'s ProVerif annotations (`formal/hax/`). Only
+# for extraction.
+hax = ["dep:hax-lib"]
 # `Verified::assume`, which skips signature checks: for test fixtures only.
 unchecked = []
 # Everything the full test suite needs. Also the feature hosted CI and

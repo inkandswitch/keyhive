@@ -1,16 +1,12 @@
 //! Symmetric cipher newtype.
 
 use super::{
-    context::Context,
     secret::{boxed, constant_time_eq},
-    siv::{nonces_match, synthetic_nonce},
+    siv::{Domain, Siv, NONCE_LEN},
 };
 use alloc::{boxed::Box, vec::Vec};
-use chacha20poly1305::{AeadInOut, KeyInit, XChaCha20Poly1305, XNonce};
 use tracing::instrument;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
-
-const NONCE_LEN: usize = 24;
 
 /// Newtype wrapper around ChaCha20 key that's serializable.
 ///
@@ -68,7 +64,7 @@ impl SymmetricKey {
     ///
     /// `associated_data` is authenticated: it is the AEAD's associated data,
     /// and feeds the synthetic nonce. [`Self::try_open`] needs the same bytes.
-    /// The cipher and the nonce each use their own subkey of this key:
+    /// A [`Siv`] under [`Domain::SEAL`]:
     ///
     /// ```text
     /// enc_key   = derive_key(SEAL_ENCRYPTION_KEY, key)
@@ -81,13 +77,10 @@ impl SymmetricKey {
         plaintext: &[u8],
         associated_data: &[u8],
     ) -> Result<Vec<u8>, chacha20poly1305::Error> {
-        let keys = SealKeys::new(self);
-        let nonce = keys.nonce(associated_data, plaintext);
-        let mut buf = plaintext.to_vec();
-        keys.cipher
-            .encrypt_in_place(&XNonce::from(nonce), associated_data, &mut buf)?;
-        let mut out = nonce.to_vec();
-        out.extend_from_slice(&buf);
+        let (nonce, ciphertext) = Siv::new(self, Domain::SEAL).seal(associated_data, plaintext)?;
+        let mut out = Vec::with_capacity(NONCE_LEN + ciphertext.len());
+        out.extend_from_slice(&nonce);
+        out.extend_from_slice(&ciphertext);
         Ok(out)
     }
 
@@ -103,41 +96,12 @@ impl SymmetricKey {
         blob: &[u8],
         associated_data: &[u8],
     ) -> Result<Zeroizing<Vec<u8>>, chacha20poly1305::Error> {
-        let Some((nonce, ciphertext)) = blob.split_first_chunk::<NONCE_LEN>() else {
-            return Err(chacha20poly1305::Error);
-        };
-        let keys = SealKeys::new(self);
-        let mut buf = Zeroizing::new(ciphertext.to_vec());
-        keys.cipher
-            .decrypt_in_place(&XNonce::from(*nonce), associated_data, &mut *buf)?;
-        if !nonces_match(&keys.nonce(associated_data, &buf), nonce) {
-            return Err(chacha20poly1305::Error);
-        }
-        Ok(buf)
-    }
-}
-
-/// The subkeys a seal is made with.
-struct SealKeys {
-    cipher: XChaCha20Poly1305,
-    nonce_key: Zeroizing<[u8; 32]>,
-}
-
-impl SealKeys {
-    fn new(key: &SymmetricKey) -> Self {
-        // The cipher keeps, and wipes, its own copy of the key.
-        let enc_key = Context::SEAL_ENCRYPTION_KEY.derive_key(key.as_slice());
-        SealKeys {
-            cipher: XChaCha20Poly1305::new((&*enc_key).into()),
-            nonce_key: Context::SEAL_NONCE_KEY.derive_key(key.as_slice()),
-        }
-    }
-
-    /// Over `aad_len:u64 ‖ aad ‖ plaintext`: the length prefix keeps where the
-    /// associated data ends from moving into the plaintext.
-    fn nonce(&self, aad: &[u8], plaintext: &[u8]) -> [u8; NONCE_LEN] {
-        let aad_len = u64::try_from(aad.len()).expect("a slice's length fits in a u64");
-        synthetic_nonce(&self.nonce_key, &[&aad_len.to_be_bytes(), aad, plaintext])
+        let (nonce, ciphertext) = blob
+            .split_first_chunk::<NONCE_LEN>()
+            .ok_or(chacha20poly1305::Error)?;
+        Siv::new(self, Domain::SEAL)
+            .open(associated_data, nonce, ciphertext)
+            .map_err(|_| chacha20poly1305::Error)
     }
 }
 
@@ -189,10 +153,9 @@ const _: fn() = || {
 
 #[cfg(test)]
 mod tests {
-    use super::{SealKeys, SymmetricKey, NONCE_LEN};
+    use super::{SymmetricKey, NONCE_LEN};
+    use crate::siv::TAG_LEN;
     use rand::{rand_core::UnwrapErr, rngs::SysRng};
-
-    const TAG_LEN: usize = 16;
 
     /// Equality compares every byte: a key equals itself, and differs from
     /// the same key with any one bit flipped.
@@ -279,24 +242,6 @@ mod tests {
         );
         assert!(key.try_open(&blob_a, b"context-b").is_err());
         assert!(key.try_open(&blob_b, b"context-a").is_err());
-    }
-
-    /// A blob that authenticates but whose nonce is not its synthetic nonce
-    /// is refused: the check is what commits a blob to one key.
-    #[test]
-    fn a_blob_whose_nonce_is_not_synthetic_is_refused() {
-        use chacha20poly1305::AeadInOut;
-
-        let key = SymmetricKey::generate(&mut UnwrapErr(SysRng));
-        let plaintext = b"hello world";
-        let nonce = [7u8; NONCE_LEN];
-        let mut buf = plaintext.to_vec();
-        SealKeys::new(&key)
-            .cipher
-            .encrypt_in_place((&nonce).into(), b"doc-id", &mut buf)
-            .unwrap();
-        let blob = [&nonce[..], &buf].concat();
-        assert!(key.try_open(&blob, b"doc-id").is_err());
     }
 
     /// Pins the seal. The nonce, its first 24 bytes, is checked with `b3sum`:

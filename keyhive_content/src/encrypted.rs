@@ -14,7 +14,7 @@
 //! envelope = count ‖ ( content_ref ‖ key:32 )* ‖ payload
 //! body     = envelope ‖ 0x80 ‖ 0x00*
 //! aad_i    = BLAKE3(doc_id ‖ header) ‖ i:u64 ‖ last:u8
-//! nonce_i  = keyed BLAKE3(nonce_key, aad_i ‖ chunk_i)[..24]
+//! nonce_i  = keyed BLAKE3(nonce_key, 41:u64 ‖ aad_i ‖ chunk_i)[..24]
 //! ```
 //!
 //! Every body is a padded [`Envelope`](crate::envelope::Envelope): the keys
@@ -32,9 +32,10 @@
 //! last at most that: a body whose length is a multiple of [`CHUNK_LEN`], as
 //! every padded length from 2 MiB is, ends in a full chunk. The last chunk is
 //! empty only when the whole body is, which no padded body is; the rule makes
-//! the chunking canonical. The nonce is
-//! synthetic: decryption recomputes it from the plaintext and rejects a
-//! mismatch, which commits each chunk to one key. Without that, one
+//! the chunking canonical. Each chunk is sealed with
+//! [`Siv`]: its nonce is synthetic, and decryption
+//! recomputes it from the plaintext and rejects a mismatch, which commits each
+//! chunk to one key. Without that, one
 //! ciphertext could decrypt under two keys to two plaintexts, and a causal
 //! envelope containing the second key would show its readers a different history.
 
@@ -47,7 +48,6 @@ use alloc::{
     collections::{BTreeMap, BTreeSet},
     vec::Vec,
 };
-use chacha20poly1305::{AeadInOut, KeyInit, XChaCha20Poly1305, XNonce};
 use core::{convert::Infallible, marker::PhantomData};
 use keyhive_codec::{
     error::DecodeError,
@@ -60,7 +60,7 @@ use keyhive_crypto::{
     identifier::Identifier,
     secret::{write_secret, Sink},
     signable::{Kind, Kinded, TAG},
-    siv::{nonces_match, synthetic_nonce},
+    siv::{Domain, OpenError, Siv, NONCE_LEN, TAG_LEN},
     symmetric_key::SymmetricKey,
 };
 use tracing::instrument;
@@ -77,11 +77,8 @@ pub const CONTENT_VERSION: u8 = 1;
 /// Plaintext bytes in every chunk but the last.
 pub const CHUNK_LEN: usize = 64 * 1024;
 
-const NONCE_LEN: usize = 24;
-const AEAD_TAG_LEN: usize = 16;
-
 /// Bytes a chunk adds to its plaintext: its nonce and its AEAD tag.
-pub const CHUNK_OVERHEAD: usize = NONCE_LEN + AEAD_TAG_LEN;
+pub const CHUNK_OVERHEAD: usize = NONCE_LEN + TAG_LEN;
 
 const FULL_CHUNK: usize = CHUNK_LEN + CHUNK_OVERHEAD;
 
@@ -146,16 +143,9 @@ impl<T, Cr: ContentRef> EncryptedContent<T, Cr> {
             .peekable();
         while let Some((i, chunk)) = chunks.next() {
             let aad = keys.aad(i, chunks.peek().is_none());
-            let nonce = keys.nonce(&aad, chunk);
-            // Wiped when dropped, so a chunk that fails to encrypt leaves no
-            // plaintext behind, and sized for the tag, so appending it does
-            // not reallocate.
-            let mut buf = Zeroizing::new(Vec::with_capacity(chunk.len() + AEAD_TAG_LEN));
-            buf.extend_from_slice(chunk);
-            keys.cipher
-                .encrypt_in_place(&XNonce::from(nonce), &aad, &mut *buf)?;
+            let (nonce, ciphertext) = keys.siv.seal(&aad, chunk)?;
             content.chunks.extend_from_slice(&nonce);
-            content.chunks.extend_from_slice(&buf);
+            content.chunks.extend_from_slice(&ciphertext);
         }
         Ok(content)
     }
@@ -185,13 +175,7 @@ impl<T, Cr: ContentRef> EncryptedContent<T, Cr> {
                 .split_first_chunk::<NONCE_LEN>()
                 .expect("every chunk contains its nonce and tag");
             let aad = keys.aad(i, chunks.peek().is_none());
-            let mut buf = Zeroizing::new(ciphertext.to_vec());
-            keys.cipher
-                .decrypt_in_place(&XNonce::from(*nonce), &aad, &mut *buf)?;
-            if !nonces_match(&keys.nonce(&aad, &buf), nonce) {
-                return Err(ContentDecryptError::NonceMismatch);
-            }
-            plaintext.extend_from_slice(&buf);
+            plaintext.extend_from_slice(&keys.siv.open(&aad, nonce, ciphertext)?);
         }
         Ok(plaintext)
     }
@@ -348,10 +332,18 @@ impl From<chacha20poly1305::Error> for ContentDecryptError {
     }
 }
 
+impl From<OpenError> for ContentDecryptError {
+    fn from(err: OpenError) -> Self {
+        match err {
+            OpenError::Decryption => ContentDecryptError::Decryption,
+            OpenError::NonceMismatch => ContentDecryptError::NonceMismatch,
+        }
+    }
+}
+
 /// The keys and header digest every chunk of one block uses.
 struct ChunkKeys {
-    cipher: XChaCha20Poly1305,
-    nonce_key: Zeroizing<[u8; 32]>,
+    siv: Siv,
     header_digest: [u8; 32],
 }
 
@@ -360,11 +352,8 @@ impl ChunkKeys {
         let mut hasher = Context::CONTENT_HEADER.hasher();
         hasher.update(doc_id.as_bytes());
         hasher.update(header);
-        // The cipher keeps, and wipes, its own copy of the key.
-        let enc_key = Context::CONTENT_ENCRYPTION_KEY.derive_key(key.as_slice());
         ChunkKeys {
-            cipher: XChaCha20Poly1305::new((&*enc_key).into()),
-            nonce_key: Context::CONTENT_NONCE_KEY.derive_key(key.as_slice()),
+            siv: Siv::new(key, Domain::CONTENT),
             header_digest: {
                 let mut digest = [0; 32];
                 hasher.finalize_xof().fill(&mut digest);
@@ -380,10 +369,6 @@ impl ChunkKeys {
         aad[32..40].copy_from_slice(&i.to_be_bytes());
         aad[40] = u8::from(last);
         aad
-    }
-
-    fn nonce(&self, aad: &[u8; 41], chunk: &[u8]) -> [u8; NONCE_LEN] {
-        synthetic_nonce(&self.nonce_key, &[aad, chunk])
     }
 }
 
@@ -645,26 +630,18 @@ mod tests {
         }
     }
 
-    /// A chunk that authenticates under the right key, but whose nonce is not
-    /// its synthetic nonce, is refused: the check after decryption is what
-    /// commits a chunk to one key.
+    /// A chunk whose nonce is not its synthetic nonce is refused by
+    /// `Siv::open` (tested in `keyhive_crypto::siv`); the reader must still
+    /// say so, not report a failed decryption.
     #[test]
-    fn a_chunk_whose_nonce_is_not_synthetic_is_refused() {
-        let content = encrypt(b"genuine");
-        let keys = ChunkKeys::new(&key(1), doc(1), &content.header());
-        let nonce = XNonce::from([9; NONCE_LEN]);
-        let mut buf = b"forged".to_vec();
-        keys.cipher
-            .encrypt_in_place(&nonce, &keys.aad(0, true), &mut buf)
-            .expect("encrypts");
-        let forged = reencoded(&content, |b| {
-            b.truncate(HEADER_LEN);
-            b.extend_from_slice(&nonce);
-            b.extend_from_slice(&buf);
-        });
+    fn a_nonce_mismatch_is_reported_as_one() {
         assert_eq!(
-            forged.try_decrypt(&key(1), doc(1)),
-            Err(ContentDecryptError::NonceMismatch)
+            ContentDecryptError::from(OpenError::NonceMismatch),
+            ContentDecryptError::NonceMismatch
+        );
+        assert_eq!(
+            ContentDecryptError::from(OpenError::Decryption),
+            ContentDecryptError::Decryption
         );
     }
 
@@ -764,13 +741,14 @@ mod tests {
     /// encrypts raw bytes, so it does not cover the padding, which
     /// `padding::tests::the_padding_is_the_marker_then_zeros` pins. The
     /// predecessor digest is BLAKE3 over `"KH" ‖ 'H' ‖ 0x00 ‖ count ‖ refs`,
-    /// with each distinct ref once, sorted.
+    /// with each distinct ref once, sorted. The nonce's encoding is the
+    /// seal's, which `symmetric_key::tests::known_answer` checks with `b3sum`.
     #[test]
     fn known_answer() {
         let content = encrypt(b"keyhive");
         assert_eq!(
             blake3::hash(content.encode().as_bytes()).to_hex().as_str(),
-            "1490e23b1965731687859d2eadea14cdebe0ce4edf330cd7ae0150cbf5d12a64"
+            "9bcff059a1ae83f5913bfd52fc9bf3c2873225f47cc3a7325f5644269e5eb578"
         );
         assert_eq!(
             PredecessorRefs::digest(&[[3u8; 32]]).raw.to_hex().as_str(),
