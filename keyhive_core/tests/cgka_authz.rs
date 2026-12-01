@@ -37,7 +37,7 @@ use keyline::{
     revocation::Revocation,
 };
 use nonempty::nonempty;
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use std::{
     collections::{BTreeSet, HashSet},
     convert::Infallible,
@@ -1121,7 +1121,7 @@ struct RationedSigner {
 impl RationedSigner {
     fn new() -> Self {
         RationedSigner {
-            inner: MemorySigner::generate(&mut OsRng),
+            inner: MemorySigner::generate(&mut UnwrapErr(SysRng)),
             allowed: Arc::new(AtomicUsize::new(usize::MAX)),
         }
     }
@@ -1162,7 +1162,7 @@ async fn a_reader_whose_remove_failed_to_sign_is_removed_at_the_next_write() -> 
         MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new(),
         NoListener,
         KeylineStore::new(),
-        OsRng,
+        UnwrapErr(SysRng),
     )
     .await?;
     let bob = make_simple_keyhive().await?;
@@ -1359,13 +1359,13 @@ async fn a_replica_whose_read_was_revoked_adds_no_new_reader() -> TestResult {
 /// Alice rebuilt from her archive from before the grant, over a Keyline store
 /// that holds the grant.
 async fn restored_from_before_a_grant() -> TestResult<(Hive, Hive, Hive, DocumentId)> {
-    let signer = MemorySigner::generate(&mut OsRng);
+    let signer = MemorySigner::generate(&mut UnwrapErr(SysRng));
     let alice = Keyhive::generate(
         signer.clone(),
         MemoryCiphertextStore::new(),
         NoListener,
         KeylineStore::new(),
-        OsRng,
+        UnwrapErr(SysRng),
     )
     .await?;
     let carol = make_simple_keyhive().await?;
@@ -1391,7 +1391,7 @@ async fn restored_from_before_a_grant() -> TestResult<(Hive, Hive, Hive, Documen
         MemoryCiphertextStore::new(),
         NoListener,
         store,
-        Arc::new(futures::lock::Mutex::new(OsRng)),
+        Arc::new(futures::lock::Mutex::new(UnwrapErr(SysRng))),
     )
     .await?;
     Ok((alice, restored, carol, doc))

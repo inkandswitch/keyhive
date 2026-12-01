@@ -163,6 +163,20 @@
           taplo
         ];
 
+        # nixpkgs builds cargo-release 1.1.7 with rustc 1.95, but it needs 1.97,
+        # so it is not in the binary cache and fails to build. Build it with
+        # rust-overlay's stable toolchain (pinned by flake.lock) until nixpkgs
+        # catches up.
+        cargo-release = let
+          toolchain = pkgs.rust-bin.stable.latest.minimal;
+        in
+          pkgs.cargo-release.override {
+            rustPlatform = pkgs.makeRustPlatform {
+              cargo = toolchain;
+              rustc = toolchain;
+            };
+          };
+
         cargo-installs = with pkgs; [
           cargo-audit
           cargo-component
@@ -184,9 +198,9 @@
           wasm-tools
         ];
 
-        # Pinned to pnpm 10: pnpm 11 treats ignored build scripts as a hard
-        # error, which breaks `pnpm i` in CI.
-        pnpm = pkgs.pnpm_10;
+        # pnpm 11 treats ignored build scripts as a hard error; no dependency
+        # of `keyhive_wasm` has one. nixpkgs marks pnpm 10 insecure.
+        pnpm = pkgs.pnpm_11;
         pnpmBin = "${pnpm}/bin/pnpm";
         playwright = "${pnpmBin} --dir=./keyhive_wasm exec playwright";
 

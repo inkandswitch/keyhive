@@ -185,8 +185,10 @@ async fn a_member_with_no_live_prekeys_is_delegated_but_not_added_to_the_cgka_gr
 
     let mut ctx = TestContext::new().await;
     let alice = ctx.individual("alice").await?;
-    let carol = MemorySigner::generate(&mut rand::rngs::OsRng);
-    let key = || ShareSecretKey::generate(&mut rand::rngs::OsRng).share_key();
+    let carol = MemorySigner::generate(&mut rand::rand_core::UnwrapErr(rand::rngs::SysRng));
+    let key = || {
+        ShareSecretKey::generate(&mut rand::rand_core::UnwrapErr(rand::rngs::SysRng)).share_key()
+    };
     let (a, b) = (key(), key());
     for op in [
         KeyOp::Add(Verified::sign_sync(&AddKeyOp { share_key: a }, &carol)?),

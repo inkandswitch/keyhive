@@ -208,11 +208,13 @@ async fn an_archive_does_not_load_with_another_identitys_signer() -> Result<()> 
 
     let result = Keyhive::<Sendable, _, [u8; 32], Vec<u8>, _, _, _, _>::try_from_archive(
         &archive,
-        MemorySigner::generate(&mut rand::rngs::OsRng),
+        MemorySigner::generate(&mut rand::rand_core::UnwrapErr(rand::rngs::SysRng)),
         MemoryCiphertextStore::new(),
         NoListener,
         KeylineStore::new(),
-        Arc::new(futures::lock::Mutex::new(rand::rngs::OsRng)),
+        Arc::new(futures::lock::Mutex::new(rand::rand_core::UnwrapErr(
+            rand::rngs::SysRng,
+        ))),
     )
     .await;
     assert!(

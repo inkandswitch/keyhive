@@ -17,7 +17,7 @@ impl IndividualId {
     }
 
     #[cfg(any(test, feature = "test_utils"))]
-    pub fn generate<R: rand::CryptoRng + rand::RngCore>(csprng: &mut R) -> Self {
+    pub fn generate<R: rand::CryptoRng>(csprng: &mut R) -> Self {
         Self::from(&SigningKey::generate(csprng))
     }
 

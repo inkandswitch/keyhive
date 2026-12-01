@@ -28,7 +28,7 @@ use keyhive_crypto::{
     verifiable::Verifiable,
     verified::{Signed, Verified, VerifyError},
 };
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use std::collections::BTreeMap;
 use testresult::TestResult;
 
@@ -36,14 +36,14 @@ use testresult::TestResult;
 /// signature: nobody holding `victim`'s signing key took part.
 fn forged_add(victim: Identifier) -> Signed<AddKeyOp> {
     let op = AddKeyOp {
-        share_key: ShareSecretKey::generate(&mut OsRng).share_key(),
+        share_key: ShareSecretKey::generate(&mut UnwrapErr(SysRng)).share_key(),
     };
     Signed::new(victim, op.encode(), Signature::from_bytes(&[0; 64]))
 }
 
 fn add(signer: &MemorySigner) -> KeyOp {
     let op = AddKeyOp {
-        share_key: ShareSecretKey::generate(&mut OsRng).share_key(),
+        share_key: ShareSecretKey::generate(&mut UnwrapErr(SysRng)).share_key(),
     };
     KeyOp::Add(Verified::sign_sync(&op, signer).expect("signing succeeds"))
 }
@@ -83,7 +83,7 @@ async fn a_forged_prekey_op_cannot_turn_a_group_into_an_individual() -> TestResu
 #[tokio::test]
 async fn a_prekey_op_carrying_a_small_order_key_is_refused() -> TestResult {
     let alice = make_simple_keyhive().await?;
-    let signer = MemorySigner::generate(&mut OsRng);
+    let signer = MemorySigner::generate(&mut UnwrapErr(SysRng));
     let issuer = Identifier::try_from(signer.verifying_key())?;
     // The u-coordinate 0 is a point of small order: a key agreement with it
     // gives a secret anyone can compute. The issuer genuinely signs it.
@@ -137,8 +137,8 @@ fn an_individual_decodes_only_from_one_issuers_operations() -> TestResult {
         encode_list(ops.values(), &mut bytes);
         bytes
     };
-    let alice = MemorySigner::generate(&mut OsRng);
-    let mallory = MemorySigner::generate(&mut OsRng);
+    let alice = MemorySigner::generate(&mut UnwrapErr(SysRng));
+    let mallory = MemorySigner::generate(&mut UnwrapErr(SysRng));
 
     let mut state = PrekeyState::new(add(&alice));
     state.insert_op(add(&alice));

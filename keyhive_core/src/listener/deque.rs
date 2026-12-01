@@ -106,13 +106,13 @@ mod tests {
     use super::*;
     use crate::principal::individual::op::add_key::AddKeyOp;
     use keyhive_crypto::{share_key::ShareSecretKey, signer::memory::MemorySigner};
-    use rand::rngs::OsRng;
+    use rand::{rand_core::UnwrapErr, rngs::SysRng};
 
     fn event() -> Event<[u8; 32]> {
         let op = AddKeyOp {
-            share_key: ShareSecretKey::generate(&mut OsRng).share_key(),
+            share_key: ShareSecretKey::generate(&mut UnwrapErr(SysRng)).share_key(),
         };
-        let verified = Verified::sign_sync(&op, &MemorySigner::generate(&mut OsRng))
+        let verified = Verified::sign_sync(&op, &MemorySigner::generate(&mut UnwrapErr(SysRng)))
             .expect("signing succeeds");
         Event::PrekeysExpanded(verified.signed().dupe())
     }

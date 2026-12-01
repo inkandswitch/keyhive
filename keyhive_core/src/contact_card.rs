@@ -104,7 +104,7 @@ mod tests {
     };
 
     fn card() -> ContactCard {
-        let csprng = &mut rand::thread_rng();
+        let csprng = &mut rand::rng();
         let signer = MemorySigner::generate(csprng);
         let mut key = || ShareSecretKey::generate(csprng).share_key();
         let rotate = RotateKeyOp {

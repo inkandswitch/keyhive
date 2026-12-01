@@ -12,7 +12,7 @@ use keyhive_core::{
     keyhive::{Keyhive, TryFromArchiveError},
 };
 use keyline_memory::MemoryKeyline;
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
 
@@ -51,7 +51,7 @@ impl JsArchive {
             ciphertext_store.clone(),
             event_handler.clone().into(),
             MemoryKeyline::new(),
-            Arc::new(Mutex::new(OsRng)),
+            Arc::new(Mutex::new(UnwrapErr(SysRng))),
         )
         .await
         .map_err(JsTryFromArchiveError)?

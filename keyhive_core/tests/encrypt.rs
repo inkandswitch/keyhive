@@ -24,7 +24,7 @@ async fn make_keyhive() -> Keyhive<
     ThreadRng,
     MemoryKeyline<ContentHeads<[u8; 32]>>,
 > {
-    make_keyhive_with_signer(MemorySigner::generate(&mut rand::thread_rng())).await
+    make_keyhive_with_signer(MemorySigner::generate(&mut rand::rng())).await
 }
 
 #[allow(clippy::type_complexity)]
@@ -47,7 +47,7 @@ async fn make_keyhive_with_signer(
         store,
         log,
         MemoryKeyline::new(),
-        rand::thread_rng(),
+        rand::rng(),
     )
     .await
     .unwrap()
@@ -59,7 +59,7 @@ async fn make_keyhive_with_signer(
 async fn test_dual_instance_log_based_sync() -> TestResult {
     test_utils::init_logging();
 
-    let alice_signer = MemorySigner::generate(&mut rand::thread_rng());
+    let alice_signer = MemorySigner::generate(&mut rand::rng());
     let alice = make_keyhive_with_signer(alice_signer.clone()).await;
 
     // The second instance keeps a Log listener, which is how a sync protocol collects
@@ -70,7 +70,7 @@ async fn test_dual_instance_log_based_sync() -> TestResult {
         MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new(),
         worker_log.clone(),
         MemoryKeyline::new(),
-        rand::thread_rng(),
+        rand::rng(),
     )
     .await
     .unwrap();

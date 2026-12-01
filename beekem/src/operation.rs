@@ -909,10 +909,10 @@ mod causal_graph_tests {
     };
 
     fn member_id() -> MemberId {
-        member_id_from(&mut rand::thread_rng())
+        member_id_from(&mut rand::rng())
     }
 
-    fn member_id_from<R: rand::CryptoRng + rand::RngCore>(rng: &mut R) -> MemberId {
+    fn member_id_from<R: rand::CryptoRng>(rng: &mut R) -> MemberId {
         MemberId::from(&MemorySigner::generate(rng).0)
     }
 
@@ -921,11 +921,11 @@ mod causal_graph_tests {
         doc_id: TreeId,
         predecessors: &[&Verified<CgkaOperation>],
     ) -> Verified<CgkaOperation> {
-        signed_add_from(&mut rand::thread_rng(), signer, doc_id, predecessors).await
+        signed_add_from(&mut rand::rng(), signer, doc_id, predecessors).await
     }
 
     /// An add of a new member, with its member and key drawn from `rng`.
-    async fn signed_add_from<R: rand::CryptoRng + rand::RngCore>(
+    async fn signed_add_from<R: rand::CryptoRng>(
         rng: &mut R,
         signer: &MemorySigner,
         doc_id: TreeId,
@@ -935,7 +935,7 @@ mod causal_graph_tests {
         signed_add_of(rng, signer, doc_id, added_id, predecessors).await
     }
 
-    async fn signed_add_of<R: rand::CryptoRng + rand::RngCore>(
+    async fn signed_add_of<R: rand::CryptoRng>(
         rng: &mut R,
         signer: &MemorySigner,
         doc_id: TreeId,
@@ -966,7 +966,7 @@ mod causal_graph_tests {
 
     #[tokio::test]
     async fn merging_a_fork_keeps_the_operations_it_added() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut trunk = CgkaOperationGraph::new();
         let root = signed_add(&signer, doc_id, &[]).await;
@@ -1015,7 +1015,7 @@ mod causal_graph_tests {
 
     #[tokio::test]
     async fn graphs_holding_different_operations_hash_differently() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut one = CgkaOperationGraph::new();
         let root = signed_add(&signer, doc_id, &[]).await;
@@ -1046,7 +1046,7 @@ mod causal_graph_tests {
         ops: &[(&'static str, &[&str])],
         head: Option<&str>,
     ) -> Vec<BTreeSet<&'static str>> {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
         let mut signed = BTreeMap::new();
@@ -1080,13 +1080,13 @@ mod causal_graph_tests {
     async fn merged_random_graph(
         rng: &mut rand::rngs::StdRng,
     ) -> (Vec<Verified<CgkaOperation>>, CgkaOperationGraph) {
-        use rand::{seq::IteratorRandom, Rng};
+        use rand::{seq::IteratorRandom, RngExt};
         let signer = MemorySigner::generate(rng);
         let doc_id = TreeId::from(&signer.0);
         let mut ops: Vec<Verified<CgkaOperation>> = Vec::new();
         for _ in 0..24 {
-            let count = rng.gen_range(1..=3).min(ops.len());
-            let preds: Vec<_> = ops.iter().choose_multiple(rng, count);
+            let count = rng.random_range(1..=3).min(ops.len());
+            let preds: Vec<_> = ops.iter().sample(rng, count);
             let op = signed_add_from(rng, &signer, doc_id, &preds).await;
             ops.push(op);
         }
@@ -1097,8 +1097,8 @@ mod causal_graph_tests {
         let mut fork = graph.fork();
         for op in &ops[12..] {
             let preds = op.payload().predecessors();
-            let to_graph = rng.gen_bool(0.5) && graph.contains_all(preds);
-            let to_fork = (!to_graph || rng.gen_bool(0.5)) && fork.contains_all(preds);
+            let to_graph = rng.random_bool(0.5) && graph.contains_all(preds);
+            let to_fork = (!to_graph || rng.random_bool(0.5)) && fork.contains_all(preds);
             if to_graph {
                 graph.add_op(op).expect("its predecessors are in the graph");
             }
@@ -1127,7 +1127,7 @@ mod causal_graph_tests {
 
     #[test]
     fn a_search_finds_exactly_the_targets_in_the_causal_past() {
-        use rand::{seq::IteratorRandom, Rng};
+        use rand::{seq::IteratorRandom, RngExt};
         crate::test_utils::for_each_seed(|mut rng| async move {
             let (_, graph) = merged_random_graph(&mut rng).await;
             let all: BTreeSet<_> = graph.cgka_ops.keys().copied().collect();
@@ -1135,18 +1135,18 @@ mod causal_graph_tests {
                 let preds: Predecessors = if i == 0 {
                     Predecessors::heads_of(&graph)
                 } else {
-                    let count = rng.gen_range(1..=3);
+                    let count = rng.random_range(1..=3);
                     all.iter()
                         .copied()
-                        .choose_multiple(&mut rng, count)
+                        .sample(&mut rng, count)
                         .into_iter()
                         .collect()
                 };
-                let count = rng.gen_range(1..=6);
+                let count = rng.random_range(1..=6);
                 let targets: BTreeSet<_> = all
                     .iter()
                     .copied()
-                    .choose_multiple(&mut rng, count)
+                    .sample(&mut rng, count)
                     .into_iter()
                     .collect();
                 let past = crate::test_utils::causal_past(&graph, &preds);
@@ -1274,7 +1274,7 @@ mod causal_graph_tests {
 
     #[tokio::test]
     async fn adding_an_op_again_leaves_the_graph_unchanged() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
         let root = signed_add(&signer, doc_id, &[]).await;
@@ -1294,7 +1294,7 @@ mod causal_graph_tests {
 
     #[tokio::test]
     async fn adding_an_op_before_its_predecessor_leaves_the_graph_unchanged() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
         let root = signed_add(&signer, doc_id, &[]).await;
@@ -1345,7 +1345,7 @@ mod causal_graph_tests {
         // first_add
         //    |       second_add
         //  update
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
         let first_add = signed_add(&signer, doc_id, &[]).await;
@@ -1368,12 +1368,12 @@ mod causal_graph_tests {
         //       root
         //      /    \
         // update  other_update
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
         let root = signed_add(&signer, doc_id, &[]).await;
         let update = signed_update(&signer, doc_id, &[&root]).await;
-        let other_signer = MemorySigner::generate(&mut rand::thread_rng());
+        let other_signer = MemorySigner::generate(&mut rand::rng());
         let other_update = signed_update(&other_signer, doc_id, &[&root]).await;
         for op in [&root, &update, &other_update] {
             graph.add_op(op).expect("predecessors are added first");
@@ -1391,7 +1391,7 @@ mod causal_graph_tests {
 
     #[tokio::test]
     async fn a_head_missing_from_the_graph_is_an_error() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let graph = CgkaOperationGraph::new();
         let unknown = signed_add(&signer, doc_id, &[]).await;
@@ -1408,7 +1408,7 @@ mod causal_graph_tests {
     #[tokio::test]
     async fn an_operation_after_every_head_starts_a_new_batch() {
         // first_root  second_root
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
         let first_root = signed_add(&signer, doc_id, &[]).await;
@@ -1427,7 +1427,7 @@ mod causal_graph_tests {
 
     #[tokio::test]
     async fn adding_a_root_that_is_not_an_add_leaves_the_graph_unchanged() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
         graph
@@ -1450,7 +1450,7 @@ mod causal_graph_tests {
 
     #[tokio::test]
     async fn an_update_is_chainable_once_a_later_update_follows_it() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
         let root = signed_add(&signer, doc_id, &[]).await;
@@ -1468,7 +1468,7 @@ mod causal_graph_tests {
 
     #[tokio::test]
     async fn only_the_first_update_back_from_a_head_is_returned() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
         let root = signed_add(&signer, doc_id, &[]).await;
@@ -1489,7 +1489,7 @@ mod causal_graph_tests {
 
     #[tokio::test]
     async fn a_head_that_is_an_update_is_its_own_nearest_update() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
         let root = signed_add(&signer, doc_id, &[]).await;
@@ -1504,7 +1504,7 @@ mod causal_graph_tests {
 
     #[tokio::test]
     async fn a_head_with_no_update_in_its_past_has_no_nearest_update() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
         let root = signed_add(&signer, doc_id, &[]).await;
@@ -1518,10 +1518,10 @@ mod causal_graph_tests {
 
     #[tokio::test]
     async fn a_members_secret_is_rebuildable_only_from_its_add_onwards() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
         let founder = member_id();
         let joiner = member_id();
         let root = signed_add_of(&mut rng, &signer, doc_id, founder, &[]).await;
@@ -1548,7 +1548,7 @@ mod causal_graph_tests {
 
     #[tokio::test]
     async fn each_head_contributes_its_own_nearest_update() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
         let root = signed_add(&signer, doc_id, &[]).await;

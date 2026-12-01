@@ -27,10 +27,10 @@ arbitrary = { workspace = true, optional = true }
 [dev-dependencies]
 arbitrary = { workspace = true }
 bolero.workspace = true
-ed25519-dalek = { workspace = true, features = ["rand_core", "std"] }
+ed25519-dalek = { workspace = true, features = ["rand_core"] }
 keyhive_codec = { workspace = true, features = ["laws", "std"] }
 keyhive_crypto = { workspace = true, features = ["arbitrary", "std"] }
-rand = { workspace = true, features = ["std", "std_rng"] }
+rand = { workspace = true, features = ["sys_rng", "thread_rng"] }
 test-utils = { workspace = true }
 testresult = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }

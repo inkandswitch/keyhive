@@ -175,7 +175,7 @@ mod tests {
 
     fn prekeys_expanded(signer: &MemorySigner) -> Verified<AddKeyOp> {
         let op = AddKeyOp {
-            share_key: ShareKey::generate(&mut rand::rngs::OsRng),
+            share_key: ShareKey::generate(&mut rand::rand_core::UnwrapErr(rand::rngs::SysRng)),
         };
         Verified::sign_sync(&op, signer).expect("signs")
     }
@@ -184,7 +184,9 @@ mod tests {
     /// that frame's kind names.
     #[test]
     fn an_event_is_its_statements_frame() {
-        let signed = prekeys_expanded(&MemorySigner::generate(&mut rand::rngs::OsRng));
+        let signed = prekeys_expanded(&MemorySigner::generate(&mut rand::rand_core::UnwrapErr(
+            rand::rngs::SysRng,
+        )));
         let event = Event32::PrekeysExpanded(signed.signed().as_ref().clone());
         assert_eq!(
             event.encode().as_bytes(),
@@ -197,7 +199,7 @@ mod tests {
     /// is not an event.
     #[test]
     fn a_frame_no_event_carries_is_refused() {
-        let signer = MemorySigner::generate(&mut rand::rngs::OsRng);
+        let signer = MemorySigner::generate(&mut rand::rand_core::UnwrapErr(rand::rngs::SysRng));
         let bytes = Verified::sign_sync(&Bytes::from(vec![1, 2, 3]), &signer)
             .expect("signs")
             .signed()
@@ -212,7 +214,9 @@ mod tests {
     /// wire forms, and unchanged by the signature it carries.
     #[test]
     fn an_events_digest_is_its_statements() {
-        let signed = prekeys_expanded(&MemorySigner::generate(&mut rand::rngs::OsRng));
+        let signed = prekeys_expanded(&MemorySigner::generate(&mut rand::rand_core::UnwrapErr(
+            rand::rngs::SysRng,
+        )));
         let event: Event<[u8; 32]> = Event::PrekeysExpanded(signed.signed().dupe());
         let wire = Event32::from(event.clone());
         let resigned = Event32::PrekeysExpanded(Signed::new(

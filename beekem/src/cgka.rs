@@ -325,11 +325,7 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
     /// The returned key pair contains unencrypted secret key material.
     #[instrument(skip_all)]
     #[allow(clippy::type_complexity)]
-    pub async fn group_secret_for_write<
-        F: FutureForm,
-        S: AsyncSigner<F>,
-        R: rand::CryptoRng + rand::RngCore,
-    >(
+    pub async fn group_secret_for_write<F: FutureForm, S: AsyncSigner<F>, R: rand::CryptoRng>(
         &mut self,
         signer: &S,
         csprng: &mut R,
@@ -669,7 +665,7 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
     /// Returns [`CgkaError::NoMembers`] if the group is empty, and
     /// [`CgkaError::IdentifierNotFound`] if the owner is not in the tree.
     #[instrument(skip_all)]
-    pub async fn update<F: FutureForm, S: AsyncSigner<F>, R: rand::CryptoRng + rand::RngCore>(
+    pub async fn update<F: FutureForm, S: AsyncSigner<F>, R: rand::CryptoRng>(
         &mut self,
         new_pk: ShareKey,
         new_sk: ShareSecretKey,

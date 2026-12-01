@@ -59,7 +59,7 @@ pub type Hive = Keyhive<
     Vec<u8>,
     Store,
     NoListener,
-    rand::rngs::OsRng,
+    rand::rand_core::UnwrapErr<rand::rngs::SysRng>,
     KeylineStore,
 >;
 
@@ -431,7 +431,7 @@ impl TestContext {
     /// Every instance learns every other instance's contact card, so `NotSynced` is about
     /// events rather than introductions.
     pub async fn individual(&mut self, name: &str) -> TestResult<Instance> {
-        let signer = MemorySigner::generate(&mut rand::rngs::OsRng);
+        let signer = MemorySigner::generate(&mut rand::rand_core::UnwrapErr(rand::rngs::SysRng));
         let handle = self.add_instance(signer.clone(), name).await?;
         self.signers.insert(handle.id(), signer);
         self.names.insert(handle.id().into(), handle.name.clone());
@@ -522,7 +522,7 @@ impl TestContext {
             store.clone(),
             NoListener,
             KeylineStore::new(),
-            Arc::new(Mutex::new(rand::rngs::OsRng)),
+            Arc::new(Mutex::new(rand::rand_core::UnwrapErr(rand::rngs::SysRng))),
         )
         .await
         .map_err(|e| TestError::Other(e.to_string()))?;
@@ -580,7 +580,7 @@ impl TestContext {
     /// Sends everything in an order decided by `seed`.
     ///
     /// The same seed permutes the same set of events the same way. It does not reproduce an
-    /// order across runs: instances are generated from `OsRng`, so the identities, and
+    /// order across runs: instances are generated from `SysRng`, so the identities, and
     /// therefore the digests sorted on here, differ every run.
     pub async fn sync_shuffled(
         &mut self,
@@ -959,7 +959,7 @@ impl TestContext {
             store.clone(),
             NoListener,
             KeylineStore::new(),
-            rand::rngs::OsRng,
+            rand::rand_core::UnwrapErr(rand::rngs::SysRng),
         )
         .await?;
         let handle = self.register_instance(hive, name).await?;

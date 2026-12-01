@@ -31,7 +31,7 @@ use keyhive_content::{
 };
 use keyhive_crypto::{identifier::Identifier, signer::async_signer::AsyncSigner, verified::Signed};
 use keyline::{contract::Keyline, delegation::Delegation, power::Power};
-use rand::{CryptoRng, RngCore};
+use rand::CryptoRng;
 use std::{collections::BTreeMap, sync::Arc};
 
 /// Any identifier, as this replica knows it.
@@ -64,7 +64,7 @@ where
     P: Decode,
     C: CiphertextStore<F, T, P> + CiphertextStoreExt<F, T, P> + Clone,
     L: MembershipListener<F, T>,
-    R: CryptoRng + RngCore,
+    R: CryptoRng,
     K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
     K::Error: Send + Sync + 'static,
 {

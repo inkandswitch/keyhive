@@ -90,7 +90,7 @@ use keyhive_crypto::{identifier::Identifier, signer::memory::MemorySigner};
 use keyline::power::Power;
 use keyline_memory::MemoryKeyline;
 use nonempty::nonempty;
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {
@@ -302,7 +302,7 @@ type Peer = Keyhive<
     Vec<u8>,
     MemoryCiphertextStore<[u8; 32], Vec<u8>>,
     NoListener,
-    OsRng,
+    UnwrapErr<SysRng>,
     MemoryKeyline<ContentHeads<[u8; 32]>>,
 >;
 
@@ -311,11 +311,11 @@ type Error = Box<dyn std::error::Error>;
 /// A fresh peer with its own signing key.
 async fn new_peer() -> Result<Peer, Error> {
     Ok(Keyhive::generate(
-        MemorySigner::generate(&mut OsRng),
+        MemorySigner::generate(&mut UnwrapErr(SysRng)),
         MemoryCiphertextStore::new(),
         NoListener,
         MemoryKeyline::new(),
-        OsRng,
+        UnwrapErr(SysRng),
     )
     .await?)
 }

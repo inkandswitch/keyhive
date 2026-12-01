@@ -6,7 +6,7 @@ use super::{
     siv::{nonces_match, synthetic_nonce},
 };
 use alloc::{boxed::Box, vec::Vec};
-use chacha20poly1305::{AeadInPlace, KeyInit, XChaCha20Poly1305, XNonce};
+use chacha20poly1305::{AeadInOut, KeyInit, XChaCha20Poly1305, XNonce};
 use tracing::instrument;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
@@ -18,8 +18,9 @@ const NONCE_LEN: usize = 24;
 ///
 /// ```
 /// # use keyhive_crypto::symmetric_key::SymmetricKey;
+/// # use rand::{rand_core::UnwrapErr, rngs::SysRng};
 /// #
-/// let key = SymmetricKey::generate(&mut rand::rngs::OsRng);
+/// let key = SymmetricKey::generate(&mut UnwrapErr(SysRng));
 /// let sealed = key.try_seal(b"hello world", b"some-document-id").expect("seals");
 ///
 /// let opened = key.try_open(&sealed, b"some-document-id").expect("opens");
@@ -57,7 +58,7 @@ impl SymmetricKey {
     }
 
     /// Generate a new random symmetric key.
-    pub fn generate<R: rand::CryptoRng + rand::RngCore>(csprng: &mut R) -> Self {
+    pub fn generate<R: rand::CryptoRng>(csprng: &mut R) -> Self {
         let mut key = Box::new([0; 32]);
         csprng.fill_bytes(key.as_mut_slice());
         Self(key)
@@ -127,7 +128,7 @@ impl SealKeys {
         // The cipher keeps, and wipes, its own copy of the key.
         let enc_key = Context::SEAL_ENCRYPTION_KEY.derive_key(key.as_slice());
         SealKeys {
-            cipher: XChaCha20Poly1305::new(enc_key.as_ref().into()),
+            cipher: XChaCha20Poly1305::new((&*enc_key).into()),
             nonce_key: Context::SEAL_NONCE_KEY.derive_key(key.as_slice()),
         }
     }
@@ -189,7 +190,7 @@ const _: fn() = || {
 #[cfg(test)]
 mod tests {
     use super::{SealKeys, SymmetricKey, NONCE_LEN};
-    use rand::rngs::OsRng;
+    use rand::{rand_core::UnwrapErr, rngs::SysRng};
 
     const TAG_LEN: usize = 16;
 
@@ -229,7 +230,7 @@ mod tests {
 
     #[test]
     fn try_seal_open_roundtrips() {
-        let key = SymmetricKey::generate(&mut OsRng);
+        let key = SymmetricKey::generate(&mut UnwrapErr(SysRng));
         let plaintext = b"hello world";
         let blob = key.try_seal(plaintext, b"doc-id").unwrap();
         assert_eq!(
@@ -240,7 +241,7 @@ mod tests {
 
     #[test]
     fn try_seal_open_roundtrips_empty_plaintext() {
-        let key = SymmetricKey::generate(&mut OsRng);
+        let key = SymmetricKey::generate(&mut UnwrapErr(SysRng));
         let blob = key.try_seal(b"", b"doc-id").unwrap();
         // Nonce plus the Poly1305 tag, with no payload in between.
         assert_eq!(blob.len(), NONCE_LEN + TAG_LEN);
@@ -249,7 +250,7 @@ mod tests {
 
     #[test]
     fn try_seal_output_is_nonce_plus_ciphertext_plus_tag() {
-        let key = SymmetricKey::generate(&mut OsRng);
+        let key = SymmetricKey::generate(&mut UnwrapErr(SysRng));
         let plaintext = b"some bytes to seal";
         let blob = key.try_seal(plaintext, b"doc-id").unwrap();
         assert_eq!(blob.len(), NONCE_LEN + plaintext.len() + TAG_LEN);
@@ -259,7 +260,7 @@ mod tests {
     fn try_seal_is_deterministic_for_same_inputs() {
         // The SIV nonce is derived from key, plaintext, and associated data, so
         // identical inputs produce identical output.
-        let key = SymmetricKey::generate(&mut OsRng);
+        let key = SymmetricKey::generate(&mut UnwrapErr(SysRng));
         let a = key.try_seal(b"hello world", b"doc-id").unwrap();
         let b = key.try_seal(b"hello world", b"doc-id").unwrap();
         assert_eq!(a, b);
@@ -267,7 +268,7 @@ mod tests {
 
     #[test]
     fn a_blob_opens_only_with_the_associated_data_it_was_sealed_with() {
-        let key = SymmetricKey::generate(&mut OsRng);
+        let key = SymmetricKey::generate(&mut UnwrapErr(SysRng));
         let plaintext = b"hello world";
         let blob_a = key.try_seal(plaintext, b"context-a").unwrap();
         let blob_b = key.try_seal(plaintext, b"context-b").unwrap();
@@ -284,9 +285,9 @@ mod tests {
     /// is refused: the check is what commits a blob to one key.
     #[test]
     fn a_blob_whose_nonce_is_not_synthetic_is_refused() {
-        use chacha20poly1305::AeadInPlace;
+        use chacha20poly1305::AeadInOut;
 
-        let key = SymmetricKey::generate(&mut OsRng);
+        let key = SymmetricKey::generate(&mut UnwrapErr(SysRng));
         let plaintext = b"hello world";
         let nonce = [7u8; NONCE_LEN];
         let mut buf = plaintext.to_vec();
@@ -316,15 +317,15 @@ mod tests {
 
     #[test]
     fn try_open_with_wrong_key_fails() {
-        let key = SymmetricKey::generate(&mut OsRng);
-        let other = SymmetricKey::generate(&mut OsRng);
+        let key = SymmetricKey::generate(&mut UnwrapErr(SysRng));
+        let other = SymmetricKey::generate(&mut UnwrapErr(SysRng));
         let blob = key.try_seal(b"hello world", b"doc-id").unwrap();
         assert!(other.try_open(&blob, b"doc-id").is_err());
     }
 
     #[test]
     fn try_open_with_tampered_ciphertext_fails() {
-        let key = SymmetricKey::generate(&mut OsRng);
+        let key = SymmetricKey::generate(&mut UnwrapErr(SysRng));
         let mut blob = key.try_seal(b"hello world", b"doc-id").unwrap();
         // Flip a bit in the ciphertext (past the 24-byte nonce).
         let last = blob.len() - 1;
@@ -334,7 +335,7 @@ mod tests {
 
     #[test]
     fn try_open_with_tampered_nonce_fails() {
-        let key = SymmetricKey::generate(&mut OsRng);
+        let key = SymmetricKey::generate(&mut UnwrapErr(SysRng));
         let mut blob = key.try_seal(b"hello world", b"doc-id").unwrap();
         blob[0] ^= 0x01;
         assert!(key.try_open(&blob, b"doc-id").is_err());
@@ -342,7 +343,7 @@ mod tests {
 
     #[test]
     fn try_open_rejects_blob_shorter_than_nonce() {
-        let key = SymmetricKey::generate(&mut OsRng);
+        let key = SymmetricKey::generate(&mut UnwrapErr(SysRng));
         assert!(key.try_open(&[], b"doc-id").is_err());
         assert!(key.try_open(&[0u8; NONCE_LEN - 1], b"doc-id").is_err());
     }

@@ -223,7 +223,7 @@ impl<
         P: Decode,
         C: CiphertextStore<F, T, P> + CiphertextStoreExt<F, T, P> + Clone,
         L: MembershipListener<F, T>,
-        R: rand::CryptoRng + rand::RngCore,
+        R: rand::CryptoRng,
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
     > Keyhive<F, S, T, P, C, L, R, K>
 where
@@ -3993,7 +3993,7 @@ impl<
         P: Decode,
         C: CiphertextStore<F, T, P> + CiphertextStoreExt<F, T, P> + Clone,
         L: MembershipListener<F, T>,
-        R: rand::CryptoRng + rand::RngCore,
+        R: rand::CryptoRng,
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
     > Debug for KeyhiveState<F, S, T, P, C, L, R, K>
 {
@@ -4015,7 +4015,7 @@ impl<
         P: Decode,
         C: CiphertextStore<F, T, P> + CiphertextStoreExt<F, T, P> + Clone,
         L: MembershipListener<F, T>,
-        R: rand::CryptoRng + rand::RngCore,
+        R: rand::CryptoRng,
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
     > Debug for Keyhive<F, S, T, P, C, L, R, K>
 {
@@ -4031,7 +4031,7 @@ impl<
         P: Decode + Clone,
         C: CiphertextStore<F, T, P> + CiphertextStoreExt<F, T, P> + Clone,
         L: MembershipListener<F, T>,
-        R: rand::CryptoRng + rand::RngCore + Clone,
+        R: rand::CryptoRng + Clone,
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
     > ForkAsync for Keyhive<F, S, T, P, C, L, R, K>
 where
@@ -4083,7 +4083,7 @@ impl<
         P: Decode + Clone,
         C: CiphertextStore<F, T, P> + CiphertextStoreExt<F, T, P> + Clone,
         L: MembershipListener<F, T>,
-        R: rand::CryptoRng + rand::RngCore + Clone,
+        R: rand::CryptoRng + Clone,
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
     > MergeAsync for Arc<Mutex<Keyhive<F, S, T, P, C, L, R, K>>>
 where
@@ -4102,7 +4102,7 @@ impl<
         P: Decode + Clone,
         C: CiphertextStore<F, T, P> + CiphertextStoreExt<F, T, P> + Clone,
         L: MembershipListener<F, T>,
-        R: rand::CryptoRng + rand::RngCore + Clone,
+        R: rand::CryptoRng + Clone,
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
     > Keyhive<F, S, T, P, C, L, R, K>
 where
@@ -4200,7 +4200,7 @@ impl<
         P: Decode,
         C: CiphertextStore<F, T, P> + CiphertextStoreExt<F, T, P> + Clone,
         L: MembershipListener<F, T>,
-        R: rand::CryptoRng + rand::RngCore,
+        R: rand::CryptoRng,
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
     > Verifiable for Keyhive<F, S, T, P, C, L, R, K>
 {
@@ -4677,6 +4677,7 @@ mod tests {
     use keyline_memory::MemoryKeyline;
     use nonempty::nonempty;
     use pretty_assertions::assert_eq;
+    use rand::{rand_core::UnwrapErr, rngs::SysRng};
     use testresult::TestResult;
 
     type TestKeyhive = Keyhive<
@@ -4686,24 +4687,24 @@ mod tests {
         Vec<u8>,
         Arc<Mutex<MemoryCiphertextStore<[u8; 32], Vec<u8>>>>,
         NoListener,
-        rand::rngs::OsRng,
+        UnwrapErr<SysRng>,
         MemoryKeyline<ContentHeads<[u8; 32]>>,
     >;
 
-    // `Hive` (in-memory store, no listener, `OsRng`) is a cheap `Dupe`: an O(1)
+    // `Hive` (in-memory store, no listener, `SysRng`) is a cheap `Dupe`: an O(1)
     // refcount clone. This fails to compile if a field stops being `Dupe`.
     const fn assert_dupe<T: Dupe>() {}
     const _: () = assert_dupe::<Hive>();
 
     async fn make_keyhive() -> TestKeyhive {
-        let sk = MemorySigner::generate(&mut rand::rngs::OsRng);
+        let sk = MemorySigner::generate(&mut UnwrapErr(SysRng));
         let store: MemoryCiphertextStore<[u8; 32], Vec<u8>> = MemoryCiphertextStore::new();
         Keyhive::generate(
             sk,
             Arc::new(Mutex::new(store)),
             NoListener,
             MemoryKeyline::new(),
-            rand::rngs::OsRng,
+            UnwrapErr(SysRng),
         )
         .await
         .expect("a keyhive generates")
@@ -5388,7 +5389,7 @@ mod tests {
             Arc::new(Mutex::new(MemoryCiphertextStore::new())),
             NoListener,
             MemoryKeyline::new(),
-            Arc::new(Mutex::new(rand::rngs::OsRng)),
+            Arc::new(Mutex::new(UnwrapErr(SysRng))),
         )
         .await?;
 
@@ -5456,7 +5457,7 @@ mod tests {
             Arc::new(Mutex::new(MemoryCiphertextStore::new())),
             NoListener,
             MemoryKeyline::new(),
-            Arc::new(Mutex::new(rand::rngs::OsRng)),
+            Arc::new(Mutex::new(UnwrapErr(SysRng))),
         )
         .await?;
 
@@ -5567,7 +5568,7 @@ mod tests {
             Arc::new(Mutex::new(MemoryCiphertextStore::new())),
             NoListener,
             MemoryKeyline::new(),
-            Arc::new(Mutex::new(rand::rngs::OsRng)),
+            Arc::new(Mutex::new(UnwrapErr(SysRng))),
         )
         .await?;
 
@@ -5622,7 +5623,7 @@ mod tests {
             Arc::new(Mutex::new(MemoryCiphertextStore::new())),
             NoListener,
             MemoryKeyline::new(),
-            Arc::new(Mutex::new(rand::rngs::OsRng)),
+            Arc::new(Mutex::new(UnwrapErr(SysRng))),
         )
         .await?;
 
@@ -5663,7 +5664,7 @@ mod tests {
             Arc::new(Mutex::new(MemoryCiphertextStore::new())),
             NoListener,
             MemoryKeyline::new(),
-            Arc::new(Mutex::new(rand::rngs::OsRng)),
+            Arc::new(Mutex::new(UnwrapErr(SysRng))),
         )
         .await?;
 
@@ -5696,7 +5697,7 @@ mod tests {
     async fn test_archival_round_trip() -> TestResult {
         test_utils::init_logging();
 
-        let mut csprng = rand::rngs::OsRng;
+        let mut csprng = UnwrapErr(SysRng);
 
         let sk = MemorySigner::generate(&mut csprng);
         let store = Arc::new(Mutex::new(MemoryCiphertextStore::<[u8; 32], String>::new()));
@@ -5706,7 +5707,7 @@ mod tests {
                 store.clone(),
                 NoListener,
                 MemoryKeyline::new(),
-                rand::rngs::OsRng,
+                UnwrapErr(SysRng),
             )
             .await?;
 
@@ -5761,7 +5762,7 @@ mod tests {
             store,
             NoListener,
             MemoryKeyline::new(),
-            Arc::new(Mutex::new(rand::rngs::OsRng)),
+            Arc::new(Mutex::new(UnwrapErr(SysRng))),
         )
         .await
         .unwrap();
@@ -5815,7 +5816,7 @@ mod tests {
     async fn test_loading_archive_after_revoking_delegation() -> TestResult {
         test_utils::init_logging();
 
-        let mut csprng = rand::rngs::OsRng;
+        let mut csprng = UnwrapErr(SysRng);
         let sk = MemorySigner::generate(&mut csprng);
         let store = Arc::new(Mutex::new(MemoryCiphertextStore::<[u8; 32], String>::new()));
         let kh: Keyhive<Sendable, MemorySigner, [u8; 32], String, _, NoListener, _, _> =
@@ -5824,7 +5825,7 @@ mod tests {
                 store.clone(),
                 NoListener,
                 MemoryKeyline::new(),
-                rand::rngs::OsRng,
+                UnwrapErr(SysRng),
             )
             .await?;
 
@@ -5847,7 +5848,7 @@ mod tests {
                 Arc::new(Mutex::new(MemoryCiphertextStore::<[u8; 32], String>::new())),
                 NoListener,
                 MemoryKeyline::new(),
-                Arc::new(Mutex::new(rand::rngs::OsRng)),
+                Arc::new(Mutex::new(UnwrapErr(SysRng))),
             )
             .await?;
 
@@ -6311,7 +6312,7 @@ mod tests {
     fn receive_failures_are_classified() {
         use core::convert::Infallible;
 
-        let doc = DocumentId::generate(&mut rand::rngs::OsRng);
+        let doc = DocumentId::generate(&mut UnwrapErr(SysRng));
         let cases: [(ReceiveStaticEventError<Infallible>, bool, bool); 6] = [
             (
                 ReceiveCgkaOpError::UnknownDocument(Box::new(doc)).into(),
@@ -6358,19 +6359,19 @@ mod tests {
         use crate::principal::individual::op::{add_key::AddKeyOp, rotate_key::RotateKeyOp};
         use beekem::id::{MemberId, TreeId};
         use keyhive_crypto::share_key::ShareSecretKey;
-        use rand::rngs::OsRng;
 
         let hive = make_keyhive().await;
         let group = hive.generate_group(vec![]).await?;
         hive.generate_group(vec![]).await?;
         let doc = hive.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
-        let indie_sk = MemorySigner::generate(&mut OsRng);
-        let indie = IndividualState::generate::<Sendable, _, _>(&indie_sk, &mut OsRng).await?;
+        let indie_sk = MemorySigner::generate(&mut UnwrapErr(SysRng));
+        let indie =
+            IndividualState::generate::<Sendable, _, _>(&indie_sk, &mut UnwrapErr(SysRng)).await?;
         hive.register_individual(indie.clone()).await;
         hive.add_member(indie.id(), group, Power::Read).await?;
         hive.revoke_member(indie.id(), false, group).await?;
 
-        let share_key = || ShareSecretKey::generate(&mut OsRng).share_key();
+        let share_key = || ShareSecretKey::generate(&mut UnwrapErr(SysRng)).share_key();
         let pending_from = |signer: &MemorySigner| -> TestResult<Vec<StaticEvent<[u8; 32]>>> {
             let added = Verified::sign_sync(
                 &AddKeyOp {
@@ -6420,7 +6421,7 @@ mod tests {
         // counting the wrong side changes every `_by_active` count.
         let mine = pending_from(&hive.active.signer)?;
         let mine_again = pending_from(&hive.active.signer)?;
-        let theirs = pending_from(&MemorySigner::generate(&mut OsRng))?;
+        let theirs = pending_from(&MemorySigner::generate(&mut UnwrapErr(SysRng)))?;
         hive.pending_events.lock().await.extend(
             mine.into_iter()
                 .chain(mine_again)
@@ -6884,21 +6885,21 @@ mod tests {
     async fn test_async_transaction() -> TestResult {
         test_utils::init_logging();
 
-        let sk = MemorySigner::generate(&mut rand::rngs::OsRng);
+        let sk = MemorySigner::generate(&mut UnwrapErr(SysRng));
         let hive = Keyhive::<Sendable, _, [u8; 32], Vec<u8>, _, NoListener, _, _>::generate(
             sk,
             Arc::new(Mutex::new(MemoryCiphertextStore::new())),
             NoListener,
             MemoryKeyline::new(),
-            rand::rngs::OsRng,
+            UnwrapErr(SysRng),
         )
         .await?;
 
         let trunk = Arc::new(Mutex::new(hive));
 
         let alice_indie = IndividualState::generate::<Sendable, _, _>(
-            &MemorySigner::generate(&mut rand::rngs::OsRng),
-            &mut rand::rngs::OsRng,
+            &MemorySigner::generate(&mut UnwrapErr(SysRng)),
+            &mut UnwrapErr(SysRng),
         )
         .await?;
 
@@ -6946,8 +6947,8 @@ mod tests {
                 assert_eq!(fork.active.key_pairs.lock().await.len(), 8);
 
                 let bob_indie = IndividualState::generate::<Sendable, _, _>(
-                    &MemorySigner::generate(&mut rand::rngs::OsRng),
-                    &mut rand::rngs::OsRng,
+                    &MemorySigner::generate(&mut UnwrapErr(SysRng)),
+                    &mut UnwrapErr(SysRng),
                 )
                 .await
                 .unwrap();

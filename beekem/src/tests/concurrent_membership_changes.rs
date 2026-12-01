@@ -10,7 +10,7 @@ use crate::{
     tree::PathChange,
 };
 use alloc::{collections::BTreeSet, format, string::ToString, sync::Arc, vec::Vec};
-use bolero::{gen, TypeGenerator, ValueGenerator};
+use bolero::{produce, TypeGenerator, ValueGenerator};
 use future_form::Local;
 use keyhive_crypto::{
     share_key::{ShareKey, ShareSecretKey},
@@ -464,9 +464,9 @@ fn check_scenarios(property: fn(ScenarioOutcome)) {
         .with_iterations(200)
         .with_generator(
             (
-                gen::<u64>(),
-                gen::<u8>(),
-                gen::<Vec<Step>>().with().len(MIN_OPS..=MAX_OPS),
+                produce::<u64>(),
+                produce::<u8>(),
+                produce::<Vec<Step>>().with().len(MIN_OPS..=MAX_OPS),
             )
                 .map_gen(|(seed, extra_members, ops)| Scenario {
                     seed,

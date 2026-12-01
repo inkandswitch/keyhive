@@ -65,7 +65,7 @@ use keyhive_core::{
     },
 };
 use nonempty::NonEmpty;
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
 
@@ -76,7 +76,7 @@ pub type InnerKeyhive = Keyhive<
     Vec<u8>,
     JsCiphertextStore,
     JsEventHandler,
-    OsRng,
+    UnwrapErr<SysRng>,
     MemoryKeyline<ContentHeads<JsChangeId>>,
 >;
 
@@ -107,7 +107,7 @@ impl JsKeyhive {
                 ciphertext_store.clone(),
                 JsEventHandler(event_handler.clone()),
                 MemoryKeyline::new(),
-                OsRng,
+                UnwrapErr(SysRng),
             )
             .await?,
         ))
