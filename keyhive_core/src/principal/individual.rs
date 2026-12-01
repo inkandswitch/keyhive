@@ -14,7 +14,6 @@ use crate::{
     transact::{fork::Fork, merge::Merge},
     util::content_addressed_map::CaMap,
 };
-use derive_more::Debug;
 use ed25519_dalek::VerifyingKey;
 use future_form::FutureForm;
 use id::IndividualId;

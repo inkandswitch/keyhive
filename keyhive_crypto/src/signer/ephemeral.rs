@@ -4,7 +4,6 @@ use super::sync_signer::SyncSignerBasic;
 use crate::{identifier::Identifier, verifiable::Verifiable};
 use alloc::boxed::Box;
 use core::future::Future;
-use derive_more::{From, Into};
 use tracing::instrument;
 
 /// An ephemeral signer that never exposes its signing key.
@@ -15,7 +14,7 @@ use tracing::instrument;
 ///
 /// [`Document`]: https://docs.rs/keyhive_core/latest/keyhive_core/principal/document/struct.Document.html
 /// [`Group`]: https://docs.rs/keyhive_core/latest/keyhive_core/principal/group/struct.Group.html
-#[derive(Debug, From, Into)]
+#[derive(Debug)]
 pub struct EphemeralSigner(ed25519_dalek::SigningKey);
 
 impl EphemeralSigner {

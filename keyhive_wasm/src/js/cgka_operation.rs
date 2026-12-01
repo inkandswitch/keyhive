@@ -1,10 +1,9 @@
 use beekem::operation::{CgkaChange, CgkaOperation};
-use derive_more::{From, Into};
 use std::fmt;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = CgkaOperation)]
-#[derive(Debug, Clone, Into, From)]
+#[derive(Debug, Clone)]
 pub struct JsCgkaOperation(pub(crate) CgkaOperation);
 
 #[wasm_bindgen(js_class = CgkaOperation)]
@@ -34,5 +33,11 @@ impl fmt::Display for JsCgkaOperationVariant {
             JsCgkaOperationVariant::Remove => write!(f, "CGKA_REMOVE"),
             JsCgkaOperationVariant::Update => write!(f, "CGKA_UPDATE"),
         }
+    }
+}
+
+impl From<CgkaOperation> for JsCgkaOperation {
+    fn from(inner: CgkaOperation) -> Self {
+        JsCgkaOperation(inner)
     }
 }

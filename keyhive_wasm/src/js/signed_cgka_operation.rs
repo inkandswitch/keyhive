@@ -1,13 +1,12 @@
 use super::cgka_operation::JsCgkaOperation;
 use beekem::operation::CgkaOperation;
-use derive_more::{From, Into};
 use keyhive_codec::traits::Encode;
 use keyhive_crypto::{verifiable::Verifiable, verified::Verified};
 use wasm_bindgen::prelude::*;
 
 /// A CGKA operation and its signature, verified when it was made or
 /// received.
-#[derive(Debug, Clone, From, Into)]
+#[derive(Debug, Clone)]
 #[wasm_bindgen(js_name = SignedCgkaOperation)]
 pub struct JsSignedCgkaOperation(pub(crate) Verified<CgkaOperation>);
 
@@ -37,5 +36,11 @@ impl JsSignedCgkaOperation {
     #[wasm_bindgen(js_name = toBytes)]
     pub fn to_bytes(&self) -> Vec<u8> {
         self.0.signed().encode().into_bytes()
+    }
+}
+
+impl From<Verified<CgkaOperation>> for JsSignedCgkaOperation {
+    fn from(inner: Verified<CgkaOperation>) -> Self {
+        JsSignedCgkaOperation(inner)
     }
 }

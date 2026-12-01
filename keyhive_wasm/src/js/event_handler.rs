@@ -1,6 +1,5 @@
 use super::{change_id::JsChangeId, event::JsEvent};
 use beekem::operation::CgkaOperation;
-use derive_more::{From, Into};
 use dupe::Dupe;
 use future_form::Local;
 use futures::future::LocalBoxFuture;
@@ -15,7 +14,7 @@ use keyline::{delegation::Delegation, revocation::Revocation};
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 
-#[derive(Debug, Clone, From, Into)]
+#[derive(Debug, Clone)]
 pub struct JsEventHandler(pub(crate) js_sys::Function);
 
 impl JsEventHandler {
@@ -67,5 +66,11 @@ impl MembershipListener<Local, JsChangeId> for JsEventHandler {
 impl CgkaListener<Local> for JsEventHandler {
     fn on_cgka_op<'a>(&'a self, data: &'a Arc<Verified<CgkaOperation>>) -> LocalBoxFuture<'a, ()> {
         Box::pin(async move { self.call(Event::CgkaOperation(data.dupe()).into()) })
+    }
+}
+
+impl From<js_sys::Function> for JsEventHandler {
+    fn from(inner: js_sys::Function) -> Self {
+        JsEventHandler(inner)
     }
 }

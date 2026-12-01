@@ -51,7 +51,6 @@ use super::{
     signing_error::JsSigningError,
     summary::Summary,
 };
-use derive_more::{From, Into};
 use dupe::Dupe;
 use from_js_ref::FromJsRef;
 use future_form::Local;
@@ -81,13 +80,19 @@ pub type InnerKeyhive = Keyhive<
 >;
 
 #[wasm_bindgen(js_name = Keyhive)]
-#[derive(Debug, From, Into)]
+#[derive(Debug)]
 pub struct JsKeyhive(pub(crate) InnerKeyhive);
 
 impl JsKeyhive {
     #[must_use]
     pub const fn inner(&self) -> &InnerKeyhive {
         &self.0
+    }
+}
+
+impl From<InnerKeyhive> for JsKeyhive {
+    fn from(inner: InnerKeyhive) -> Self {
+        JsKeyhive(inner)
     }
 }
 
@@ -384,7 +389,7 @@ impl JsKeyhive {
         access: &JsPower,
     ) -> Result<JsSignedDelegation, JsAddMemberError> {
         init_span!("JsKeyhive::add_member");
-        let res = self.0.add_member(to_add.0, membered_id.0, **access).await?;
+        let res = self.0.add_member(to_add.0, membered_id.0, access.0).await?;
 
         Ok(JsSignedDelegation(res.delegation.signed().dupe()))
     }
@@ -410,7 +415,7 @@ impl JsKeyhive {
             .collect();
         let res = self
             .0
-            .add_member_to_each(to_add.0, &membered, **access)
+            .add_member_to_each(to_add.0, &membered, access.0)
             .await?;
 
         Ok(res
@@ -519,7 +524,7 @@ impl JsKeyhive {
     ) -> Result<JsIndividualId, JsReceivePreKeyOpError> {
         init_span!("JsKeyhive::receive_contact_card");
         Ok(JsIndividualId(
-            self.0.receive_contact_card(contact_card).await?,
+            self.0.receive_contact_card(&contact_card.0).await?,
         ))
     }
 

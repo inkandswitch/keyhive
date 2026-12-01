@@ -4,7 +4,6 @@ use super::{
     change_id::JsChangeId, ciphertext_store::JsCiphertextStore, keyhive::JsKeyhive,
     signer::JsSigner,
 };
-use derive_more::{Display, From, Into};
 use futures::lock::Mutex;
 use keyhive_codec::{error::DecodeError, traits::Decode};
 use keyhive_core::{
@@ -16,7 +15,7 @@ use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, From, Into)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[wasm_bindgen(js_name = Archive)]
 pub struct JsArchive(pub(crate) Archive<JsChangeId>);
 
@@ -59,14 +58,15 @@ impl JsArchive {
     }
 }
 
-#[derive(Debug, Display, Error)]
-pub struct JsTryFromArchiveError(TryFromArchiveError<Infallible>);
-
-impl From<TryFromArchiveError<Infallible>> for JsTryFromArchiveError {
-    fn from(err: TryFromArchiveError<Infallible>) -> Self {
-        JsTryFromArchiveError(err)
+impl From<Archive<JsChangeId>> for JsArchive {
+    fn from(inner: Archive<JsChangeId>) -> Self {
+        JsArchive(inner)
     }
 }
+
+#[derive(Debug, Error)]
+#[error(transparent)]
+pub struct JsTryFromArchiveError(#[from] TryFromArchiveError<Infallible>);
 
 impl From<JsTryFromArchiveError> for JsValue {
     fn from(err: JsTryFromArchiveError) -> Self {
@@ -76,7 +76,8 @@ impl From<JsTryFromArchiveError> for JsValue {
     }
 }
 
-#[derive(Debug, Display, Error)]
+#[derive(Debug, Error)]
+#[error(transparent)]
 pub struct JsSerializationError(#[from] DecodeError);
 
 impl From<JsSerializationError> for JsValue {

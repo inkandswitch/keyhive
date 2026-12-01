@@ -2,14 +2,13 @@ use super::{
     change_id::JsChangeId, signed_delegation::JsSignedDelegation,
     signed_revocation::JsSignedRevocation,
 };
-use derive_more::{From, Into};
 use dupe::Dupe;
 use keyhive_codec::traits::Encode;
 use keyhive_core::event::{static_event::StaticEvent, Event};
 use std::fmt;
 use wasm_bindgen::prelude::*;
 
-#[derive(Debug, Clone, Hash, From, Into)]
+#[derive(Debug, Clone, Hash)]
 #[wasm_bindgen(js_name = Event)]
 pub struct JsEvent(pub(crate) Event<JsChangeId>);
 
@@ -101,5 +100,11 @@ impl fmt::Display for JsEventVariant {
             JsEventVariant::PrekeysExpanded => "PREKEYS_EXPANDED",
         }
         .fmt(f)
+    }
+}
+
+impl From<Event<JsChangeId>> for JsEvent {
+    fn from(inner: Event<JsChangeId>) -> Self {
+        JsEvent(inner)
     }
 }

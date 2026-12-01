@@ -1,10 +1,9 @@
-use derive_more::{Deref, Display, From, Into};
 use keyline::power::Power;
-use std::cmp::Ordering;
+use std::{cmp::Ordering, fmt};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = Power)]
-#[derive(Debug, Clone, Copy, Deref, Display, From, Into)]
+#[derive(Debug, Clone, Copy)]
 pub struct JsPower(pub(crate) Power);
 
 #[wasm_bindgen(js_class = Power)]
@@ -103,5 +102,11 @@ impl JsPower {
     #[wasm_bindgen(js_name = toString)]
     pub fn to_js_string(&self) -> String {
         self.to_string()
+    }
+}
+
+impl fmt::Display for JsPower {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
     }
 }

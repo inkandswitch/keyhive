@@ -6,7 +6,6 @@ use crate::{
     principal::individual::op::{add_key::AddKeyOp, rotate_key::RotateKeyOp, KeyOp},
 };
 use beekem::operation::CgkaOperation;
-use derive_more::{From, TryInto};
 use keyhive_codec::{
     error::DecodeError,
     traits::{decode_exact, Decode, Encode, StreamDecode},
@@ -25,7 +24,7 @@ use std::sync::Arc;
 /// This is useful for sending over a network or storing to disk.
 /// However the references contained in `StaticEvent`s may be missing
 /// dependencies, unlike [`Event`][super::Event]s.
-#[derive(Debug, Clone, PartialEq, Eq, From, Hash, TryInto)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum StaticEvent<T: ContentRef> {
     /// Prekeys were expanded, as received: not yet verified.
     PrekeysExpanded(Signed<AddKeyOp>),
@@ -81,6 +80,36 @@ impl<T: ContentRef> StaticEvent<T> {
 /// kind says which event it is. Frames are self-delimiting, so events can be
 /// read back to back. Decoding checks the framing only; receiving an event
 /// verifies it.
+impl<T: ContentRef> From<Signed<AddKeyOp>> for StaticEvent<T> {
+    fn from(signed: Signed<AddKeyOp>) -> Self {
+        StaticEvent::PrekeysExpanded(signed)
+    }
+}
+
+impl<T: ContentRef> From<Signed<RotateKeyOp>> for StaticEvent<T> {
+    fn from(signed: Signed<RotateKeyOp>) -> Self {
+        StaticEvent::PrekeyRotated(signed)
+    }
+}
+
+impl<T: ContentRef> From<Box<Signed<CgkaOperation>>> for StaticEvent<T> {
+    fn from(signed: Box<Signed<CgkaOperation>>) -> Self {
+        StaticEvent::CgkaOperation(signed)
+    }
+}
+
+impl<T: ContentRef> From<Signed<Delegation>> for StaticEvent<T> {
+    fn from(signed: Signed<Delegation>) -> Self {
+        StaticEvent::Delegated(signed)
+    }
+}
+
+impl<T: ContentRef> From<Signed<Revocation<ContentHeads<T>>>> for StaticEvent<T> {
+    fn from(signed: Signed<Revocation<ContentHeads<T>>>) -> Self {
+        StaticEvent::Revoked(signed)
+    }
+}
+
 impl<T: ContentRef> Encode for StaticEvent<T> {
     fn encode_into(&self, out: &mut Vec<u8>) {
         match self {
