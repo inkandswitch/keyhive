@@ -1,5 +1,4 @@
 use super::base64::Base64;
-use derive_more::{From, Into};
 use keyhive_codec::{
     error::DecodeError,
     traits::{decode_exact, Decode, Encode, StreamDecode},
@@ -8,7 +7,7 @@ use wasm_bindgen::prelude::*;
 use wasm_refgen::wasm_refgen;
 
 #[wasm_bindgen(js_name = ChangeId)]
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Into, From)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct JsChangeId(pub(crate) Vec<u8>);
 
 #[wasm_refgen(js_ref = JsChangeIdRef)]

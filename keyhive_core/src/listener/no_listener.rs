@@ -6,7 +6,6 @@ use crate::{
     principal::individual::op::{add_key::AddKeyOp, rotate_key::RotateKeyOp},
 };
 use beekem::operation::CgkaOperation;
-use derive_more::derive::Debug;
 use dupe::Dupe;
 use future_form::{future_form, FutureForm, Local, Sendable};
 use keyhive_content::reference::ContentRef;

@@ -3,7 +3,6 @@ use crate::principal::individual::{
     op::{KeyOp, SignedKeyOp},
     IndividualState,
 };
-use derive_more::{From, Into};
 use ed25519_dalek::{Signature, VerifyingKey};
 use keyhive_codec::{
     error::DecodeError,
@@ -20,7 +19,7 @@ use thiserror::Error;
 
 /// An individual's introduction: one of its prekey operations, verified.
 /// Deserializing one checks its signature.
-#[derive(Debug, Clone, PartialEq, Eq, From, Into, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ContactCard(pub(crate) KeyOp);
 
 impl ContactCard {
@@ -62,6 +61,18 @@ impl fmt::Display for ContactCard {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "ContactCard for ",)?;
         hex::bytes_as_hex(self.0.issuer().as_bytes().iter(), f)
+    }
+}
+
+impl From<KeyOp> for ContactCard {
+    fn from(op: KeyOp) -> Self {
+        ContactCard(op)
+    }
+}
+
+impl From<ContactCard> for KeyOp {
+    fn from(card: ContactCard) -> Self {
+        card.0
     }
 }
 

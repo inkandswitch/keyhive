@@ -41,14 +41,6 @@ bolero = { version = "0.13.7", features = ["arbitrary"] }
 chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
 console_error_panic_hook = "0.1"
 curve25519-dalek = "5.1"
-derive_more = { version = "1.0", default-features = false, features = [
-  "debug",
-  "deref",
-  "display",
-  "from",
-  "into",
-  "try_into",
-] }
 divan = "0.1.15"
 # Defaults off so `no_std` crates can inherit it. Crates turn on `alloc` for
 # the `Arc`/`Rc` impls and `derive` for the macros; nothing needs `std`'s extra

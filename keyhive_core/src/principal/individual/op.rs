@@ -5,7 +5,6 @@ pub mod rotate_key;
 
 use self::{add_key::AddKeyOp, rotate_key::RotateKeyOp};
 use crate::util::content_addressed_map::{CaMap, ContentAddressed};
-use derive_more::{From, TryInto};
 use dupe::Dupe;
 use ed25519_dalek::{Signature, VerifyingKey};
 use keyhive_codec::{
@@ -35,7 +34,7 @@ use std::{
 /// Note that the number of keys only ever increases.
 /// This prevents the case where all keys are removed and the user is unable to be
 /// added to a [`Cgka`][crate::cgka::Cgka].
-#[derive(Debug, Clone, PartialEq, Eq, Hash, From, TryInto)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum KeyOp {
     /// Add a new key.
     Add(Verified<AddKeyOp>),
@@ -126,6 +125,18 @@ impl Verifiable for KeyOp {
     }
 }
 
+impl From<Verified<AddKeyOp>> for KeyOp {
+    fn from(add: Verified<AddKeyOp>) -> Self {
+        KeyOp::Add(add)
+    }
+}
+
+impl From<Verified<RotateKeyOp>> for KeyOp {
+    fn from(rotate: Verified<RotateKeyOp>) -> Self {
+        KeyOp::Rotate(rotate)
+    }
+}
+
 impl From<KeyOp> for SignedKeyOp {
     fn from(op: KeyOp) -> Self {
         op.signed()
@@ -141,7 +152,7 @@ impl TryFrom<SignedKeyOp> for KeyOp {
 }
 
 /// A prekey operation as received, not yet verified.
-#[derive(Debug, Clone, PartialEq, Eq, From)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SignedKeyOp {
     /// Add a new key.
     Add(Signed<AddKeyOp>),
@@ -170,6 +181,18 @@ impl SignedKeyOp {
 
 /// The operation's `KH` frame. Its kind tells an add (`P`) from a rotation
 /// (`T`), so the encoding needs no tag of its own.
+impl From<Signed<AddKeyOp>> for SignedKeyOp {
+    fn from(add: Signed<AddKeyOp>) -> Self {
+        SignedKeyOp::Add(add)
+    }
+}
+
+impl From<Signed<RotateKeyOp>> for SignedKeyOp {
+    fn from(rotate: Signed<RotateKeyOp>) -> Self {
+        SignedKeyOp::Rotate(rotate)
+    }
+}
+
 impl Encode for SignedKeyOp {
     fn encode_into(&self, out: &mut Vec<u8>) {
         match self {

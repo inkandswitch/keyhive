@@ -1,14 +1,13 @@
-use derive_more::{Display, From};
 use keyhive_core::keyhive::GenerateGroupError;
 use std::convert::Infallible;
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
 
-#[derive(Debug, Display, Error, From)]
+#[derive(Debug, Error)]
 pub enum JsGenerateGroupError {
     /// Generating the group failed.
-    #[display("{_0}")]
-    GenerateGroup(GenerateGroupError<Infallible>),
+    #[error(transparent)]
+    GenerateGroup(#[from] GenerateGroupError<Infallible>),
 }
 
 impl From<JsGenerateGroupError> for JsValue {

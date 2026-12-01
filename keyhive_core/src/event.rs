@@ -11,7 +11,6 @@ use crate::{
     },
 };
 use beekem::operation::CgkaOperation;
-use derive_more::{From, TryInto};
 use dupe::Dupe;
 use future_form::FutureForm;
 use keyhive_content::{encrypted::EncryptedContent, reference::ContentRef, store::CiphertextStore};
@@ -28,7 +27,7 @@ use std::{collections::HashMap, sync::Arc};
 use tracing::instrument;
 
 /// Top-level event variants.
-#[derive(Clone, Debug, Hash, PartialEq, Eq, From, TryInto)]
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub enum Event<T: ContentRef> {
     /// Prekeys were expanded, in wire form: verified before it became an
     /// event.
@@ -82,6 +81,36 @@ impl<T: ContentRef> Event<T> {
         }
 
         Ok(acc)
+    }
+}
+
+impl<T: ContentRef> From<Arc<verified::Signed<AddKeyOp>>> for Event<T> {
+    fn from(signed: Arc<verified::Signed<AddKeyOp>>) -> Self {
+        Event::PrekeysExpanded(signed)
+    }
+}
+
+impl<T: ContentRef> From<Arc<verified::Signed<RotateKeyOp>>> for Event<T> {
+    fn from(signed: Arc<verified::Signed<RotateKeyOp>>) -> Self {
+        Event::PrekeyRotated(signed)
+    }
+}
+
+impl<T: ContentRef> From<Arc<Verified<CgkaOperation>>> for Event<T> {
+    fn from(op: Arc<Verified<CgkaOperation>>) -> Self {
+        Event::CgkaOperation(op)
+    }
+}
+
+impl<T: ContentRef> From<Arc<verified::Signed<Delegation>>> for Event<T> {
+    fn from(signed: Arc<verified::Signed<Delegation>>) -> Self {
+        Event::Delegated(signed)
+    }
+}
+
+impl<T: ContentRef> From<Arc<verified::Signed<Revocation<ContentHeads<T>>>>> for Event<T> {
+    fn from(signed: Arc<verified::Signed<Revocation<ContentHeads<T>>>>) -> Self {
+        Event::Revoked(signed)
     }
 }
 

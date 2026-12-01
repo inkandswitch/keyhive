@@ -1,13 +1,13 @@
 use crate::js::identifier::JsIdentifier;
-use derive_more::{Display, From, Into};
 use keyhive_core::principal::document::id::DocumentId;
 use keyhive_crypto::identifier::Identifier;
+use std::fmt;
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
 use wasm_refgen::wasm_refgen;
 
 #[wasm_bindgen(js_name = DocumentId)]
-#[derive(Debug, Clone, Copy, Display, From, Into)]
+#[derive(Debug, Clone, Copy)]
 pub struct JsDocumentId(pub(crate) keyhive_core::principal::document::id::DocumentId);
 
 #[wasm_refgen(js_ref = JsDocumentIdRef)]
@@ -50,5 +50,11 @@ impl From<JsParseDocIdError> for JsValue {
         let err = js_sys::Error::new(&err.to_string());
         err.set_name("ParseDocIdError");
         err.into()
+    }
+}
+
+impl fmt::Display for JsDocumentId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
     }
 }
