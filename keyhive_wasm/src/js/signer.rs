@@ -35,7 +35,7 @@ impl JsSigner {
     #[wasm_bindgen(js_name = generateMemory)]
     pub fn generate_memory() -> Self {
         JsSigner(JsSignerOptions::Memory(SigningKey::generate(
-            &mut rand::thread_rng(),
+            &mut rand::rng(),
         )))
     }
 

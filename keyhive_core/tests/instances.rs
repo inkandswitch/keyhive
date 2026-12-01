@@ -12,7 +12,7 @@ use keyhive_core::{
 use keyhive_crypto::signer::memory::MemorySigner;
 use keyline::power::Power::{self, Admin, Edit, Read};
 use keyline_memory::MemoryKeyline;
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 
 #[tokio::test]
 async fn two_instances_of_one_identity_are_one_member() -> Result<()> {
@@ -348,7 +348,7 @@ async fn a_keyhive_built_outside_the_context_can_join_the_cast() -> Result<()> {
 
     // Built with the library's own constructors rather than by the context, which is the
     // point: a test that needs an instance the context would not produce is not stuck.
-    let mut csprng = OsRng;
+    let mut csprng = UnwrapErr(SysRng);
     let signer = MemorySigner::generate(&mut csprng);
     let built: Hive = Keyhive::generate(
         signer,

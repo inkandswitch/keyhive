@@ -43,7 +43,7 @@ use tracing::instrument;
 #[cfg(any(feature = "test_utils", test))]
 use keyhive_crypto::verified::SignError;
 
-use rand::{CryptoRng, RngCore};
+use rand::CryptoRng;
 #[cfg(any(feature = "test_utils", test))]
 use std::num::NonZeroUsize;
 use std::{
@@ -101,7 +101,7 @@ impl IndividualState {
 
     #[cfg(any(feature = "test_utils", test))]
     #[instrument(skip_all)]
-    pub async fn generate<F: FutureForm, R: CryptoRng + RngCore, S: AsyncSigner<F>>(
+    pub async fn generate<F: FutureForm, R: CryptoRng, S: AsyncSigner<F>>(
         signer: &S,
         csprng: &mut R,
     ) -> Result<Self, SignError> {
@@ -340,7 +340,7 @@ where
     P: Decode,
     C: CiphertextStore<F, T, P> + CiphertextStoreExt<F, T, P> + Clone,
     L: MembershipListener<F, T>,
-    R: CryptoRng + RngCore,
+    R: CryptoRng,
     K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
     K::Error: Send + Sync + 'static,
 {
@@ -422,14 +422,14 @@ mod tests {
     }
 
     fn key() -> ShareKey {
-        ShareSecretKey::generate(&mut rand::thread_rng()).share_key()
+        ShareSecretKey::generate(&mut rand::rng()).share_key()
     }
 
     /// An individual with `n` live prekeys, its ops inserted in shuffled order.
     fn with_prekeys(signer: &MemorySigner, n: usize) -> IndividualState {
         use rand::seq::SliceRandom;
         let mut ops: Vec<KeyOp> = (0..n).map(|_| add(signer, key())).collect();
-        ops.shuffle(&mut rand::thread_rng());
+        ops.shuffle(&mut rand::rng());
         let mut ops = ops.into_iter();
         let mut individual = IndividualState::new(ops.next().expect("at least one"));
         for op in ops {
@@ -440,7 +440,7 @@ mod tests {
 
     fn doc() -> DocumentId {
         DocumentId(
-            Identifier::try_from(MemorySigner::generate(&mut rand::thread_rng()).verifying_key())
+            Identifier::try_from(MemorySigner::generate(&mut rand::rng()).verifying_key())
                 .expect("a generated key is a valid id"),
         )
     }
@@ -448,7 +448,7 @@ mod tests {
     #[test]
     fn test_to_bytes() {
         test_utils::init_logging();
-        let mut csprng = rand::thread_rng();
+        let mut csprng = rand::rng();
         let sk = MemorySigner::generate(&mut csprng);
         let op = Verified::sign_sync(&AddKeyOp::generate(&mut csprng), &sk).unwrap();
         let individual: IndividualState = IndividualState::new(KeyOp::Add(op));
@@ -481,7 +481,7 @@ mod tests {
     /// Every count of prekeys, including powers of two, picks one of them.
     #[test]
     fn a_prekey_is_picked_for_every_count() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         for n in 1..=33 {
             let individual = with_prekeys(&signer, n);
             for _ in 0..16 {
@@ -495,7 +495,7 @@ mod tests {
     /// ops arrived in, so replicas holding the same prekeys agree.
     #[test]
     fn replicas_with_the_same_prekeys_pick_the_same_one() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let keys: Vec<ShareKey> = (0..12).map(|_| key()).collect();
         let build = |order: &[usize]| {
             let mut ops = order.iter().map(|&i| add(&signer, keys[i]));
@@ -516,7 +516,7 @@ mod tests {
     /// Different documents spread across the prekeys.
     #[test]
     fn documents_spread_across_prekeys() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let individual = with_prekeys(&signer, 8);
         let picked: BTreeSet<ShareKey> = (0..200)
             .map(|_| *individual.pick_prekey(doc()).expect("it has prekeys"))
@@ -529,8 +529,8 @@ mod tests {
     /// individual's state is ignored, so no individual holds two issuers' ops.
     #[test]
     fn an_individual_merges_only_its_own_state() {
-        let alice = MemorySigner::generate(&mut rand::thread_rng());
-        let mallory = MemorySigner::generate(&mut rand::thread_rng());
+        let alice = MemorySigner::generate(&mut rand::rng());
+        let mallory = MemorySigner::generate(&mut rand::rng());
         let (a, b) = (key(), key());
         let mut ours = IndividualState::new(add(&alice, a));
 
@@ -549,7 +549,7 @@ mod tests {
     /// pick, rather than a panic.
     #[test]
     fn an_individual_with_no_live_prekeys_has_none_to_pick() {
-        let signer = MemorySigner::generate(&mut rand::thread_rng());
+        let signer = MemorySigner::generate(&mut rand::rng());
         let (a, b) = (key(), key());
         let mut individual = IndividualState::new(add(&signer, a));
         individual

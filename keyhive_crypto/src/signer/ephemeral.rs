@@ -29,10 +29,11 @@ impl EphemeralSigner {
     /// # Examples
     ///
     /// ```
+    /// # use rand::{rand_core::UnwrapErr, rngs::SysRng};
     /// use keyhive_crypto::signer::{async_signer::AsyncSigner, ephemeral::EphemeralSigner};
     ///
     /// let ((signature, returned_payload), _id) =
-    ///     EphemeralSigner::with_signer(&mut rand::rngs::OsRng, |_id, sk| {
+    ///     EphemeralSigner::with_signer(&mut UnwrapErr(SysRng), |_id, sk| {
     ///         let payload = vec![1, 2, 3];
     ///         let sig = sk.try_sign_bytes_sync_basic(payload.as_slice());
     ///         (sig, payload)
@@ -41,7 +42,7 @@ impl EphemeralSigner {
     /// assert!(signature.is_ok());
     /// assert_eq!(returned_payload, vec![1, 2, 3]);
     /// ```
-    pub fn with_signer<T, R: rand::CryptoRng + rand::RngCore>(
+    pub fn with_signer<T, R: rand::CryptoRng>(
         csprng: &mut R,
         f: impl FnOnce(Identifier, Box<dyn SyncSignerBasic>) -> T,
     ) -> (T, Identifier) {
@@ -53,11 +54,12 @@ impl EphemeralSigner {
     /// Run an async closure with a randomly generated ephemeral key.
     ///
     /// ```
+    /// # use rand::{rand_core::UnwrapErr, rngs::SysRng};
     /// use keyhive_crypto::signer::{async_signer::AsyncSigner, ephemeral::EphemeralSigner};
     ///
     /// #[tokio::main(flavor = "current_thread")]
     /// async fn main() {
-    ///     let mut csprng = rand::rngs::OsRng;
+    ///     let mut csprng = UnwrapErr(SysRng);
     ///     let (fut, _id) = EphemeralSigner::with_signer_async(&mut csprng, |_id, sk| async move {
     ///         let payload = vec![1, 2, 3];
     ///         let sig = sk.try_sign(payload.as_slice());
@@ -70,11 +72,7 @@ impl EphemeralSigner {
     ///     assert_eq!(returned_payload, vec![1, 2, 3]);
     /// }
     /// ```
-    pub async fn with_signer_async<
-        T,
-        R: rand::CryptoRng + rand::RngCore,
-        Fut: Future<Output = T>,
-    >(
+    pub async fn with_signer_async<T, R: rand::CryptoRng, Fut: Future<Output = T>>(
         csprng: &mut R,
         f: impl FnOnce(Identifier, Box<dyn ed25519_dalek::Signer<ed25519_dalek::Signature>>) -> Fut,
     ) -> (Fut, Identifier) {

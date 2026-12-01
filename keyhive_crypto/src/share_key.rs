@@ -30,7 +30,7 @@ impl<'a> arbitrary::Arbitrary<'a> for ShareKey {
 
 impl ShareKey {
     #[instrument(skip_all)]
-    pub fn generate<R: rand::CryptoRng + rand::RngCore>(csprng: &mut R) -> Self {
+    pub fn generate<R: rand::CryptoRng>(csprng: &mut R) -> Self {
         Self(x25519_dalek::PublicKey::from(
             &x25519_dalek::EphemeralSecret::random_from_rng(csprng),
         ))
@@ -105,7 +105,7 @@ pub struct ShareSecretKey(Box<[u8; 32]>);
 
 impl ShareSecretKey {
     #[instrument(skip_all)]
-    pub fn generate<R: rand::CryptoRng + rand::RngCore>(csprng: &mut R) -> Self {
+    pub fn generate<R: rand::CryptoRng>(csprng: &mut R) -> Self {
         x25519_dalek::StaticSecret::random_from_rng(csprng).into()
     }
 
@@ -346,7 +346,7 @@ mod tests {
     fn accepts_keys_of_large_order() {
         let mut base = [0; 32];
         base[0] = 9;
-        let generated = ShareKey::generate(&mut rand::thread_rng()).to_bytes();
+        let generated = ShareKey::generate(&mut rand::rng()).to_bytes();
         for u in [base, generated] {
             assert_eq!(ShareKey::decode(&u).map(|k| k.to_bytes()), Ok(u));
         }

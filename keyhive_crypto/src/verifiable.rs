@@ -12,12 +12,13 @@ pub trait Verifiable {
     /// # Examples
     ///
     /// ```
+    /// # use rand::{rand_core::UnwrapErr, rngs::SysRng};
     /// use keyhive_crypto::{
     ///     signer::memory::MemorySigner,
     ///     verifiable::Verifiable
     /// };
     ///
-    /// let mut csprng = rand::rngs::OsRng;
+    /// let mut csprng = UnwrapErr(SysRng);
     ///
     /// // Ed25519 signing key
     /// let sk = ed25519_dalek::SigningKey::generate(&mut csprng);

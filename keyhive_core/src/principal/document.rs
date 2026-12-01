@@ -40,7 +40,7 @@ use keyhive_crypto::{
 };
 use keyline::{contract::Keyline, delegation::Delegation, power::Power};
 use nonempty::NonEmpty;
-use rand::{CryptoRng, RngCore};
+use rand::CryptoRng;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     sync::Arc,
@@ -122,7 +122,7 @@ impl<T: ContentRef> DocumentState<T> {
     pub(crate) async fn generate<
         F: FutureForm,
         S: AsyncSigner<F>,
-        R: CryptoRng + RngCore,
+        R: CryptoRng,
         E: core::error::Error + 'static,
     >(
         id: DocumentId,
@@ -188,7 +188,7 @@ impl<T: ContentRef> DocumentState<T> {
 
     /// Rotate our CGKA key, returning the update and the new key pair.
     #[instrument(skip_all)]
-    pub async fn pcs_update<F: FutureForm, S: AsyncSigner<F>, R: RngCore + CryptoRng>(
+    pub async fn pcs_update<F: FutureForm, S: AsyncSigner<F>, R: CryptoRng>(
         &mut self,
         signer: &S,
         csprng: &mut R,
@@ -253,11 +253,7 @@ impl<T: ContentRef> DocumentState<T> {
     /// encrypted under. The third element is the update this write had to make and the key
     /// pair it sampled for our key in the CGKA group, if we had no current key.
     #[instrument(skip_all)]
-    pub async fn try_encrypt_content_keyed<
-        F: FutureForm,
-        S: AsyncSigner<F>,
-        R: CryptoRng + RngCore,
-    >(
+    pub async fn try_encrypt_content_keyed<F: FutureForm, S: AsyncSigner<F>, R: CryptoRng>(
         &mut self,
         content_ref: &T,
         content: &[u8],
@@ -420,7 +416,7 @@ where
     P: Decode,
     C: CiphertextStore<F, T, P> + CiphertextStoreExt<F, T, P> + Clone,
     L: MembershipListener<F, T>,
-    R: CryptoRng + RngCore,
+    R: CryptoRng,
     K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
     K::Error: Send + Sync + 'static,
 {

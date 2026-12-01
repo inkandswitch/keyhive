@@ -14,7 +14,7 @@ use alloc::{
     sync::Arc,
     vec::Vec,
 };
-use bolero::{gen, TypeGenerator};
+use bolero::{produce, TypeGenerator};
 use future_form::Local;
 use keyhive_crypto::verified::Verified;
 use rand::{rngs::StdRng, seq::SliceRandom, SeedableRng};
@@ -289,7 +289,10 @@ fn for_random_runs(
         .expect("building a runtime succeeds");
     bolero::check!()
         .with_iterations(200)
-        .with_generator((gen::<u64>(), gen::<Vec<Step>>().with().len(3..=12usize)))
+        .with_generator((
+            produce::<u64>(),
+            produce::<Vec<Step>>().with().len(3..=12usize),
+        ))
         .for_each(|(seed, steps)| {
             let (group, protocol, joiners, final_rotation) = runtime.block_on(run(*seed, steps));
             check(group, protocol, joiners, final_rotation);

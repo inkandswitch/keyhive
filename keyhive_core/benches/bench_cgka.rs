@@ -15,7 +15,7 @@ use future_form::Local;
 use futures::executor::block_on;
 use keyhive_crypto::{share_key::ShareSecretKey, signer::memory::MemorySigner, verified::Verified};
 use nonempty::NonEmpty;
-use rand::{rngs::StdRng, SeedableRng};
+use rand::rngs::StdRng;
 use std::{sync::Arc, time::Duration};
 
 fn main() {
@@ -24,7 +24,7 @@ fn main() {
 
 #[divan::bench(args = [100, 1000])]
 fn create_key_pairs(n: u32) {
-    let mut csprng = rand::rngs::OsRng;
+    let mut csprng = rand::rand_core::UnwrapErr(rand::rngs::SysRng);
     for _ in 0..n {
         let s = ShareSecretKey::generate(&mut csprng);
         s.share_key();
@@ -44,7 +44,7 @@ impl Fixture {
     /// `count` members, all added by the first. Only the first has updated
     /// its path, so every other leaf's path is blank.
     fn with_blank_nodes(count: usize) -> Self {
-        let mut rng = StdRng::from_entropy();
+        let mut rng = rand::make_rng::<StdRng>();
         let doc_id = TreeId::from(&MemorySigner::generate(&mut rng).0);
         let members: Vec<Member> = (0..count).map(|_| member(&mut rng)).collect();
         let secrets: Vec<ShareKeyMap> = members.iter().map(leaf_secret).collect();

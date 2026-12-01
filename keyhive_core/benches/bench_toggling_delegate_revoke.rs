@@ -13,7 +13,7 @@ use keyhive_crypto::signer::memory::MemorySigner;
 use keyline::power::Power;
 use keyline_memory::MemoryKeyline;
 use nonempty::nonempty;
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use std::sync::Arc;
 use tokio::runtime::Runtime;
 
@@ -30,7 +30,7 @@ fn toggle_delegate_revoke(bencher: Bencher, prior_toggles: usize) {
     let rt = Runtime::new().unwrap();
 
     let (kh, doc, member) = rt.block_on(async {
-        let mut csprng = OsRng;
+        let mut csprng = UnwrapErr(SysRng);
         let sk = MemorySigner::generate(&mut csprng);
         let store = Arc::new(Mutex::new(MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new()));
 
@@ -39,7 +39,7 @@ fn toggle_delegate_revoke(bencher: Bencher, prior_toggles: usize) {
             store.clone(),
             NoListener,
             MemoryKeyline::new(),
-            OsRng,
+            UnwrapErr(SysRng),
         )
         .await
         .expect("keyhive generation should succeed");

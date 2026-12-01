@@ -32,7 +32,7 @@ use keyhive_crypto::{
     verifiable::Verifiable,
     verified::{SignError, Verified},
 };
-use rand::{CryptoRng, RngCore};
+use rand::CryptoRng;
 use std::{collections::BTreeMap, fmt, marker::PhantomData, sync::Arc};
 use thiserror::Error;
 use zeroize::Zeroizing;
@@ -66,7 +66,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
     /// * `signer` - The signing key of the active individual.
     /// * `listener` - The listener for changes to its prekeys.
     /// * `csprng` - The cryptographically secure random number generator.
-    pub async fn generate<R: CryptoRng + RngCore>(
+    pub async fn generate<R: CryptoRng>(
         signer: S,
         listener: L,
         csprng: &mut R,
@@ -122,7 +122,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
     }
 
     /// Create a [`ShareKey`] that is not broadcast via the prekey state.
-    pub async fn generate_private_prekey<R: CryptoRng + RngCore>(
+    pub async fn generate_private_prekey<R: CryptoRng>(
         &self,
         csprng: Arc<Mutex<R>>,
     ) -> Result<Verified<RotateKeyOp>, SignError> {
@@ -178,7 +178,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
     }
 
     /// Replace a particular prekey with a new one.
-    pub async fn rotate_prekey<R: CryptoRng + RngCore>(
+    pub async fn rotate_prekey<R: CryptoRng>(
         &self,
         old_prekey: ShareKey,
         csprng: Arc<Mutex<R>>,
@@ -217,7 +217,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
     }
 
     /// Add a new prekey, expanding the number of currently available prekeys.
-    pub async fn expand_prekeys<R: CryptoRng + RngCore>(
+    pub async fn expand_prekeys<R: CryptoRng>(
         &self,
         csprng: Arc<Mutex<R>>,
     ) -> Result<Verified<AddKeyOp>, SignError> {
@@ -416,7 +416,7 @@ mod tests {
     async fn test_export_import_prekey_secrets() {
         test_utils::init_logging();
 
-        let csprng = &mut rand::thread_rng();
+        let csprng = &mut rand::rng();
         let signer1 = MemorySigner::generate(csprng);
         let active1: Active<Sendable, _, [u8; 32], _> =
             Active::<Sendable, _, _, _>::generate(signer1, NoListener, csprng)
@@ -461,7 +461,7 @@ mod tests {
     async fn test_import_invalid_bytes() {
         test_utils::init_logging();
 
-        let csprng = &mut rand::thread_rng();
+        let csprng = &mut rand::rng();
         let signer = MemorySigner::generate(csprng);
         let active: Active<Sendable, _, [u8; 32], _> =
             Active::<Sendable, _, _, _>::generate(signer, NoListener, csprng)
@@ -476,7 +476,7 @@ mod tests {
     /// nothing from that import is kept.
     #[tokio::test]
     async fn an_import_pairing_a_key_with_another_secret_is_refused() {
-        let csprng = &mut rand::thread_rng();
+        let csprng = &mut rand::rng();
         let active: Active<Sendable, _, [u8; 32], _> = Active::<Sendable, _, _, _>::generate(
             MemorySigner::generate(csprng),
             NoListener,

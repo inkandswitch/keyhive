@@ -10,7 +10,7 @@ use keyhive_crypto::{
     signer::async_signer::AsyncSigner,
     verified::{SignError, Verified},
 };
-use rand::{CryptoRng, RngCore};
+use rand::CryptoRng;
 use std::{collections::HashSet, num::NonZeroUsize, sync::Arc};
 
 /// Low-level prekey operation store.
@@ -60,7 +60,7 @@ impl PrekeyState {
     /// # Errors
     ///
     /// Returns a [`SignError`] if an operation could not be signed.
-    pub async fn generate<F: FutureForm, S: AsyncSigner<F>, R: CryptoRng + RngCore>(
+    pub async fn generate<F: FutureForm, S: AsyncSigner<F>, R: CryptoRng>(
         signer: &S,
         size: NonZeroUsize,
         csprng: &mut R,
@@ -151,7 +151,7 @@ mod tests {
     use crate::principal::individual::op::rotate_key::RotateKeyOp;
     use dupe::Dupe;
     use keyhive_crypto::signer::memory::MemorySigner;
-    use rand::rngs::OsRng;
+    use rand::{rand_core::UnwrapErr, rngs::SysRng};
 
     #[test]
     fn test_rebuild() {
@@ -179,7 +179,7 @@ mod tests {
 
         test_utils::init_logging();
 
-        let mut rando = OsRng;
+        let mut rando = UnwrapErr(SysRng);
         let signer = MemorySigner::generate(&mut rando);
 
         let share_key_1 = ShareKey::generate(&mut rando);

@@ -40,15 +40,16 @@ impl MemorySigner {
     /// # Examples
     ///
     /// ```
+    /// # use rand::{rand_core::UnwrapErr, rngs::SysRng};
     /// # use keyhive_crypto::{
     /// #    signer::memory::MemorySigner,
     /// #    verifiable::Verifiable
     /// # };
-    /// let signer = MemorySigner::generate(&mut rand::rngs::OsRng);
+    /// let signer = MemorySigner::generate(&mut UnwrapErr(SysRng));
     /// assert_eq!(signer.0.to_bytes().len(), 32);
     /// assert_eq!(signer.verifying_key().to_bytes().len(), 32);
     /// ```
-    pub fn generate<R: rand::CryptoRng + rand::RngCore>(csprng: &mut R) -> Self {
+    pub fn generate<R: rand::CryptoRng>(csprng: &mut R) -> Self {
         Self(ed25519_dalek::SigningKey::generate(csprng))
     }
 

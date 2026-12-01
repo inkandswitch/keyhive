@@ -39,9 +39,10 @@ pub trait SyncSignerBasic {
     /// # Examples
     ///
     /// ```
+    /// # use rand::{rand_core::UnwrapErr, rngs::SysRng};
     /// # use keyhive_crypto::signer::{memory::MemorySigner, sync_signer::SyncSignerBasic};
     /// #
-    /// let signer = MemorySigner::generate(&mut rand::rngs::OsRng);
+    /// let signer = MemorySigner::generate(&mut UnwrapErr(SysRng));
     /// let sig = signer.try_sign_bytes_sync_basic(b"hello world");
     /// assert!(sig.is_ok());
     /// ```

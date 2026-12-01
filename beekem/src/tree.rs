@@ -423,7 +423,7 @@ impl BeeKem {
     /// pair but encrypt the secret by doing Diffie Hellman with a different key pair
     /// generated just for that purpose. The secret store for that parent will then
     /// only have an entry for you.
-    pub(crate) fn encrypt_path<R: rand::CryptoRng + rand::RngCore>(
+    pub(crate) fn encrypt_path<R: rand::CryptoRng>(
         &self,
         id: MemberId,
         leaf_sk: &ShareSecretKey,
@@ -599,7 +599,7 @@ impl BeeKem {
     /// node's resolution. These are then stored in the new node, indexed by the
     /// tree index for each member of that resolution.
     #[allow(clippy::type_complexity)]
-    fn encrypt_new_path_node_for_parent<R: rand::CryptoRng + rand::RngCore>(
+    fn encrypt_new_path_node_for_parent<R: rand::CryptoRng>(
         &self,
         child_idx: TreeNodeIndex,
         child_sk: &ShareSecretKey,

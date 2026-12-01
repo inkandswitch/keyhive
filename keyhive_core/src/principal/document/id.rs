@@ -14,7 +14,7 @@ pub struct DocumentId(pub(crate) Identifier);
 
 impl DocumentId {
     #[cfg(any(feature = "test_utils", test))]
-    pub fn generate<R: rand::CryptoRng + rand::RngCore>(csprng: &mut R) -> Self {
+    pub fn generate<R: rand::CryptoRng>(csprng: &mut R) -> Self {
         Self::from(&SigningKey::generate(csprng))
     }
 

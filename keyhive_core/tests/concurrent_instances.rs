@@ -15,7 +15,7 @@ use keyhive_core::{
 };
 use keyhive_crypto::share_key::{ShareKey, ShareSecretKey};
 use keyline::power::Power::Read;
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use std::collections::{BTreeMap, HashSet};
 
 /// One of `who`'s own prekeys it would use to join `doc`.
@@ -87,7 +87,7 @@ async fn a_forged_leaf_key_still_leaves_one_key_at_the_leaf() -> Result<()> {
     // first node is then taken to be encrypted by that key, which takes no secret.
     let forged_pk = own_prekey(&bob, design_doc).await;
     let leaf = TreeNodeIndex::from(LeafNodeIndex::new(new_path.leaf_idx));
-    let node_sk = ShareSecretKey::generate(&mut OsRng);
+    let node_sk = ShareSecretKey::generate(&mut UnwrapErr(SysRng));
     let entry = encrypt_secret(TreeId::from(design_doc), &node_sk, &node_sk, &forged_pk)?;
     new_path.path[0].1 = PathNode {
         pk: node_sk.share_key(),

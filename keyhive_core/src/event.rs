@@ -172,7 +172,7 @@ mod tests {
         symmetric_key::SymmetricKey, verifiable::Verifiable, verified::Verified,
     };
     use keyline::power::Power;
-    use rand::rngs::OsRng;
+    use rand::{rand_core::UnwrapErr, rngs::SysRng};
     use std::collections::BTreeSet;
     use test_utils::init_logging;
     use testresult::TestResult;
@@ -181,7 +181,7 @@ mod tests {
     async fn test_event_now_decryptable() -> TestResult {
         init_logging();
 
-        let mut csprng = OsRng;
+        let mut csprng = UnwrapErr(SysRng);
         let signer = MemorySigner::generate(&mut csprng);
         let doc_id1 = DocumentId::generate(&mut csprng);
         let doc_id2 = DocumentId::generate(&mut csprng);

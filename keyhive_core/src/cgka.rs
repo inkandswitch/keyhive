@@ -31,7 +31,7 @@ use keyhive_crypto::{
     verified::Verified,
 };
 use nonempty::NonEmpty;
-use rand::{CryptoRng, RngCore};
+use rand::CryptoRng;
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     sync::Arc,
@@ -104,7 +104,7 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
         F: FutureForm,
         S: AsyncSigner<F>,
         T: ContentRef,
-        R: CryptoRng + RngCore,
+        R: CryptoRng,
     >(
         &mut self,
         content_ref: &T,
@@ -215,7 +215,7 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
         self.0.op(digest)
     }
 
-    pub async fn update<F: FutureForm, S: AsyncSigner<F>, R: CryptoRng + RngCore>(
+    pub async fn update<F: FutureForm, S: AsyncSigner<F>, R: CryptoRng>(
         &mut self,
         new_pk: ShareKey,
         new_sk: ShareSecretKey,
@@ -339,11 +339,11 @@ mod tests {
     use beekem::{cgka::NoImplicitRemoves, predecessors::Predecessors};
     use ed25519_dalek::SigningKey;
     use keyhive_crypto::signer::memory::MemorySigner;
-    use rand::rngs::OsRng;
+    use rand::{rand_core::UnwrapErr, rngs::SysRng};
 
     #[test]
     fn an_invitation_whose_predecessor_is_missing_changes_nothing() -> testresult::TestResult {
-        let mut csprng = OsRng;
+        let mut csprng = UnwrapErr(SysRng);
         let signer = MemorySigner::generate(&mut csprng);
         let doc_id = DocumentId::generate(&mut csprng);
         let owner = IndividualId::from(MemberId::from(&SigningKey::generate(&mut csprng)));

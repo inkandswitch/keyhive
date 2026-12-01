@@ -462,7 +462,7 @@ async fn a_rotation_that_may_misbehave(
     secrets: &mut ShareKeyMap,
     rng: &mut StdRng,
 ) -> Arc<Verified<CgkaOperation>> {
-    use rand::{seq::SliceRandom, Rng};
+    use rand::{seq::IndexedRandom, RngExt};
     let paths: Vec<_> = published
         .iter()
         .filter_map(|op| match &op.payload().change {
@@ -477,7 +477,7 @@ async fn a_rotation_that_may_misbehave(
                 && author.replica.ops_graph.contains_op_hash(&op.digest())
         })
         .collect();
-    let choice = rng.gen_range(0..3);
+    let choice = rng.random_range(0..3);
     if choice == 2 {
         if let Some(original) = own.choose(rng) {
             let twin = resigned(original, &author.signer, |change| {
@@ -538,7 +538,7 @@ async fn a_rotation_that_may_misbehave(
 #[test]
 fn replicas_converge_over_random_causal_delivery_orders() {
     for_each_seed(|mut rng| async move {
-        use rand::Rng;
+        use rand::RngExt;
         let mut group = Group::new(3, &mut rng).await;
         group.settle(0, &mut rng).await;
         let start = group.replicas.clone();
@@ -558,8 +558,8 @@ fn replicas_converge_over_random_causal_delivery_orders() {
         let mut published = Vec::new();
         let mut secrets = ShareKeyMap::new();
         for _ in 0..10 {
-            let author = &mut authors[rng.gen_range(0..4)];
-            let limit = rng.gen_range(0..=published.len());
+            let author = &mut authors[rng.random_range(0..4)];
+            let limit = rng.random_range(0..=published.len());
             deliver_in_random_causal_order(&mut author.replica, &published, limit, &mut rng);
             let op =
                 a_rotation_that_may_misbehave(author, &published, &mut secrets, &mut rng).await;

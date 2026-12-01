@@ -104,7 +104,7 @@ mod tests {
     use keyline::power::Power;
     use keyline_memory::MemoryKeyline;
     use nonempty::nonempty;
-    use rand::rngs::OsRng;
+    use rand::{rand_core::UnwrapErr, rngs::SysRng};
 
     #[allow(clippy::type_complexity)]
     async fn logged(
@@ -116,16 +116,16 @@ mod tests {
         Vec<u8>,
         Arc<Mutex<MemoryCiphertextStore<[u8; 32], Vec<u8>>>>,
         Log<[u8; 32]>,
-        OsRng,
+        UnwrapErr<SysRng>,
         MemoryKeyline<ContentHeads<[u8; 32]>>,
     > {
         let store: MemoryCiphertextStore<[u8; 32], Vec<u8>> = MemoryCiphertextStore::new();
         Keyhive::generate(
-            MemorySigner::generate(&mut OsRng),
+            MemorySigner::generate(&mut UnwrapErr(SysRng)),
             Arc::new(Mutex::new(store)),
             log.clone(),
             MemoryKeyline::new(),
-            OsRng,
+            UnwrapErr(SysRng),
         )
         .await
         .expect("keyhive generation should succeed")

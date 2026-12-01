@@ -47,7 +47,7 @@ use alloc::{
     collections::{BTreeMap, BTreeSet},
     vec::Vec,
 };
-use chacha20poly1305::{AeadInPlace, KeyInit, XChaCha20Poly1305, XNonce};
+use chacha20poly1305::{AeadInOut, KeyInit, XChaCha20Poly1305, XNonce};
 use core::{convert::Infallible, marker::PhantomData};
 use keyhive_codec::{
     error::DecodeError,
@@ -363,7 +363,7 @@ impl ChunkKeys {
         // The cipher keeps, and wipes, its own copy of the key.
         let enc_key = Context::CONTENT_ENCRYPTION_KEY.derive_key(key.as_slice());
         ChunkKeys {
-            cipher: XChaCha20Poly1305::new(enc_key.as_ref().into()),
+            cipher: XChaCha20Poly1305::new((&*enc_key).into()),
             nonce_key: Context::CONTENT_NONCE_KEY.derive_key(key.as_slice()),
             header_digest: {
                 let mut digest = [0; 32];

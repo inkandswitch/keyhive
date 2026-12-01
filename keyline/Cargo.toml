@@ -16,7 +16,7 @@ bolero = { workspace = true, optional = true }
 # `zeroize` clears signing keys on drop and is `no_std`. `fast` (precomputed
 # tables) is left to the consumer: it speeds up verification but grows Wasm
 # binaries.
-ed25519-dalek = { workspace = true, features = ["zeroize"] }
+ed25519-dalek = { workspace = true, features = ["alloc", "zeroize"] }
 future_form = { workspace = true }
 keyhive_codec = { workspace = true }
 keyhive_crypto = { workspace = true }
@@ -32,16 +32,15 @@ required-features = ["test_utils"]
 arbitrary = { workspace = true }
 bolero = { workspace = true }
 curve25519-dalek = { workspace = true }
-ed25519-dalek = { workspace = true, features = ["fast", "hazmat", "rand_core", "std", "zeroize"] }
+ed25519-dalek = { workspace = true, features = ["fast", "hazmat", "rand_core", "zeroize"] }
 futures = { workspace = true }
 keyhive_codec = { workspace = true, features = ["laws"] }
 keyhive_crypto = { workspace = true, features = ["unchecked"] }
-sha2 = { workspace = true, features = ["std"] }
+sha2 = { workspace = true }
 
 [features]
 default = ["std"]
 std = [
-  "ed25519-dalek/std",
   "keyhive_codec/std",
   "keyhive_crypto/std",
   "thiserror/std",

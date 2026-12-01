@@ -13,15 +13,15 @@ use crate::{keyhive::Keyhive, listener::no_listener::NoListener, update::RevokeM
 use beekem::operation::{CgkaChange, CitationId};
 use keyhive_content::store::memory::MemoryCiphertextStore;
 use keyhive_crypto::{signer::memory::MemorySigner, verified::SignError};
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 
 pub async fn make_simple_keyhive() -> Result<Hive, SignError> {
     Keyhive::generate(
-        MemorySigner::generate(&mut OsRng),
+        MemorySigner::generate(&mut UnwrapErr(SysRng)),
         MemoryCiphertextStore::new(),
         NoListener,
         KeylineStore::new(),
-        OsRng,
+        UnwrapErr(SysRng),
     )
     .await
 }

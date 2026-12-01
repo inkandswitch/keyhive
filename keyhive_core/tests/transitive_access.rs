@@ -17,7 +17,7 @@ use keyhive_crypto::{
 use keyline::{contract::Keyline, delegation::Delegation, power::Power};
 use keyline_memory::MemoryKeyline;
 use nonempty::nonempty;
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use std::collections::HashMap;
 use testresult::TestResult;
 
@@ -315,8 +315,8 @@ async fn a_peer_that_started_its_own_cgka_graph_converges_when_the_creators_ops_
 
 async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> TestResult {
     let mut signers = [
-        MemorySigner::generate(&mut OsRng),
-        MemorySigner::generate(&mut OsRng),
+        MemorySigner::generate(&mut UnwrapErr(SysRng)),
+        MemorySigner::generate(&mut UnwrapErr(SysRng)),
     ];
     signers.sort_by_key(|signer| signer.verifying_key().to_bytes());
     let [first, second] = signers;
@@ -331,7 +331,7 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
         MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new(),
         NoListener,
         MemoryKeyline::new(),
-        OsRng,
+        UnwrapErr(SysRng),
     )
     .await?;
     let bob = Keyhive::<Sendable, _, _, _, _, _, _, _>::generate(
@@ -339,7 +339,7 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
         MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new(),
         NoListener,
         MemoryKeyline::new(),
-        OsRng,
+        UnwrapErr(SysRng),
     )
     .await?;
 

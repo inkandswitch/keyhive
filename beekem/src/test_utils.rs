@@ -459,7 +459,7 @@ pub(crate) fn for_each_seed<F: core::future::Future<Output = ()>>(
         .expect("building a runtime succeeds");
     bolero::check!()
         .with_iterations(SEED_ITERATIONS)
-        .with_generator(bolero::gen::<u64>())
+        .with_generator(bolero::produce::<u64>())
         .cloned()
         .for_each(|seed| runtime.block_on(test(StdRng::seed_from_u64(seed))));
 }

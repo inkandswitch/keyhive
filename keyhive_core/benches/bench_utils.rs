@@ -11,7 +11,7 @@ use keyhive_crypto::signer::memory::MemorySigner;
 use keyline::power::Power;
 use keyline_memory::MemoryKeyline;
 use nonempty::nonempty;
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 
 pub type BenchKeyhive = Keyhive<
     Sendable,
@@ -20,7 +20,7 @@ pub type BenchKeyhive = Keyhive<
     Vec<u8>,
     MemoryCiphertextStore<[u8; 32], Vec<u8>>,
     NoListener,
-    OsRng,
+    UnwrapErr<SysRng>,
     MemoryKeyline<ContentHeads<[u8; 32]>>,
 >;
 pub struct Scenario {

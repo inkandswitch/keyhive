@@ -30,15 +30,15 @@ blake3 = { workspace = true }
 derive_more = { workspace = true, features = ["std"] }
 dupe = { workspace = true, features = ["alloc", "derive"] }
 future_form = { workspace = true }
-ed25519-dalek = { workspace = true, features = ["fast", "rand_core", "std", "zeroize"] }
+ed25519-dalek = { workspace = true, features = ["fast", "rand_core", "zeroize"] }
 futures = { workspace = true, features = ["async-await", "executor", "std"] }
 nonempty = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true, features = ["attributes", "std"] }
 wasm-tracing = { workspace = true }
 
-rand = { workspace = true, features = ["std", "std_rng"] }
-getrandom = { workspace = true, features = ["js"] }
+rand = { workspace = true, features = ["sys_rng", "thread_rng"] }
+getrandom = { workspace = true, features = ["wasm_js"] }
 
 console_error_panic_hook = { workspace = true, optional = true }
 js-sys = { workspace = true }

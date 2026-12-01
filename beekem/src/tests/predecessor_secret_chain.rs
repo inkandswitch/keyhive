@@ -19,7 +19,7 @@ use keyhive_crypto::{
 };
 use rand::rngs::StdRng;
 
-async fn rotate<S: AsyncSigner<Local>, R: rand::CryptoRng + rand::RngCore>(
+async fn rotate<S: AsyncSigner<Local>, R: rand::CryptoRng>(
     cgka: &mut Cgka<NoImplicitRemoves>,
     signer: &S,
     csprng: &mut R,
