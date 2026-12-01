@@ -1,7 +1,7 @@
 [package]
 name = "keyhive_content"
 description = "Keyhive's encrypted content: its format, application secrets, causal envelopes and ciphertext store"
-version = "0.4.0"
+version = "0.5.0"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -40,7 +40,6 @@ default = ["std"]
 std = [
   "blake3/std",
   "dep:dupe",
-  "dupe/alloc",
   "dep:future_form",
   "dep:futures",
   "keyhive_codec/std",

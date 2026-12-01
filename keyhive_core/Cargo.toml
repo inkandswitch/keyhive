@@ -1,7 +1,7 @@
 [package]
 
 name = "keyhive_core"
-version = "0.12.3"
+version = "0.13.0"
 description = "Core Keyhive types and functions"
 
 authors.workspace = true
@@ -35,7 +35,7 @@ thiserror = { workspace = true }
 
 # Utilities
 async-lock = { workspace = true }
-dupe = { workspace = true, features = ["alloc", "derive"] }
+dupe = { workspace = true }
 future_form = { workspace = true }
 futures = { workspace = true, features = ["async-await", "executor", "std"] }
 imbl = { workspace = true }

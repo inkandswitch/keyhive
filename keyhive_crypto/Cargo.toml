@@ -1,6 +1,6 @@
 [package]
 name = "keyhive_crypto"
-version = "0.6.0"
+version = "0.7.0"
 description = "Shared cryptographic primitives for Keyhive"
 
 authors.workspace = true
@@ -30,9 +30,8 @@ zeroize = { workspace = true }
 # a different copy.
 poly1305 = { workspace = true }
 
-dupe = { workspace = true }
-
 # std-only dependencies
+dupe = { workspace = true, optional = true }
 thiserror = { workspace = true }
 
 arbitrary = { workspace = true, optional = true }
@@ -49,6 +48,7 @@ tokio = { workspace = true, features = ["macros", "rt"] }
 default = ["std"]
 std = [
   "blake3/std",
+  "dep:dupe",
   "keyhive_codec/std",
   "rand/std",
   "rand/std_rng",
