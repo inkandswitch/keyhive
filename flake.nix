@@ -163,6 +163,20 @@
           taplo
         ];
 
+        # nixpkgs builds cargo-release 1.1.7 with rustc 1.95, but it needs 1.97,
+        # so it is not in the binary cache and fails to build. Build it with
+        # rust-overlay's stable toolchain (pinned by flake.lock) until nixpkgs
+        # catches up.
+        cargo-release = let
+          toolchain = pkgs.rust-bin.stable.latest.minimal;
+        in
+          pkgs.cargo-release.override {
+            rustPlatform = pkgs.makeRustPlatform {
+              cargo = toolchain;
+              rustc = toolchain;
+            };
+          };
+
         cargo-installs = with pkgs; [
           cargo-audit
           cargo-component
