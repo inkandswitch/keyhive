@@ -1,0 +1,52 @@
+(* Key commitment for the SIV construction that `cargo hax` extracts from
+   keyhive_crypto (`siv::Siv::{new, seal, open}`, in `extraction/lib.pvl`),
+   which content chunks and sealed blobs both use. The adversary chooses every
+   key, domain, AAD, nonce and ciphertext. Run with `prove-hax`
+   (formal/README.md). *)
+
+(* Two readers open one (nonce, ciphertext) under different keys or AADs, or
+   to different plaintexts. *)
+event Disagree.
+(* Sanity: both readers can open what the adversary sends, so Disagree is
+   not unreachable only because nothing opens. *)
+event BothOpened.
+(* Sanity: what Siv::seal writes, Siv::open opens. *)
+event RoundTrip.
+(* Control: the same readers with the AEAD alone, no nonce check. *)
+event DisagreeWithoutNonceCheck.
+
+(* Expected: not reachable. *)
+query event(Disagree).
+(* Expected: reachable. *)
+query event(BothOpened).
+(* Expected: reachable. *)
+query event(RoundTrip).
+(* Expected: reachable. *)
+query event(DisagreeWithoutNonceCheck).
+
+let TwoReaders =
+  in(c, (k1: bitstring, d1: bitstring, a1: bitstring,
+         k2: bitstring, d2: bitstring, a2: bitstring,
+         n: bitstring, ct: bitstring));
+  let s1 = keyhive_crypto__siv__Impl__new_kw(k1, d1) in
+  let s2 = keyhive_crypto__siv__Impl__new_kw(k2, d2) in
+  let m1 = keyhive_crypto__siv__Impl__open(s1, a1, n, ct) in
+  let m2 = keyhive_crypto__siv__Impl__open(s2, a2, n, ct) in
+  event BothOpened;
+  if (s1, a1, m1) <> (s2, a2, m2) then event Disagree.
+
+let WriteThenRead =
+  new k: bitstring; new d: bitstring; new a: bitstring; new m: bitstring;
+  let s = keyhive_crypto__siv__Impl__new_kw(k, d) in
+  let rust_primitives__hax__Tuple2__Tuple2(n, ct) = keyhive_crypto__siv__Impl__seal(s, a, m) in
+  let m' = keyhive_crypto__siv__Impl__open(s, a, n, ct) in
+  if m' = m then event RoundTrip.
+
+let TwoReadersWithoutNonceCheck =
+  in(c, (s1: bitstring, s2: bitstring, a1: bitstring, a2: bitstring, n: bitstring, ct: bitstring));
+  let m1 = ks_aead_dec(ks_kdf_enc(s1), n, ct, a1) in
+  let m2 = ks_aead_dec(ks_kdf_enc(s2), n, ct, a2) in
+  if m1 <> m2 then event DisagreeWithoutNonceCheck.
+
+process
+  !TwoReaders | WriteThenRead | !TwoReadersWithoutNonceCheck

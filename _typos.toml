@@ -1,6 +1,8 @@
 [default.extend-words]
 # Deliberate spelling, used throughout the BeeKEM API surface
 encrypter = "encrypter"
+# The Rust-to-ProVerif extractor (`formal/hax/`), not "hex"
+hax = "hax"
 
 [default.extend-identifiers]
 r_ba = "r_ba"
