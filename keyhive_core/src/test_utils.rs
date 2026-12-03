@@ -9,14 +9,14 @@ pub use context::{
     TestResult,
 };
 
-use crate::{keyhive::Keyhive, listener::no_listener::NoListener, update::RevokeMemberUpdate};
+use crate::{keyhive::KeyhiveCore, listener::no_listener::NoListener, update::RevokeMemberUpdate};
 use beekem::operation::{CgkaChange, CitationId};
 use keyhive_content::store::memory::MemoryCiphertextStore;
 use keyhive_crypto::{signer::memory::MemorySigner, verified::SignError};
 use rand::{rand_core::UnwrapErr, rngs::SysRng};
 
 pub async fn make_simple_keyhive() -> Result<Hive, SignError> {
-    Keyhive::generate(
+    KeyhiveCore::generate(
         MemorySigner::generate(&mut UnwrapErr(SysRng)),
         MemoryCiphertextStore::new(),
         NoListener,

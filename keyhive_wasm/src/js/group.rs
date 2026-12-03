@@ -1,14 +1,14 @@
 use super::{
-    capability::Capability, group_id::JsGroupId, identifier::JsIdentifier, keyhive::InnerKeyhive,
-    keyline_storage_error::JsKeylineStorageError, membership::Membership,
-    membership_list::direct_members, principal::JsPrincipal,
+    capability::Capability, group_id::JsGroupId, identifier::JsIdentifier,
+    keyhive::InnerKeyhiveCore, keyline_storage_error::JsKeylineStorageError,
+    membership::Membership, membership_list::direct_members, principal::JsPrincipal,
 };
 use keyhive_core::principal::group::Group;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = Group)]
 #[derive(Debug, Clone)]
-pub struct JsGroup(pub(crate) Group<InnerKeyhive>);
+pub struct JsGroup(pub(crate) Group<InnerKeyhiveCore>);
 
 #[wasm_bindgen(js_class = Group)]
 impl JsGroup {

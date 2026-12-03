@@ -8,7 +8,7 @@ use crate::{
     cgka::{citations::KeylineImplicitRemovesProtocol, Cgka},
     content::heads::ContentHeads,
     error::not_found::NotFound,
-    keyhive::Keyhive,
+    keyhive::KeyhiveCore,
     listener::membership::MembershipListener,
     principal::{group::RevokeMemberError, membered::id::MemberedId},
     update::{AddMemberUpdate, RevokeMemberUpdate},
@@ -408,7 +408,7 @@ impl<KH> Document<KH> {
     }
 }
 
-impl<F, S, T, P, C, L, R, K> Document<Keyhive<F, S, T, P, C, L, R, K>>
+impl<F, S, T, P, C, L, R, K> Document<KeyhiveCore<F, S, T, P, C, L, R, K>>
 where
     F: FutureForm,
     S: AsyncSigner<F> + Clone,

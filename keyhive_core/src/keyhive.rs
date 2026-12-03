@@ -94,7 +94,7 @@ use zeroize::Zeroizing;
 /// Cloning one is a single reference count increment, whatever the store and
 /// listener types are, and every clone is the same keyhive: it observes the
 /// others' writes. Principal handles hold one.
-pub struct Keyhive<
+pub struct KeyhiveCore<
     F: FutureForm,
     S: AsyncSigner<F> + Clone,
     T: ContentRef,
@@ -154,19 +154,19 @@ pub struct KeyhiveState<
     /// The Keyline store, with the lock that serializes inserts into it.
     ///
     /// The copy of a keyhive that a transaction works on (its fork, see
-    /// [`ForkAsync`] for `Keyhive`) shares this store rather than copying it,
+    /// [`ForkAsync`] for `KeyhiveCore`) shares this store rather than copying it,
     /// so a transaction is not isolated for certificates.
     certificates: Arc<Certificates<K>>,
 
     _plaintext_phantom: PhantomData<P>,
 }
 
-/// Cloning a [`Keyhive`] is `O(1)`: it is an `Arc` refcount bump, not a copy.
+/// Cloning a [`KeyhiveCore`] is `O(1)`: it is an `Arc` refcount bump, not a copy.
 /// The clones share live state, so a clone observes later changes rather
 /// than a snapshot. [`Dupe`] is the same.
 ///
 /// Written by hand: a derive would require `Clone` of every parameter.
-impl<F, S, T, P, C, L, R, K> Clone for Keyhive<F, S, T, P, C, L, R, K>
+impl<F, S, T, P, C, L, R, K> Clone for KeyhiveCore<F, S, T, P, C, L, R, K>
 where
     F: FutureForm,
     S: AsyncSigner<F> + Clone,
@@ -178,11 +178,11 @@ where
     K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
 {
     fn clone(&self) -> Self {
-        Keyhive(self.0.dupe())
+        KeyhiveCore(self.0.dupe())
     }
 }
 
-impl<F, S, T, P, C, L, R, K> Dupe for Keyhive<F, S, T, P, C, L, R, K>
+impl<F, S, T, P, C, L, R, K> Dupe for KeyhiveCore<F, S, T, P, C, L, R, K>
 where
     F: FutureForm,
     S: AsyncSigner<F> + Clone,
@@ -198,7 +198,7 @@ where
     }
 }
 
-impl<F, S, T, P, C, L, R, K> std::ops::Deref for Keyhive<F, S, T, P, C, L, R, K>
+impl<F, S, T, P, C, L, R, K> std::ops::Deref for KeyhiveCore<F, S, T, P, C, L, R, K>
 where
     F: FutureForm,
     S: AsyncSigner<F> + Clone,
@@ -225,7 +225,7 @@ impl<
         L: MembershipListener<F, T>,
         R: rand::CryptoRng,
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
-    > Keyhive<F, S, T, P, C, L, R, K>
+    > KeyhiveCore<F, S, T, P, C, L, R, K>
 where
     K::Error: Send + Sync + 'static,
 {
@@ -252,7 +252,7 @@ where
         let inner_active = Active::generate(signer, event_listener.clone(), &mut csprng).await?;
         let active_id = inner_active.id();
 
-        Ok(Keyhive(Arc::new(KeyhiveState {
+        Ok(KeyhiveCore(Arc::new(KeyhiveState {
             individuals: Mutex::new(HashMap::from_iter([(
                 active_id,
                 inner_active.individual().dupe(),
@@ -331,7 +331,7 @@ where
     }
 
     /// The Keyline store this replica's certificates are written to. Inside
-    /// the crate only: an insert that bypasses [`Keyhive`] skips the insert
+    /// the crate only: an insert that bypasses [`KeyhiveCore`] skips the insert
     /// lock, the listener and reconciliation.
     #[cfg(not(any(test, feature = "test_utils")))]
     pub(crate) fn keyline(&self) -> &K {
@@ -1070,7 +1070,7 @@ where
     /// effect, and concurrent writes on this keyhive reach its CGKA graphs in
     /// the order they reached the store. That does not hold between a fork and
     /// its trunk, which share the store but not the CGKA graphs (see
-    /// [`ForkAsync`] for `Keyhive`). Each operation is collected as soon as it
+    /// [`ForkAsync`] for `KeyhiveCore`). Each operation is collected as soon as it
     /// is made, so the listener hears of every operation a CGKA graph took,
     /// together with the new certificates, once the lock is released, whether
     /// or not reconciliation finished. A document a failure left behind gets
@@ -1287,7 +1287,7 @@ where
     }
 
     /// Sign a Keyline certificate with the active signer. Inside the crate
-    /// only: a certificate reaches the store through [`Keyhive`]'s writes.
+    /// only: a certificate reaches the store through [`KeyhiveCore`]'s writes.
     #[cfg(not(any(test, feature = "test_utils")))]
     pub(crate) async fn sign_certificate<V: Signable>(
         &self,
@@ -1431,7 +1431,7 @@ where
 
     /// Generate a new contact card, rotating a prekey in the process.
     ///
-    /// Use [`Keyhive::get_existing_contact_card`] to read a current contact card without
+    /// Use [`KeyhiveCore::get_existing_contact_card`] to read a current contact card without
     /// generating one.
     #[instrument(skip_all)]
     pub async fn generate_contact_card(&self) -> Result<ContactCard, SignError> {
@@ -1773,12 +1773,12 @@ where
     /// Encrypt `content` into `doc` after `pred_refs`, with the key this document has for
     /// each, from content it has written or read. A reader who opens the result can then
     /// open each predecessor and traverse back from there with
-    /// [`Keyhive::try_causal_decrypt_content`] or [`Keyhive::try_causal_decrypt_from_keys`].
+    /// [`KeyhiveCore::try_causal_decrypt_content`] or [`KeyhiveCore::try_causal_decrypt_from_keys`].
     /// If a content ref appears more than once in `pred_refs`, it is one predecessor.
     ///
     /// Fails with [`EncryptContentError::NoKeyForPredecessor`] if this document has no key
-    /// for one of `pred_refs`, because this `Keyhive` has not written that content or read
-    /// it. [`Keyhive::has_key_for`] indicates whether a content ref will be accepted.
+    /// for one of `pred_refs`, because this `KeyhiveCore` has not written that content or read
+    /// it. [`KeyhiveCore::has_key_for`] indicates whether a content ref will be accepted.
     #[instrument(skip_all)]
     pub async fn try_encrypt_content(
         &self,
@@ -1793,7 +1793,7 @@ where
             .0)
     }
 
-    /// [`Keyhive::try_encrypt_content`], also returning the application secret the content
+    /// [`KeyhiveCore::try_encrypt_content`], also returning the application secret the content
     /// was encrypted under.
     #[instrument(skip_all)]
     pub async fn try_encrypt_content_keyed(
@@ -1876,9 +1876,9 @@ where
 
     /// Try causal decrypt from more than one entrypoint at once.
     ///
-    /// [`Keyhive::try_causal_decrypt_content`] takes a single entrypoint.
+    /// [`KeyhiveCore::try_causal_decrypt_content`] takes a single entrypoint.
     /// Remembers the key of each block read, as
-    /// [`Keyhive::try_causal_decrypt_from_keys`] does.
+    /// [`KeyhiveCore::try_causal_decrypt_from_keys`] does.
     #[cfg(any(test, feature = "test_utils"))]
     pub async fn try_causal_decrypt_from(
         &self,
@@ -1954,7 +1954,7 @@ where
         }
     }
 
-    /// [`Keyhive::try_decrypt_content`], also returning the application secret that was
+    /// [`KeyhiveCore::try_decrypt_content`], also returning the application secret that was
     /// used.
     pub async fn try_decrypt_content_keyed(
         &self,
@@ -2064,7 +2064,7 @@ where
             .collect())
     }
 
-    /// Like [`Keyhive::reachable_docs`] but returning each document's handle instead
+    /// Like [`KeyhiveCore::reachable_docs`] but returning each document's handle instead
     /// of id.
     #[allow(clippy::type_complexity)]
     #[instrument(skip_all)]
@@ -3537,7 +3537,7 @@ where
 
         let me = raw_active.id();
         let secrets = raw_active.key_pairs.lock().await.clone();
-        let hive = Keyhive(Arc::new(KeyhiveState {
+        let hive = KeyhiveCore(Arc::new(KeyhiveState {
             active: raw_active,
             individuals: Mutex::new(individuals),
             documents: Mutex::new(HashMap::new()),
@@ -3674,7 +3674,7 @@ where
         &self,
         archive: Archive<T>,
     ) -> Result<Vec<Arc<StaticEvent<T>>>, ReceiveStaticEventError<K::Error>> {
-        tracing::debug!("Keyhive::ingest_archive()");
+        tracing::debug!("KeyhiveCore::ingest_archive()");
         self.active
             .key_pairs
             .lock()
@@ -3723,7 +3723,7 @@ where
         &self,
         events: Vec<StaticEvent<T>>,
     ) -> Vec<Arc<StaticEvent<T>>> {
-        tracing::debug!("Keyhive::ingest_unsorted_static_events()");
+        tracing::debug!("KeyhiveCore::ingest_unsorted_static_events()");
         use std::collections::{HashMap, HashSet};
         let mut unique_events: HashMap<Digest<StaticEvent<T>>, Arc<VerifiedEvent<T>>> = self
             .pending_events
@@ -3810,7 +3810,7 @@ where
         &self,
         events: HashMap<Digest<Event<T>>, Event<T>>,
     ) -> Result<(), ReceiveStaticEventError<K::Error>> {
-        tracing::debug!("Keyhive::ingest_event_table");
+        tracing::debug!("KeyhiveCore::ingest_event_table");
         self.ingest_unsorted_static_events(
             events.values().cloned().map(Into::into).collect::<Vec<_>>(),
         )
@@ -4017,7 +4017,7 @@ impl<
         L: MembershipListener<F, T>,
         R: rand::CryptoRng,
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
-    > Debug for Keyhive<F, S, T, P, C, L, R, K>
+    > Debug for KeyhiveCore<F, S, T, P, C, L, R, K>
 {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> {
         self.0.fmt(f)
@@ -4033,16 +4033,16 @@ impl<
         L: MembershipListener<F, T>,
         R: rand::CryptoRng + Clone,
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
-    > ForkAsync for Keyhive<F, S, T, P, C, L, R, K>
+    > ForkAsync for KeyhiveCore<F, S, T, P, C, L, R, K>
 where
     Log<T>: MembershipListener<F, T>,
     K::Error: Send + Sync + 'static,
 {
-    type AsyncForked = Keyhive<F, S, T, P, C, Log<T>, R, K>;
+    type AsyncForked = KeyhiveCore<F, S, T, P, C, Log<T>, R, K>;
 
     /// A fork for [`transact_async`](crate::transact::transact_async). It
     /// copies this keyhive's state but _shares its Keyline store_, so a
-    /// transaction on a `Keyhive` is neither isolated nor all-or-nothing for
+    /// transaction on a `KeyhiveCore` is neither isolated nor all-or-nothing for
     /// membership:
     ///
     /// - A certificate the fork writes takes effect in the trunk at once: a
@@ -4062,7 +4062,7 @@ where
     /// cannot fail once they have.
     async fn fork_async(&self) -> Self::AsyncForked {
         let signer = { self.active.signer.clone() };
-        Keyhive::from_archive_sharing(
+        KeyhiveCore::from_archive_sharing(
             &self.archive_state().await,
             signer,
             self.ciphertext_store.clone(),
@@ -4085,7 +4085,7 @@ impl<
         L: MembershipListener<F, T>,
         R: rand::CryptoRng + Clone,
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
-    > MergeAsync for Arc<Mutex<Keyhive<F, S, T, P, C, L, R, K>>>
+    > MergeAsync for Arc<Mutex<KeyhiveCore<F, S, T, P, C, L, R, K>>>
 where
     Log<T>: MembershipListener<F, T>,
     K::Error: Send + Sync + 'static,
@@ -4104,12 +4104,12 @@ impl<
         L: MembershipListener<F, T>,
         R: rand::CryptoRng + Clone,
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
-    > Keyhive<F, S, T, P, C, L, R, K>
+    > KeyhiveCore<F, S, T, P, C, L, R, K>
 where
     Log<T>: MembershipListener<F, T>,
     K::Error: Send + Sync + 'static,
 {
-    async fn absorb_fork(&self, fork: Keyhive<F, S, T, P, C, Log<T>, R, K>) {
+    async fn absorb_fork(&self, fork: KeyhiveCore<F, S, T, P, C, Log<T>, R, K>) {
         let forked_active = { fork.active.clone() };
         self.active.merge_async(forked_active).await;
 
@@ -4202,7 +4202,7 @@ impl<
         L: MembershipListener<F, T>,
         R: rand::CryptoRng,
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
-    > Verifiable for Keyhive<F, S, T, P, C, L, R, K>
+    > Verifiable for KeyhiveCore<F, S, T, P, C, L, R, K>
 {
     fn verifying_key(&self) -> ed25519_dalek::VerifyingKey {
         self.active.verifying_key()
@@ -4445,11 +4445,11 @@ struct Certificates<K> {
     ///
     /// Also held while receiving a CGKA operation, throughout a write (from
     /// issuing the operations implied for the document through encrypting or
-    /// rotating), and in [`Keyhive::add_self_to`], so an operation's citations
+    /// rotating), and in [`KeyhiveCore::add_self_to`], so an operation's citations
     /// are chosen and signed on the same heads, and no operation merges
     /// between a write's reconciliation and the write. A fork
     /// and its trunk share it but not their CGKA graphs (see [`ForkAsync`] for
-    /// `Keyhive`). Level 0 in the lock order: nothing takes it while holding
+    /// `KeyhiveCore`). Level 0 in the lock order: nothing takes it while holding
     /// any other lock.
     reconciled: async_lock::Mutex<Option<Version>>,
 
@@ -4570,7 +4570,7 @@ fn never_merges(error: &CgkaError) -> bool {
     !error.is_missing_dependency() && error.lacked().is_none()
 }
 
-/// A write in progress ([`Keyhive::prepare_to_write`]): the insert lock,
+/// A write in progress ([`KeyhiveCore::prepare_to_write`]): the insert lock,
 /// held until the write is finished, and the CGKA operations issued for it,
 /// for the listener once the lock is released.
 struct Writing<'a> {
@@ -4604,7 +4604,7 @@ struct NextCitations {
 }
 
 /// Why issuing the CGKA operations a replica's certificates imply for a
-/// document, or [`Keyhive::add_self_to`], failed.
+/// document, or [`KeyhiveCore::add_self_to`], failed.
 #[derive(Debug, Error)]
 pub enum CgkaSyncError<E: core::error::Error + 'static> {
     /// The Keyline store failed.
@@ -4616,7 +4616,7 @@ pub enum CgkaSyncError<E: core::error::Error + 'static> {
     Cgka(#[from] CgkaError),
 }
 
-/// A CGKA rebuilt from archived operations by [`Keyhive::cgka_from_ops`].
+/// A CGKA rebuilt from archived operations by [`KeyhiveCore::cgka_from_ops`].
 struct RebuiltCgka {
     cgka: Cgka<KeylineImplicitRemovesProtocol>,
 
@@ -4628,7 +4628,7 @@ struct RebuiltCgka {
     unapplied: Vec<Arc<Verified<CgkaOperation>>>,
 }
 
-/// Why [`Keyhive::cgka_op_is_authorized`] denies a CGKA op.
+/// Why [`KeyhiveCore::cgka_op_is_authorized`] denies a CGKA op.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CgkaUnauthorized {
     /// A predecessor or a cited certificate has not arrived yet.
@@ -4649,7 +4649,7 @@ pub enum EncryptContentError<T: ContentRef> {
     #[error("Error signing Cgka op: {0}")]
     SignCgkaOpError(SigningError),
 
-    /// This document has no key for this predecessor because this `Keyhive` has not
+    /// This document has no key for this predecessor because this `KeyhiveCore` has not
     /// written that content or read it.
     #[error("no key for predecessor {0:?}")]
     NoKeyForPredecessor(T),
@@ -4680,7 +4680,7 @@ mod tests {
     use rand::{rand_core::UnwrapErr, rngs::SysRng};
     use testresult::TestResult;
 
-    type TestKeyhive = Keyhive<
+    type TestKeyhive = KeyhiveCore<
         Sendable,
         MemorySigner,
         [u8; 32],
@@ -4699,7 +4699,7 @@ mod tests {
     async fn make_keyhive() -> TestKeyhive {
         let sk = MemorySigner::generate(&mut UnwrapErr(SysRng));
         let store: MemoryCiphertextStore<[u8; 32], Vec<u8>> = MemoryCiphertextStore::new();
-        Keyhive::generate(
+        KeyhiveCore::generate(
             sk,
             Arc::new(Mutex::new(store)),
             NoListener,
@@ -5383,7 +5383,7 @@ mod tests {
         hive.add_member(bob_id, doc_id, Power::Read).await?;
 
         let signer = hive.active.signer.clone();
-        let loaded: TestKeyhive = Keyhive::try_from_archive(
+        let loaded: TestKeyhive = KeyhiveCore::try_from_archive(
             &hive.into_archive().await?,
             signer,
             Arc::new(Mutex::new(MemoryCiphertextStore::new())),
@@ -5451,7 +5451,7 @@ mod tests {
         let listing_bob_digest = listing_bob.digest();
         archive.cgka_ops.push(listing_bob);
         let signer = hive.active.signer.clone();
-        let loaded: TestKeyhive = Keyhive::try_from_archive(
+        let loaded: TestKeyhive = KeyhiveCore::try_from_archive(
             &archive,
             signer,
             Arc::new(Mutex::new(MemoryCiphertextStore::new())),
@@ -5562,7 +5562,7 @@ mod tests {
             .retain(|op| !doc_op_digests.contains(&op.digest()));
         archive.cgka_ops.extend([built_on_it.clone(), invalid_root]);
         let signer = hive.active.signer.clone();
-        let loaded: TestKeyhive = Keyhive::try_from_archive(
+        let loaded: TestKeyhive = KeyhiveCore::try_from_archive(
             &archive,
             signer,
             Arc::new(Mutex::new(MemoryCiphertextStore::new())),
@@ -5617,7 +5617,7 @@ mod tests {
             .retain(|cert| !cited.contains(&citation_of(cert.id())));
 
         let signer = hive.active.signer.clone();
-        let loaded: TestKeyhive = Keyhive::try_from_archive(
+        let loaded: TestKeyhive = KeyhiveCore::try_from_archive(
             &archive,
             signer,
             Arc::new(Mutex::new(MemoryCiphertextStore::new())),
@@ -5658,7 +5658,7 @@ mod tests {
         ));
         archive.pending_events.extend([genuine.clone(), forged]);
 
-        let loaded: TestKeyhive = Keyhive::try_from_archive(
+        let loaded: TestKeyhive = KeyhiveCore::try_from_archive(
             &archive,
             hive.active.signer.clone(),
             Arc::new(Mutex::new(MemoryCiphertextStore::new())),
@@ -5701,8 +5701,8 @@ mod tests {
 
         let sk = MemorySigner::generate(&mut csprng);
         let store = Arc::new(Mutex::new(MemoryCiphertextStore::<[u8; 32], String>::new()));
-        let hive: Keyhive<Sendable, MemorySigner, [u8; 32], String, _, NoListener, _, _> =
-            Keyhive::generate(
+        let hive: KeyhiveCore<Sendable, MemorySigner, [u8; 32], String, _, NoListener, _, _> =
+            KeyhiveCore::generate(
                 sk.clone(),
                 store.clone(),
                 NoListener,
@@ -5747,7 +5747,7 @@ mod tests {
             "the document's adds of its two founders, and the creator's update"
         );
 
-        let hive_from_archive: Keyhive<
+        let hive_from_archive: KeyhiveCore<
             Sendable,
             MemorySigner,
             [u8; 32],
@@ -5756,7 +5756,7 @@ mod tests {
             NoListener,
             _,
             _,
-        > = Keyhive::try_from_archive(
+        > = KeyhiveCore::try_from_archive(
             &archive,
             sk,
             store,
@@ -5819,8 +5819,8 @@ mod tests {
         let mut csprng = UnwrapErr(SysRng);
         let sk = MemorySigner::generate(&mut csprng);
         let store = Arc::new(Mutex::new(MemoryCiphertextStore::<[u8; 32], String>::new()));
-        let kh: Keyhive<Sendable, MemorySigner, [u8; 32], String, _, NoListener, _, _> =
-            Keyhive::generate(
+        let kh: KeyhiveCore<Sendable, MemorySigner, [u8; 32], String, _, NoListener, _, _> =
+            KeyhiveCore::generate(
                 sk.clone(),
                 store.clone(),
                 NoListener,
@@ -5841,8 +5841,8 @@ mod tests {
 
         // Create an archive and try to load it into a fresh Keyhive
         let archive = kh.into_archive().await?;
-        let kh2: Keyhive<Sendable, MemorySigner, [u8; 32], String, _, NoListener, _, _> =
-            Keyhive::try_from_archive(
+        let kh2: KeyhiveCore<Sendable, MemorySigner, [u8; 32], String, _, NoListener, _, _> =
+            KeyhiveCore::try_from_archive(
                 &archive,
                 sk,
                 Arc::new(Mutex::new(MemoryCiphertextStore::<[u8; 32], String>::new())),
@@ -6814,7 +6814,7 @@ mod tests {
 
         transact_async(
             &trunk,
-            |fork: Keyhive<Sendable, _, _, _, _, Log<[u8; 32]>, _, _>| async move {
+            |fork: KeyhiveCore<Sendable, _, _, _, _, Log<[u8; 32]>, _, _>| async move {
                 fork.try_encrypt_content(doc, &[2u8; 32], &[], b"in the fork")
                     .await
                     .map_err(|e| e.to_string())?;
@@ -6843,7 +6843,7 @@ mod tests {
 
         transact_async(
             &trunk,
-            |fork: Keyhive<Sendable, _, _, _, _, Log<[u8; 32]>, _, _>| async move {
+            |fork: KeyhiveCore<Sendable, _, _, _, _, Log<[u8; 32]>, _, _>| async move {
                 let members = fork
                     .cgka_members_for(doc)
                     .await
@@ -6886,7 +6886,7 @@ mod tests {
         test_utils::init_logging();
 
         let sk = MemorySigner::generate(&mut UnwrapErr(SysRng));
-        let hive = Keyhive::<Sendable, _, [u8; 32], Vec<u8>, _, NoListener, _, _>::generate(
+        let hive = KeyhiveCore::<Sendable, _, [u8; 32], Vec<u8>, _, NoListener, _, _>::generate(
             sk,
             Arc::new(Mutex::new(MemoryCiphertextStore::new())),
             NoListener,
@@ -6928,7 +6928,7 @@ mod tests {
 
         let tx = transact_async(
             &trunk,
-            |fork: Keyhive<Sendable, _, _, _, _, Log<[u8; 32]>, _, _>| async move {
+            |fork: KeyhiveCore<Sendable, _, _, _, _, Log<[u8; 32]>, _, _>| async move {
                 // Depending on when the async runs
                 let init_doc_count = fork.documents.lock().await.len();
                 assert!(init_doc_count == 1 || init_doc_count == 2);

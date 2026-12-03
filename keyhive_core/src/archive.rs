@@ -1,4 +1,4 @@
-//! Archive of [`Keyhive`][crate::keyhive::Keyhive].
+//! Archive of [`KeyhiveCore`][crate::keyhive::KeyhiveCore].
 //!
 //! What a replica cannot recompute: its identity and key pairs, the
 //! individuals it knows, the certificate set, every CGKA operation it holds,
@@ -31,7 +31,7 @@ use keyline::certificate::Certificate;
 use std::collections::{BTreeMap, HashMap};
 use zeroize::Zeroizing;
 
-/// What a [`Keyhive`][crate::keyhive::Keyhive] stores to be rebuilt.
+/// What a [`KeyhiveCore`][crate::keyhive::KeyhiveCore] stores to be rebuilt.
 ///
 /// It holds this replica's secret keys. To store it, use
 /// [`Archive::encode_zeroizing`], not [`Encode::encode`], which leaves

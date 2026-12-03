@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 use keyhive_content::store::memory::MemoryCiphertextStore;
 use keyhive_core::{
-    content::heads::ContentHeads, event::static_event::StaticEvent, keyhive::Keyhive,
+    content::heads::ContentHeads, event::static_event::StaticEvent, keyhive::KeyhiveCore,
     listener::log::Log,
 };
 use keyhive_crypto::{digest::Digest, signer::memory::MemorySigner};
@@ -14,7 +14,7 @@ use rand::rngs::ThreadRng;
 use testresult::TestResult;
 
 #[allow(clippy::type_complexity)]
-async fn make_keyhive() -> Keyhive<
+async fn make_keyhive() -> KeyhiveCore<
     Local,
     MemorySigner,
     [u8; 32],
@@ -30,7 +30,7 @@ async fn make_keyhive() -> Keyhive<
 #[allow(clippy::type_complexity)]
 async fn make_keyhive_with_signer(
     sk: MemorySigner,
-) -> Keyhive<
+) -> KeyhiveCore<
     Local,
     MemorySigner,
     [u8; 32],
@@ -42,7 +42,7 @@ async fn make_keyhive_with_signer(
 > {
     let store: MemoryCiphertextStore<[u8; 32], Vec<u8>> = MemoryCiphertextStore::new();
     let log = Log::<[u8; 32]>::new();
-    Keyhive::<Local, _, _, _, _, _, _, _>::generate(
+    KeyhiveCore::<Local, _, _, _, _, _, _, _>::generate(
         sk,
         store,
         log,
@@ -65,7 +65,7 @@ async fn test_dual_instance_log_based_sync() -> TestResult {
     // The second instance keeps a Log listener, which is how a sync protocol collects
     // what an instance produced.
     let worker_log = Log::<[u8; 32]>::new();
-    let alice_worker = Keyhive::<Local, _, _, _, _, _, _, _>::generate(
+    let alice_worker = KeyhiveCore::<Local, _, _, _, _, _, _, _>::generate(
         alice_signer.clone(),
         MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new(),
         worker_log.clone(),

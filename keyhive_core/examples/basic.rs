@@ -83,7 +83,7 @@ use keyhive_content::{
     encrypted::EncryptedContent, envelope::Envelope, store::memory::MemoryCiphertextStore,
 };
 use keyhive_core::{
-    content::heads::ContentHeads, keyhive::Keyhive, listener::no_listener::NoListener,
+    content::heads::ContentHeads, keyhive::KeyhiveCore, listener::no_listener::NoListener,
     principal::document::id::DocumentId,
 };
 use keyhive_crypto::{identifier::Identifier, signer::memory::MemorySigner};
@@ -295,7 +295,7 @@ async fn main() -> Result<(), Error> {
 /// here), raw bytes as plaintext, an in-memory ciphertext store, no event
 /// listener, the OS's CSPRNG, and an in-memory Keyline store. Keyline is
 /// Keyhive's authority graph: the certificates, and who they make powerful.
-type Peer = Keyhive<
+type Peer = KeyhiveCore<
     Sendable,
     MemorySigner,
     [u8; 32],
@@ -310,7 +310,7 @@ type Error = Box<dyn std::error::Error>;
 
 /// A fresh peer with its own signing key.
 async fn new_peer() -> Result<Peer, Error> {
-    Ok(Keyhive::generate(
+    Ok(KeyhiveCore::generate(
         MemorySigner::generate(&mut UnwrapErr(SysRng)),
         MemoryCiphertextStore::new(),
         NoListener,

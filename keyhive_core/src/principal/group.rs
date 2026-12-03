@@ -8,7 +8,7 @@ use crate::{
     certificate::{CertificateError, KeylineStorageError},
     content::heads::ContentHeads,
     error::not_found::NotFound,
-    keyhive::Keyhive,
+    keyhive::KeyhiveCore,
     listener::membership::MembershipListener,
     principal::document::AddMemberError,
     update::{AddMemberUpdate, RevokeMemberUpdate},
@@ -53,7 +53,7 @@ impl<KH> Group<KH> {
     }
 }
 
-impl<F, S, T, P, C, L, R, K> Group<Keyhive<F, S, T, P, C, L, R, K>>
+impl<F, S, T, P, C, L, R, K> Group<KeyhiveCore<F, S, T, P, C, L, R, K>>
 where
     F: FutureForm,
     S: AsyncSigner<F> + Clone,

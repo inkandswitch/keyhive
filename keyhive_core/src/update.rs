@@ -9,7 +9,7 @@ use keyhive_crypto::verified::Verified;
 use keyline::{delegation::Delegation, revocation::Revocation};
 use std::sync::Arc;
 
-/// What [`Keyhive::add_member`](crate::keyhive::Keyhive::add_member) produced.
+/// What [`KeyhiveCore::add_member`](crate::keyhive::KeyhiveCore::add_member) produced.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddMemberUpdate {
     /// The delegation granting the new member its power.
@@ -20,7 +20,7 @@ pub struct AddMemberUpdate {
     pub cgka_ops: Vec<Verified<CgkaOperation>>,
 }
 
-/// What [`Keyhive::add_member_to_each`](crate::keyhive::Keyhive::add_member_to_each) produced.
+/// What [`KeyhiveCore::add_member_to_each`](crate::keyhive::KeyhiveCore::add_member_to_each) produced.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddMembersUpdate {
     /// One delegation for each resource, in the order given.
@@ -31,7 +31,7 @@ pub struct AddMembersUpdate {
     pub cgka_ops: Vec<Verified<CgkaOperation>>,
 }
 
-/// What [`Keyhive::revoke_member`](crate::keyhive::Keyhive::revoke_member) produced.
+/// What [`KeyhiveCore::revoke_member`](crate::keyhive::KeyhiveCore::revoke_member) produced.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RevokeMemberUpdate<T: ContentRef> {
     pub(crate) revocations: Vec<Arc<Verified<Revocation<ContentHeads<T>>>>>,

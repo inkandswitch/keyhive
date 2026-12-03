@@ -7,7 +7,7 @@
 //!
 //! The guarantee is only as strong as the type's fork: a fork that copies
 //! everything gives all-or-nothing semantics. A
-//! [`Keyhive`](crate::keyhive::Keyhive)'s fork shares its Keyline store, so a
+//! [`KeyhiveCore`](crate::keyhive::KeyhiveCore)'s fork shares its Keyline store, so a
 //! transaction on one is not isolated for membership; see its
 //! [`ForkAsync`](fork::ForkAsync) implementation.
 
@@ -57,7 +57,7 @@ pub fn transact_blocking<T: Merge, Error, F: FnMut(&mut T::Forked) -> Result<(),
 ///
 /// Everything in the transaction happens on a fork of the original. When the fork is a
 /// clean, disconnected copy, there is no need to worry about interleaving between other
-/// transactions or trunk; a [`Keyhive`](crate::keyhive::Keyhive)'s fork is not (see
+/// transactions or trunk; a [`KeyhiveCore`](crate::keyhive::KeyhiveCore)'s fork is not (see
 /// the module docs).
 ///
 /// ```rust

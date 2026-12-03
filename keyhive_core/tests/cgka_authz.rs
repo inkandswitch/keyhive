@@ -12,7 +12,7 @@ use keyhive_core::{
     content::heads::ContentHeads,
     crypto::digest::Digest,
     event::{static_event::StaticEvent, Event},
-    keyhive::{Keyhive, ReceiveCgkaOpError},
+    keyhive::{KeyhiveCore, ReceiveCgkaOpError},
     listener::no_listener::NoListener,
     principal::{
         document::id::DocumentId,
@@ -1157,7 +1157,7 @@ impl AsyncSigner<Sendable> for RationedSigner {
 #[tokio::test]
 async fn a_reader_whose_remove_failed_to_sign_is_removed_at_the_next_write() -> TestResult {
     let signer = RationedSigner::new();
-    let alice = Keyhive::generate(
+    let alice = KeyhiveCore::generate(
         signer.clone(),
         MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new(),
         NoListener,
@@ -1360,7 +1360,7 @@ async fn a_replica_whose_read_was_revoked_adds_no_new_reader() -> TestResult {
 /// that holds the grant.
 async fn restored_from_before_a_grant() -> TestResult<(Hive, Hive, Hive, DocumentId)> {
     let signer = MemorySigner::generate(&mut UnwrapErr(SysRng));
-    let alice = Keyhive::generate(
+    let alice = KeyhiveCore::generate(
         signer.clone(),
         MemoryCiphertextStore::new(),
         NoListener,
@@ -1385,7 +1385,7 @@ async fn restored_from_before_a_grant() -> TestResult<(Hive, Hive, Hive, Documen
         .map(|cert| cert.verify())
         .collect::<Result<_, _>>()?;
     Keyline::<Sendable>::insert(&store, certs).await?;
-    let restored = Keyhive::try_from_archive(
+    let restored = KeyhiveCore::try_from_archive(
         &archive,
         signer,
         MemoryCiphertextStore::new(),

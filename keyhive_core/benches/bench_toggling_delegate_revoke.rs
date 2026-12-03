@@ -7,7 +7,7 @@ use future_form::Local;
 use futures::lock::Mutex;
 use keyhive_content::store::memory::MemoryCiphertextStore;
 use keyhive_core::{
-    keyhive::Keyhive, listener::no_listener::NoListener, test_utils::make_simple_keyhive,
+    keyhive::KeyhiveCore, listener::no_listener::NoListener, test_utils::make_simple_keyhive,
 };
 use keyhive_crypto::signer::memory::MemorySigner;
 use keyline::power::Power;
@@ -34,7 +34,7 @@ fn toggle_delegate_revoke(bencher: Bencher, prior_toggles: usize) {
         let sk = MemorySigner::generate(&mut csprng);
         let store = Arc::new(Mutex::new(MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new()));
 
-        let kh = Keyhive::<Local, _, _, _, _, _, _, _>::generate(
+        let kh = KeyhiveCore::<Local, _, _, _, _, _, _, _>::generate(
             sk.clone(),
             store.clone(),
             NoListener,

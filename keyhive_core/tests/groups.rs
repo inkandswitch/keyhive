@@ -1,5 +1,5 @@
 //! Membership through groups: routes, attenuation along a chain, and who may
-//! extend or cut one, asked of Keyline through `Keyhive`.
+//! extend or cut one, asked of Keyline through `KeyhiveCore`.
 
 use keyhive_core::{
     content::heads::ContentHeads,

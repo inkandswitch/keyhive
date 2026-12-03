@@ -1,15 +1,14 @@
 use std::{convert::Infallible, sync::Arc};
 
 use super::{
-    change_id::JsChangeId, ciphertext_store::JsCiphertextStore, keyhive::JsKeyhive,
+    change_id::JsChangeId,
+    ciphertext_store::JsCiphertextStore,
+    keyhive::{InnerKeyhive, JsKeyhive},
     signer::JsSigner,
 };
 use futures::lock::Mutex;
 use keyhive_codec::{error::DecodeError, traits::Decode};
-use keyhive_core::{
-    archive::Archive,
-    keyhive::{Keyhive, TryFromArchiveError},
-};
+use keyhive_core::{archive::Archive, keyhive::TryFromArchiveError};
 use keyline_memory::MemoryKeyline;
 use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use thiserror::Error;
@@ -44,7 +43,7 @@ impl JsArchive {
         signer: &JsSigner,
         event_handler: &js_sys::Function,
     ) -> Result<JsKeyhive, JsTryFromArchiveError> {
-        Ok(Keyhive::try_from_archive(
+        Ok(InnerKeyhive::try_from_archive(
             &self.0,
             signer.clone(),
             ciphertext_store.clone(),

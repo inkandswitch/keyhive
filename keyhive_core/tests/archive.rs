@@ -197,7 +197,7 @@ async fn ingesting_a_strangers_archive_adds_them_as_an_individual() -> Result<()
 async fn an_archive_does_not_load_with_another_identitys_signer() -> Result<()> {
     use keyhive_content::store::memory::MemoryCiphertextStore;
     use keyhive_core::{
-        keyhive::Keyhive, listener::no_listener::NoListener, test_utils::KeylineStore,
+        keyhive::KeyhiveCore, listener::no_listener::NoListener, test_utils::KeylineStore,
     };
     use keyhive_crypto::signer::memory::MemorySigner;
     use std::sync::Arc;
@@ -206,7 +206,7 @@ async fn an_archive_does_not_load_with_another_identitys_signer() -> Result<()> 
     let alice = ctx.individual("alice").await?;
     let archive = alice.into_archive().await?;
 
-    let result = Keyhive::<Sendable, _, [u8; 32], Vec<u8>, _, _, _, _>::try_from_archive(
+    let result = KeyhiveCore::<Sendable, _, [u8; 32], Vec<u8>, _, _, _, _>::try_from_archive(
         &archive,
         MemorySigner::generate(&mut rand::rand_core::UnwrapErr(rand::rngs::SysRng)),
         MemoryCiphertextStore::new(),

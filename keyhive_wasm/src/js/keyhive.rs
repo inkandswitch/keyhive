@@ -58,7 +58,7 @@ use keyhive_codec::traits::{Decode, Encode};
 use keyhive_core::{
     all_agent_events::EventDigest,
     event::{static_event::StaticEvent, Event},
-    keyhive::{EncryptContentError, Keyhive, ReceiveStaticEventError},
+    keyhive::{EncryptContentError, KeyhiveCore, ReceiveStaticEventError},
     principal::{
         active::archive::encode_key_pairs, document::DecryptError, individual::ReceivePrekeyOpError,
     },
@@ -68,7 +68,22 @@ use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
 
-pub type InnerKeyhive = Keyhive<
+/// The keyhive behind [`JsKeyhive`]: the façade, which forwards to
+/// [`InnerKeyhiveCore`].
+pub type InnerKeyhive = ::keyhive::Keyhive<
+    Local,
+    JsSigner,
+    JsChangeId,
+    Vec<u8>,
+    JsCiphertextStore,
+    JsEventHandler,
+    UnwrapErr<SysRng>,
+    MemoryKeyline<ContentHeads<JsChangeId>>,
+>;
+
+/// The core [`InnerKeyhive`] forwards to. Handles (documents, groups,
+/// individuals, principals) are bound to it.
+pub type InnerKeyhiveCore = KeyhiveCore<
     Local,
     JsSigner,
     JsChangeId,
@@ -107,7 +122,7 @@ impl JsKeyhive {
         init_span!("JsKeyhive::init");
         tracing::info!("JsKeyhive::init");
         Ok(JsKeyhive(
-            Keyhive::generate(
+            InnerKeyhive::generate(
                 signer.clone(),
                 ciphertext_store.clone(),
                 JsEventHandler(event_handler.clone()),
@@ -721,7 +736,7 @@ impl JsKeyhive {
     ) -> Result<Vec<Membership>, JsKeylineStorageError> {
         init_span!("JsKeyhive::doc_member_capabilities");
         let members = self.0.reachable_members(doc_id.0).await?;
-        Ok(Membership::individuals(&self.0, members).await)
+        Ok(Membership::individuals(self.0.core(), members).await)
     }
 
     #[wasm_bindgen(js_name = revokedMembersForDoc)]
@@ -731,7 +746,7 @@ impl JsKeyhive {
     ) -> Result<Vec<Membership>, JsKeylineStorageError> {
         init_span!("JsKeyhive::revoked_members_for_doc");
         let revoked = self.0.revoked_members(doc_id.0).await?;
-        Ok(Membership::individuals(&self.0, revoked).await)
+        Ok(Membership::individuals(self.0.core(), revoked).await)
     }
 
     #[wasm_bindgen(js_name = accessForDoc)]
@@ -953,7 +968,7 @@ mod tests {
                 .await
                 .expect("bob is back at Read");
 
-            let members = direct_members(&alice.0, group.into())
+            let members = direct_members(alice.0.core(), group.into())
                 .await
                 .expect("the memory store does not fail");
             let carols = members

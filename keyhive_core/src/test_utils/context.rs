@@ -8,7 +8,7 @@ use crate::{
     error::not_found::NotFound,
     event::static_event::StaticEvent,
     keyhive::{
-        CausalDecryptError, EncryptContentError, GenerateGroupError, Keyhive,
+        CausalDecryptError, EncryptContentError, GenerateGroupError, KeyhiveCore,
         ReceiveCertificateError, ReceiveStaticEventError,
     },
     listener::no_listener::NoListener,
@@ -52,7 +52,7 @@ use std::{
 use thiserror::Error;
 
 /// The keyhive these tests use.
-pub type Hive = Keyhive<
+pub type Hive = KeyhiveCore<
     Sendable,
     MemorySigner,
     [u8; 32],
@@ -516,7 +516,7 @@ impl TestContext {
             .ok_or("that archive's identity was not created by this TestContext")?
             .clone();
         let store = Store::new();
-        let hive = Keyhive::<Sendable, _, _, _, _, _, _, _>::try_from_archive(
+        let hive = KeyhiveCore::<Sendable, _, _, _, _, _, _, _>::try_from_archive(
             archive,
             signer,
             store.clone(),
@@ -954,7 +954,7 @@ impl TestContext {
 
     async fn add_instance(&mut self, signer: MemorySigner, name: &str) -> TestResult<Instance> {
         let store = MemoryCiphertextStore::new();
-        let hive = Keyhive::generate(
+        let hive = KeyhiveCore::generate(
             signer,
             store.clone(),
             NoListener,

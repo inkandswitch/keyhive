@@ -3,7 +3,7 @@ use future_form::Sendable;
 use keyhive_content::store::memory::MemoryCiphertextStore;
 use keyhive_core::{
     event::static_event::StaticEvent,
-    keyhive::Keyhive,
+    keyhive::KeyhiveCore,
     listener::no_listener::NoListener,
     principal::{
         document::id::DocumentId,
@@ -326,7 +326,7 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
         (second, first)
     };
 
-    let alice = Keyhive::<Sendable, _, _, _, _, _, _, _>::generate(
+    let alice = KeyhiveCore::<Sendable, _, _, _, _, _, _, _>::generate(
         alice_signer,
         MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new(),
         NoListener,
@@ -334,7 +334,7 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
         UnwrapErr(SysRng),
     )
     .await?;
-    let bob = Keyhive::<Sendable, _, _, _, _, _, _, _>::generate(
+    let bob = KeyhiveCore::<Sendable, _, _, _, _, _, _, _>::generate(
         bob_signer.clone(),
         MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new(),
         NoListener,

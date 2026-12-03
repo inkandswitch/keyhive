@@ -1,4 +1,4 @@
-//! The transient handles read what `Keyhive`'s own queries read: what an id
+//! The transient handles read what `KeyhiveCore`'s own queries read: what an id
 //! names, and who its members are.
 
 use keyhive_codec::traits::Decode;

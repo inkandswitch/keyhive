@@ -98,7 +98,7 @@ impl<F: FutureForm, T: ContentRef + Send + Sync> CgkaListener<F> for Log<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keyhive::Keyhive;
+    use crate::keyhive::KeyhiveCore;
     use keyhive_content::store::memory::MemoryCiphertextStore;
     use keyhive_crypto::signer::memory::MemorySigner;
     use keyline::power::Power;
@@ -109,7 +109,7 @@ mod tests {
     #[allow(clippy::type_complexity)]
     async fn logged(
         log: &Log<[u8; 32]>,
-    ) -> Keyhive<
+    ) -> KeyhiveCore<
         Sendable,
         MemorySigner,
         [u8; 32],
@@ -120,7 +120,7 @@ mod tests {
         MemoryKeyline<ContentHeads<[u8; 32]>>,
     > {
         let store: MemoryCiphertextStore<[u8; 32], Vec<u8>> = MemoryCiphertextStore::new();
-        Keyhive::generate(
+        KeyhiveCore::generate(
             MemorySigner::generate(&mut UnwrapErr(SysRng)),
             Arc::new(Mutex::new(store)),
             log.clone(),

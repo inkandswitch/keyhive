@@ -9,7 +9,7 @@ use super::document::id::DocumentId;
 use crate::{
     contact_card::ContactCard,
     content::heads::ContentHeads,
-    keyhive::Keyhive,
+    keyhive::KeyhiveCore,
     listener::membership::MembershipListener,
     transact::{fork::Fork, merge::Merge},
     util::content_addressed_map::CaMap,
@@ -331,7 +331,7 @@ impl<KH> Individual<KH> {
     }
 }
 
-impl<F, S, T, P, C, L, R, K> Individual<Keyhive<F, S, T, P, C, L, R, K>>
+impl<F, S, T, P, C, L, R, K> Individual<KeyhiveCore<F, S, T, P, C, L, R, K>>
 where
     F: FutureForm,
     S: AsyncSigner<F> + Clone,

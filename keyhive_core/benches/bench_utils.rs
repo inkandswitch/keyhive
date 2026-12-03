@@ -2,7 +2,7 @@ use future_form::Sendable;
 use keyhive_content::store::memory::MemoryCiphertextStore;
 use keyhive_core::{
     content::heads::ContentHeads,
-    keyhive::Keyhive,
+    keyhive::KeyhiveCore,
     listener::no_listener::NoListener,
     principal::individual::{id::IndividualId, op::KeyOp},
     test_utils::make_simple_keyhive,
@@ -13,7 +13,7 @@ use keyline_memory::MemoryKeyline;
 use nonempty::nonempty;
 use rand::{rand_core::UnwrapErr, rngs::SysRng};
 
-pub type BenchKeyhive = Keyhive<
+pub type BenchKeyhive = KeyhiveCore<
     Sendable,
     MemorySigner,
     [u8; 32],

@@ -2,7 +2,7 @@
 
 use keyhive_content::{encrypted::EncryptedContent, store::memory::MemoryCiphertextStore};
 use keyhive_core::{
-    keyhive::Keyhive,
+    keyhive::KeyhiveCore,
     listener::no_listener::NoListener,
     principal::document::id::DocumentId,
     test_utils::{
@@ -350,7 +350,7 @@ async fn a_keyhive_built_outside_the_context_can_join_the_cast() -> Result<()> {
     // point: a test that needs an instance the context would not produce is not stuck.
     let mut csprng = UnwrapErr(SysRng);
     let signer = MemorySigner::generate(&mut csprng);
-    let built: Hive = Keyhive::generate(
+    let built: Hive = KeyhiveCore::generate(
         signer,
         MemoryCiphertextStore::new(),
         NoListener,

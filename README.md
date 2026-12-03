@@ -8,11 +8,12 @@
 We're excited to announce that we're opening the _pre-alpha_ code for the following libraries:
 
 * [`beekem`]: BeeKEM, a concurrent TreeKEM variant for continuous group key agreement
+* [`keyhive`]: The entry point for applications: the `Keyhive` façade over `keyhive_core`, re-exporting the other crates
 * [`keyhive_codec`]: The canonical binary encoding traits shared by the other crates
 * [`keyhive_content`]: Encrypted content: its format, application secrets, causal envelopes and ciphertext store
-* [`keyhive_core`]: The core signing, encryption, and delegation system
+* [`keyhive_core`]: The core signing, encryption, and delegation system (`KeyhiveCore`)
 * [`keyhive_crypto`]: Shared cryptographic primitives (digests, signatures, key exchange)
-* [`keyhive_wasm`]: [Wasm] wrapper around `keyhive_core`, plus TypeScript bindings
+* [`keyhive_wasm`]: [Wasm] wrapper around `keyhive`, plus TypeScript bindings
 * [`keyline`]: The authority graph: delegation and revocation certificates, and the `Keyline` store interface
 * [`keyline_memory`]: The in-memory reference `Keyline` store
 
@@ -45,6 +46,7 @@ If you have any questions, thoughts, or feedback, please contact the team by fil
 [Wasm]: https://webassembly.org/
 
 [`beekem`]: https://github.com/inkandswitch/keyhive/tree/main/beekem
+[`keyhive`]: https://github.com/inkandswitch/keyhive/tree/main/keyhive
 [`keyhive_codec`]: https://github.com/inkandswitch/keyhive/tree/main/keyhive_codec
 [`keyhive_content`]: https://github.com/inkandswitch/keyhive/tree/main/keyhive_content
 [`keyhive_core`]: https://github.com/inkandswitch/keyhive/tree/main/keyhive_core
