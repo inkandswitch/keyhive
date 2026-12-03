@@ -334,12 +334,10 @@ mod tests {
         laws::<RotateKeyOp>();
     }
 
-    fn hex(bytes: &[u8]) -> String {
-        bytes.iter().map(|b| format!("{b:02x}")).collect()
-    }
-
     fn fixtures() -> (MemorySigner, AddKeyOp, RotateKeyOp) {
-        let signer = MemorySigner::from(keyhive_crypto::signer::SigningKey::from_seed(&[7; 32].into()));
+        let signer = MemorySigner::from(keyhive_crypto::signer::SigningKey::from_seed(
+            &[7; 32].into(),
+        ));
         let mut rng = StdRng::seed_from_u64(7);
         let mut key = || ShareSecretKey::generate(&mut rng).share_key();
         let add = AddKeyOp { share_key: key() };

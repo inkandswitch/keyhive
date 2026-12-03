@@ -35,7 +35,7 @@ use keyhive_crypto::{
 /// it. Absent means first issuance. When several revocations name the same
 /// delegation, any of them serves. For why it names a revocation, and why not
 /// a random nonce, see `design/keyline/alternatives.md`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Delegation {
     /// The key the delegation is issued to.
     pub audience: Identifier,
@@ -168,10 +168,10 @@ mod tests {
     #[test]
     fn citation_changes_hash_and_nothing_else() {
         let d = Delegation::new(id(2), id(3), Power::Edit);
-        let r = d.reissue(Digest::from([9u8; 32]));
+        let r = d.clone().reissue(Digest::from([9u8; 32]));
         assert_eq!(
-            (r.audience, r.subject, r.power),
-            (d.audience, d.subject, d.power)
+            (&r.audience, &r.subject, r.power),
+            (&d.audience, &d.subject, d.power)
         );
         assert_ne!(
             Digest::of(&id(1), &d.encode()),

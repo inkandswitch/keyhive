@@ -1,8 +1,9 @@
 use crate::principal::{document::id::DocumentId, group::id::GroupId};
+use dupe::Dupe;
 use keyhive_crypto::{identifier::Identifier, verifiable::Verifiable};
 use std::fmt;
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum MemberedId {
     GroupId(GroupId),
     DocumentId(DocumentId),
@@ -16,6 +17,8 @@ impl MemberedId {
         }
     }
 }
+
+impl Dupe for MemberedId {}
 
 impl fmt::Display for MemberedId {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {

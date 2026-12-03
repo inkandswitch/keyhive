@@ -9,6 +9,7 @@ use beekem::{
     tree::PathChange,
     treemath::{LeafNodeIndex, TreeNodeIndex},
 };
+use dupe::Dupe;
 use keyhive_core::{
     principal::document::id::DocumentId,
     test_utils::{Instance, TestContext, TestResult as Result},
@@ -58,8 +59,8 @@ async fn doc_shared_with_bob(ctx: &mut TestContext) -> Result<(Instance, Instanc
     let alice = ctx.individual("alice").await?;
     let bob = ctx.individual("bob").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(bob.id(), design_doc, Read).await?;
-    ctx.encrypt(&alice, design_doc, b"warm up").await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
+    ctx.encrypt(&alice, design_doc.dupe(), b"warm up").await?;
     ctx.sync_all_unsent().await?;
     Ok((alice, bob, design_doc))
 }
@@ -81,22 +82,27 @@ async fn doc_with_a_second_instance(
 async fn a_forged_leaf_key_still_leaves_one_key_at_the_leaf() -> Result<()> {
     let mut ctx = TestContext::new().await;
     let (alice, bob, design_doc) = doc_shared_with_bob(&mut ctx).await?;
-    let mut new_path = an_update(&alice, design_doc).await;
+    let mut new_path = an_update(&alice, design_doc.dupe()).await;
 
     // A peer can put whatever key it likes in a signed `PathChange`'s `leaf_pk`. The
     // first node is then taken to be encrypted by that key, which takes no secret.
-    let forged_pk = own_prekey(&bob, design_doc).await;
+    let forged_pk = own_prekey(&bob, design_doc.dupe()).await;
     let leaf = TreeNodeIndex::from(LeafNodeIndex::new(new_path.leaf_idx));
     let node_sk = ShareSecretKey::generate(&mut UnwrapErr(SysRng));
-    let entry = encrypt_secret(TreeId::from(design_doc), &node_sk, &node_sk, &forged_pk)?;
+    let entry = encrypt_secret(
+        TreeId::from(design_doc.dupe()),
+        &node_sk,
+        &node_sk,
+        &forged_pk,
+    )?;
     new_path.path[0].1 = PathNode {
         pk: node_sk.share_key(),
         sk: BTreeMap::from([(leaf, entry)]),
     };
     new_path.leaf_pk = forged_pk;
     let op = CgkaOperation {
-        doc_id: TreeId::from(design_doc),
-        predecessors: cgka_heads(&bob, design_doc).await,
+        doc_id: TreeId::from(design_doc.dupe()),
+        predecessors: cgka_heads(&bob, design_doc.dupe()).await,
         change: CgkaChange::Update {
             new_path,
             predecessor_secrets: Vec::new(),
@@ -121,19 +127,22 @@ async fn the_instance_that_lost_the_leaf_reads_again_once_it_has_the_winning_sec
 
     // Neither rotation has seen the other, so both land on the shared leaf and only one
     // of the two keys survives the merge.
-    let (_, (alice_key, _)) = alice.force_pcs_update(design_doc).await?;
-    let (_, (replica_key, _)) = alice_replica.force_pcs_update(design_doc).await?;
+    let (_, (alice_key, _)) = alice.force_pcs_update(design_doc.dupe()).await?;
+    let (_, (replica_key, _)) = alice_replica.force_pcs_update(design_doc.dupe()).await?;
 
     // Bob merges both and writes, so his path encrypts to whichever key survived.
     ctx.sync(&alice, &bob).await?;
     ctx.sync(&alice_replica, &bob).await?;
-    let after = ctx.encrypt(&bob, design_doc, b"after").await?;
+    let after = ctx.encrypt(&bob, design_doc.dupe(), b"after").await?;
     ctx.sync(&bob, &alice).await?;
     ctx.sync(&bob, &alice_replica).await?;
 
-    let alice_can_decrypt = alice.try_decrypt_content(design_doc, &after).await.is_ok();
+    let alice_can_decrypt = alice
+        .try_decrypt_content(design_doc.dupe(), &after)
+        .await
+        .is_ok();
     let alice_replica_can_decrypt = alice_replica
-        .try_decrypt_content(design_doc, &after)
+        .try_decrypt_content(design_doc.dupe(), &after)
         .await
         .is_ok();
     // The merge keeps the lower of the two keys, so the instance that sampled it is the
@@ -156,7 +165,7 @@ async fn the_instance_that_lost_the_leaf_reads_again_once_it_has_the_winning_sec
 
     assert_eq!(
         alice
-            .try_decrypt_content(design_doc, &after)
+            .try_decrypt_content(design_doc.dupe(), &after)
             .await?
             .plaintext,
         b"after".to_vec(),
@@ -180,13 +189,13 @@ async fn writes_made_during_a_partition_survive_the_merge() -> Result<()> {
 
     // Each instance rotates without seeing the other and writes under the key it just
     // rotated. One of those two keys is about to lose the merge.
-    alice.force_pcs_update(doc).await?;
+    alice.force_pcs_update(doc.dupe()).await?;
     let from_alice = ctx
-        .encrypt(&alice, doc, b"written in the partition")
+        .encrypt(&alice, doc.dupe(), b"written in the partition")
         .await?;
-    alice_replica.force_pcs_update(doc).await?;
+    alice_replica.force_pcs_update(doc.dupe()).await?;
     let from_alice_replica = ctx
-        .encrypt(&alice_replica, doc, b"also written in the partition")
+        .encrypt(&alice_replica, doc.dupe(), b"also written in the partition")
         .await?;
 
     // Heal completely by exchanging secrets and syncing operations.
@@ -200,12 +209,14 @@ async fn writes_made_during_a_partition_survive_the_merge() -> Result<()> {
         ("bob", &bob),
     ] {
         assert_eq!(
-            who.try_decrypt_content(doc, &from_alice).await?.plaintext,
+            who.try_decrypt_content(doc.dupe(), &from_alice)
+                .await?
+                .plaintext,
             b"written in the partition".to_vec(),
             "{name} reads what the first instance wrote during the partition"
         );
         assert_eq!(
-            who.try_decrypt_content(doc, &from_alice_replica)
+            who.try_decrypt_content(doc.dupe(), &from_alice_replica)
                 .await?
                 .plaintext,
             b"also written in the partition".to_vec(),

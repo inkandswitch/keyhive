@@ -1,5 +1,6 @@
 //! Saving an instance to an archive and rebuilding it.
 
+use dupe::Dupe;
 use future_form::Sendable;
 use keyhive_codec::{
     error::DecodeError,
@@ -20,27 +21,31 @@ async fn an_archive_round_trip_preserves_members_access_and_decryption() -> Resu
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
 
-    alice.add_member(engineering, design_doc, Edit).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Edit)
+        .await?;
     alice.add_member(bob.id(), engineering, Read).await?;
-    alice.add_member(carol.id(), design_doc, Admin).await?;
+    alice
+        .add_member(carol.id(), design_doc.dupe(), Admin)
+        .await?;
     let ct = ctx
-        .encrypt(&alice, design_doc, b"before the archive")
+        .encrypt(&alice, design_doc.dupe(), b"before the archive")
         .await?;
     ctx.sync_all_unsent().await?;
 
-    let members_before = ctx.named(alice.reachable_members(design_doc).await?);
+    let members_before = ctx.named(alice.reachable_members(design_doc.dupe()).await?);
     let archive = alice.into_archive().await?;
     let restored = ctx.rebuild_from_archive(&archive, "alice-restored").await?;
 
     assert_eq!(
-        ctx.named(restored.reachable_members(design_doc).await?),
+        ctx.named(restored.reachable_members(design_doc.dupe()).await?),
         members_before,
         "the same people, at the same levels"
     );
     for who in [&bob, &carol] {
         assert_eq!(
-            restored.access_for_doc(who, design_doc).await?,
-            alice.access_for_doc(who, design_doc).await?,
+            restored.access_for_doc(who, design_doc.dupe()).await?,
+            alice.access_for_doc(who, design_doc.dupe()).await?,
             "the restored instance disagrees about {}",
             who.name()
         );
@@ -67,7 +72,9 @@ async fn a_restored_instance_can_still_issue_delegations() -> Result<()> {
     let archive = alice.into_archive().await?;
     let restored = ctx.rebuild_from_archive(&archive, "alice-restored").await?;
 
-    restored.add_member(dave.id(), design_doc, Edit).await?;
+    restored
+        .add_member(dave.id(), design_doc.dupe(), Edit)
+        .await?;
     ctx.sync_all_unsent().await?;
 
     assert_eq!(
@@ -86,18 +93,24 @@ async fn an_old_archive_merged_with_later_events_converges() -> Result<()> {
     let carol = ctx.individual("carol").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(bob.id(), design_doc, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
     let old = alice.into_archive().await?;
 
     // More happens after the archive is created.
-    alice.add_member(carol.id(), design_doc, Admin).await?;
-    alice.revoke_member(bob.id(), true, design_doc).await?;
+    alice
+        .add_member(carol.id(), design_doc.dupe(), Admin)
+        .await?;
+    alice
+        .revoke_member(bob.id(), true, design_doc.dupe())
+        .await?;
 
     let restored = ctx
         .rebuild_from_archive(&old, "alice-from-old-archive")
         .await?;
     assert_eq!(
-        restored.access_for_doc(carol.id(), design_doc).await?,
+        restored
+            .access_for_doc(carol.id(), design_doc.dupe())
+            .await?,
         None,
         "the archive predates carol's delegation"
     );
@@ -105,11 +118,13 @@ async fn an_old_archive_merged_with_later_events_converges() -> Result<()> {
     ctx.sync_all_unsent().await?;
 
     assert_eq!(
-        restored.access_for_doc(carol.id(), design_doc).await?,
-        alice.access_for_doc(carol.id(), design_doc).await?
+        restored
+            .access_for_doc(carol.id(), design_doc.dupe())
+            .await?,
+        alice.access_for_doc(carol.id(), design_doc.dupe()).await?
     );
     assert_eq!(
-        restored.access_for_doc(bob.id(), design_doc).await?,
+        restored.access_for_doc(bob.id(), design_doc.dupe()).await?,
         alice.access_for_doc(bob.id(), design_doc).await?,
         "including the revocation it never saw"
     );
@@ -124,8 +139,8 @@ async fn ingesting_an_archive_merges_into_a_live_instance() -> Result<()> {
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     let notes = ctx.doc(&bob, "notes").await?;
 
-    alice.add_member(bob.id(), design_doc, Read).await?;
-    bob.add_member(alice.id(), notes, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
+    bob.add_member(alice.id(), notes.dupe(), Read).await?;
 
     let from_bob = bob.into_archive().await?;
     let pending = alice.ingest_archive(from_bob).await?.len();
@@ -236,11 +251,13 @@ async fn an_instance_caught_up_by_syncing_can_read_what_it_missed() -> Result<()
     let early = alice.into_archive().await?;
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    let ct = ctx.encrypt(&alice, design_doc, b"hello world").await?;
+    let ct = ctx
+        .encrypt(&alice, design_doc.dupe(), b"hello world")
+        .await?;
 
     let restored = ctx.rebuild_from_archive(&early, "alice-restored").await?;
     assert!(
-        !restored.has_document(design_doc).await,
+        !restored.has_document(design_doc.dupe()).await,
         "the archive predates the document"
     );
 
@@ -250,7 +267,7 @@ async fn an_instance_caught_up_by_syncing_can_read_what_it_missed() -> Result<()
     assert!(
         matches!(
             restored
-                .can_decrypt_content(design_doc, &ct)
+                .can_decrypt_content(design_doc.dupe(), &ct)
                 .await
                 .map_err(TestError::from),
             Err(TestError::NotSynced(_))
@@ -280,7 +297,7 @@ async fn an_archive_merged_into_a_rebuild_reaches_a_readable_state() -> Result<(
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     let ct = ctx
-        .encrypt(&alice, design_doc, b"written after the fork")
+        .encrypt(&alice, design_doc.dupe(), b"written after the fork")
         .await?;
 
     let restored = ctx.rebuild_from_archive(&early, "alice-restored").await?;
@@ -312,7 +329,9 @@ async fn ingesting_an_archive_carries_the_key_state_as_well_as_the_graph() -> Re
     let early = alice.into_archive().await?;
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    let ct = ctx.encrypt(&alice, design_doc, b"hello world").await?;
+    let ct = ctx
+        .encrypt(&alice, design_doc.dupe(), b"hello world")
+        .await?;
 
     let restored = ctx.rebuild_from_archive(&early, "alice-restored").await?;
     let latest = alice.into_archive().await?;
@@ -320,7 +339,9 @@ async fn ingesting_an_archive_carries_the_key_state_as_well_as_the_graph() -> Re
 
     assert_eq!(pending, 0, "the archive was ingested completely");
     assert_eq!(
-        restored.access_for_doc(alice.id(), design_doc).await?,
+        restored
+            .access_for_doc(alice.id(), design_doc.dupe())
+            .await?,
         Some(Admin),
         "and it believes it is an admin of the document"
     );
@@ -341,10 +362,10 @@ async fn a_rebuilt_instance_can_write_and_walk_back() -> Result<()> {
     let restored = ctx.rebuild_from_archive(&archive, "alice-restored").await?;
 
     let genesis = ctx
-        .encrypt_in_envelope(&restored, design_doc, &[], b"genesis")
+        .encrypt_in_envelope(&restored, design_doc.dupe(), &[], b"genesis")
         .await?;
     let head = ctx
-        .encrypt_in_envelope(&restored, design_doc, &[&genesis], b"head")
+        .encrypt_in_envelope(&restored, design_doc.dupe(), &[&genesis], b"head")
         .await?;
 
     let walked = restored
@@ -363,7 +384,7 @@ async fn a_restored_instance_can_refer_to_what_it_wrote_before_as_a_predecessor(
     let mut ctx = TestContext::new().await;
     let alice = ctx.individual("alice").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    let genesis = ctx.encrypt(&alice, design_doc, b"genesis").await?;
+    let genesis = ctx.encrypt(&alice, design_doc.dupe(), b"genesis").await?;
 
     let bytes = alice.into_archive().await?.encode();
     let archive = Archive::<[u8; 32]>::decode(bytes.as_bytes())
@@ -383,8 +404,8 @@ async fn an_invitation_waiting_for_its_secret_survives_an_archive() -> Result<()
     let alice = ctx.individual("alice").await?;
     let bob = ctx.individual("bob").await?;
     let design_doc = ctx.doc(&bob, "design_doc").await?;
-    bob.add_member(alice.id(), design_doc, Read).await?;
-    let ct = ctx.encrypt(&bob, design_doc, b"for alice").await?;
+    bob.add_member(alice.id(), design_doc.dupe(), Read).await?;
+    let ct = ctx.encrypt(&bob, design_doc.dupe(), b"for alice").await?;
     // After bob's add, so he invited alice at a prekey of hers, not the replica's.
     let replica = ctx
         .new_keyhive_instance_for(&alice, "alice-replica")
@@ -393,14 +414,14 @@ async fn an_invitation_waiting_for_its_secret_survives_an_archive() -> Result<()
     let pending = ctx.sync(&bob, &replica).await?;
     assert!(pending > 0, "the invitation waits for its prekey secret");
     assert!(
-        !replica.has_document(design_doc).await,
+        !replica.has_document(design_doc.dupe()).await,
         "precondition: the replica cannot open its invitation yet"
     );
 
     let restored = ctx
         .rebuild_from_archive(&replica.into_archive().await?, "alice-restored")
         .await?;
-    assert!(!restored.has_document(design_doc).await);
+    assert!(!restored.has_document(design_doc.dupe()).await);
     ctx.share_prekey_secrets(&alice, &restored).await?;
     assert_eq!(
         restored
@@ -448,7 +469,7 @@ async fn an_archive_re_encodes_to_the_same_bytes() -> Result<()> {
     let alice = ctx.individual("alice").await?;
     let bob = ctx.individual("bob").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(bob.id(), design_doc, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
     ctx.encrypt(&alice, design_doc, b"content").await?;
 
     let bytes = alice.into_archive().await?.encode();
@@ -467,7 +488,7 @@ async fn an_archive_encodes_the_same_into_a_wiped_buffer() -> Result<()> {
     let alice = ctx.individual("alice").await?;
     let bob = ctx.individual("bob").await?;
     let doc = ctx.doc(&alice, "doc").await?;
-    alice.add_member(bob.id(), doc, Read).await?;
+    alice.add_member(bob.id(), doc.dupe(), Read).await?;
     ctx.encrypt(&alice, doc, b"some content").await?;
     ctx.sync_all_unsent().await?;
 

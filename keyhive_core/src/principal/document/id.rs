@@ -4,7 +4,7 @@ use dupe::Dupe;
 use keyhive_crypto::{identifier::Identifier, signer::SigningKey, verifiable::Verifiable};
 use std::fmt;
 
-#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(any(test, feature = "arbitrary"), derive(arbitrary::Arbitrary))]
 pub struct DocumentId(pub(crate) Identifier);
 
@@ -67,7 +67,7 @@ impl From<DocumentId> for TreeId {
 
 impl Verifiable for DocumentId {
     fn verifying_key(&self) -> Identifier {
-        self.0
+        self.0.dupe()
     }
 }
 

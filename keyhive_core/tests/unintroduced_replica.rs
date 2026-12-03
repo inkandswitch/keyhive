@@ -1,5 +1,6 @@
 //! Syncing to a replica that has never been introduced to one or more members.
 
+use dupe::Dupe;
 use keyhive_core::{
     principal::individual::{id::IndividualId, op::KeyOp, IndividualState},
     test_utils::{make_simple_keyhive, Hive},
@@ -46,34 +47,41 @@ async fn a_replica_that_never_met_the_revoked_member_takes_the_revocation_in() -
     let dave_id = introduce(&alice, &dave).await?;
 
     let doc_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-    alice.add_member(bob_id, doc_id, Power::Admin).await?;
-    alice.add_member(dave_id, doc_id, Power::Read).await?;
+    alice
+        .add_member(bob_id.dupe(), doc_id.dupe(), Power::Admin)
+        .await?;
+    alice
+        .add_member(dave_id, doc_id.dupe(), Power::Read)
+        .await?;
     assert_eq!(sync_to(&alice, &bob).await, 0, "bob took the setup");
 
     // Bob grants Erin; Alice revokes Bob below, adopting Bob's grants. Dave
     // has met neither of them.
     let erin_id = introduce(&bob, &erin).await?;
-    bob.add_member(erin_id, doc_id, Power::Read).await?;
+    bob.add_member(erin_id.dupe(), doc_id.dupe(), Power::Read)
+        .await?;
     assert_eq!(
         sync_to(&bob, &alice).await,
         0,
         "alice took bob's delegation to erin"
     );
     assert!(
-        dave.get_individual(erin_id).await.is_none(),
+        dave.get_individual(erin_id.dupe()).await.is_none(),
         "dave does not know erin before the sync"
     );
-    alice.revoke_member(bob_id, true, doc_id).await?;
+    alice
+        .revoke_member(bob_id.dupe(), true, doc_id.dupe())
+        .await?;
 
     let stuck = sync_to(&alice, &dave).await;
 
     assert_eq!(stuck, 0, "dave cannot apply {stuck} events");
     assert!(
-        dave.get_individual(bob_id).await.is_some(),
+        dave.get_individual(bob_id.dupe()).await.is_some(),
         "dave is sent the revoked member's keys: the delegation revoked names him"
     );
     assert_eq!(
-        dave.access_for_doc(bob_id, doc_id).await?,
+        dave.access_for_doc(bob_id, doc_id.dupe()).await?,
         None,
         "and holds him revoked, not merely unknown"
     );
@@ -97,13 +105,17 @@ async fn a_replica_that_never_met_a_revoked_groups_members_takes_the_revocation_
 
     let doc_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
     let group_id = alice.generate_group(vec![]).await?;
-    alice.add_member(group_id, doc_id, Power::Read).await?;
-    for who in [bob_id, erin_id] {
-        alice.add_member(who, group_id, Power::Read).await?;
+    alice
+        .add_member(group_id.dupe(), doc_id.dupe(), Power::Read)
+        .await?;
+    for who in [bob_id.dupe(), erin_id] {
+        alice.add_member(who, group_id.dupe(), Power::Read).await?;
     }
-    alice.add_member(dave_id, doc_id, Power::Admin).await?;
+    alice
+        .add_member(dave_id, doc_id.dupe(), Power::Admin)
+        .await?;
     assert!(
-        dave.get_individual(bob_id).await.is_none(),
+        dave.get_individual(bob_id.dupe()).await.is_none(),
         "dave does not know bob before the sync"
     );
 
@@ -130,32 +142,39 @@ async fn a_revoked_chain_of_delegations() -> TestResult<(Hive, Hive, IndividualI
     let dave_id = introduce(&owner, &dave).await?;
 
     let doc_id = owner.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-    owner.add_member(alice_id, doc_id, Power::Admin).await?;
-    owner.add_member(dave_id, doc_id, Power::Admin).await?;
+    owner
+        .add_member(alice_id.dupe(), doc_id.dupe(), Power::Admin)
+        .await?;
+    owner
+        .add_member(dave_id, doc_id.dupe(), Power::Admin)
+        .await?;
     assert_eq!(sync_to(&owner, &alice).await, 0, "alice took the setup");
 
     let bob_id = introduce(&alice, &bob).await?;
-    alice.add_member(bob_id, doc_id, Power::Admin).await?;
+    alice
+        .add_member(bob_id.dupe(), doc_id.dupe(), Power::Admin)
+        .await?;
     assert_eq!(sync_to(&alice, &bob).await, 0, "bob took the setup");
 
     let erin_id = introduce(&bob, &erin).await?;
-    bob.add_member(erin_id, doc_id, Power::Read).await?;
+    bob.add_member(erin_id.dupe(), doc_id.dupe(), Power::Read)
+        .await?;
     assert_eq!(
         sync_to(&bob, &owner).await,
         0,
         "the owner took the delegation"
     );
     assert!(
-        dave.get_individual(erin_id).await.is_none(),
+        dave.get_individual(erin_id.dupe()).await.is_none(),
         "dave does not know erin before the sync"
     );
 
     // Revoking bob cuts erin off: bob's grant to erin dies with bob's
     // standing. Alice is revoked too, so no adoption keeps erin.
-    owner.revoke_member(bob_id, false, doc_id).await?;
-    owner.revoke_member(alice_id, false, doc_id).await?;
+    owner.revoke_member(bob_id, false, doc_id.dupe()).await?;
+    owner.revoke_member(alice_id, false, doc_id.dupe()).await?;
     assert_eq!(
-        owner.access_for_doc(erin_id, doc_id).await?,
+        owner.access_for_doc(erin_id.dupe(), doc_id).await?,
         None,
         "erin has to be out and not referenced by a revocation for this to be the case"
     );
@@ -190,28 +209,35 @@ async fn a_replica_takes_in_a_delegate_dropped_inside_a_member_group() -> TestRe
 
     let doc_id = owner.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
     let group_id = owner.generate_group(vec![]).await?;
-    owner.add_member(group_id, doc_id, Power::Read).await?;
-    owner.add_member(alice_id, group_id, Power::Admin).await?;
+    owner
+        .add_member(group_id.dupe(), doc_id.dupe(), Power::Read)
+        .await?;
+    owner
+        .add_member(alice_id.dupe(), group_id.dupe(), Power::Admin)
+        .await?;
     owner.add_member(dave_id, doc_id, Power::Admin).await?;
     assert_eq!(sync_to(&owner, &alice).await, 0, "alice took the setup");
 
     let bob_id = introduce(&alice, &bob).await?;
-    alice.add_member(bob_id, group_id, Power::Admin).await?;
+    alice
+        .add_member(bob_id.dupe(), group_id.dupe(), Power::Admin)
+        .await?;
     assert_eq!(sync_to(&alice, &bob).await, 0, "bob took the setup");
 
     let erin_id = introduce(&bob, &erin).await?;
-    bob.add_member(erin_id, group_id, Power::Read).await?;
+    bob.add_member(erin_id.dupe(), group_id.dupe(), Power::Read)
+        .await?;
     assert_eq!(
         sync_to(&bob, &owner).await,
         0,
         "the owner took the delegation"
     );
     assert!(
-        dave.get_individual(erin_id).await.is_none(),
+        dave.get_individual(erin_id.dupe()).await.is_none(),
         "dave does not know erin before the sync"
     );
 
-    owner.revoke_member(bob_id, false, group_id).await?;
+    owner.revoke_member(bob_id, false, group_id.dupe()).await?;
     owner.revoke_member(alice_id, false, group_id).await?;
 
     // Dave reaches the document, not the group. The delegations he is sent
@@ -235,8 +261,12 @@ async fn a_replica_takes_in_a_delegation_to_a_member_known_by_contact_card() -> 
     let bob_id = introduce_by_contact_card(&alice, &bob).await?;
 
     let doc_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-    alice.add_member(relay_id, doc_id, Power::Relay).await?;
-    alice.add_member(bob_id, doc_id, Power::Edit).await?;
+    alice
+        .add_member(relay_id, doc_id.dupe(), Power::Relay)
+        .await?;
+    alice
+        .add_member(bob_id.dupe(), doc_id.dupe(), Power::Edit)
+        .await?;
 
     assert_eq!(
         sync_to(&alice, &relay).await,
@@ -262,10 +292,14 @@ async fn a_member_decrypts_through_a_relay_known_by_contact_card() -> TestResult
     let bob_id = introduce_by_contact_card(&alice, &bob).await?;
 
     let doc_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-    alice.add_member(relay_id, doc_id, Power::Relay).await?;
-    alice.add_member(bob_id, doc_id, Power::Edit).await?;
+    alice
+        .add_member(relay_id, doc_id.dupe(), Power::Relay)
+        .await?;
+    alice
+        .add_member(bob_id.dupe(), doc_id.dupe(), Power::Edit)
+        .await?;
     let encrypted = alice
-        .try_encrypt_content(doc_id, &[1u8; 32], &[], b"from alice")
+        .try_encrypt_content(doc_id.dupe(), &[1u8; 32], &[], b"from alice")
         .await?;
 
     assert_eq!(
@@ -279,12 +313,12 @@ async fn a_member_decrypts_through_a_relay_known_by_contact_card() -> TestResult
         "bob received everything the relay holds"
     );
     assert_eq!(
-        bob.access_for_doc(bob_id, doc_id).await?,
+        bob.access_for_doc(bob_id, doc_id.dupe()).await?,
         Some(Power::Edit),
         "and knows he is a member"
     );
     assert!(
-        bob.has_document(doc_id).await,
+        bob.has_document(doc_id.dupe()).await,
         "the relay passed on the key agreement"
     );
     assert_eq!(

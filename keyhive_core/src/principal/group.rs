@@ -14,6 +14,7 @@ use crate::{
     update::{AddMemberUpdate, RevokeMemberUpdate},
 };
 use beekem::error::CgkaError;
+use dupe::Dupe;
 use future_form::FutureForm;
 use id::GroupId;
 use keyhive_codec::traits::Decode;
@@ -45,11 +46,11 @@ impl<KH> Group<KH> {
     }
 
     pub fn id(&self) -> Identifier {
-        self.id.into()
+        self.id.dupe().into()
     }
 
     pub fn group_id(&self) -> GroupId {
-        self.id
+        self.id.dupe()
     }
 }
 
@@ -70,14 +71,14 @@ where
     pub async fn members(
         &self,
     ) -> Result<Vec<Arc<Signed<Delegation>>>, KeylineStorageError<K::Error>> {
-        self.keyhive.delegations_about(self.id).await
+        self.keyhive.delegations_about(self.id.dupe()).await
     }
 
     /// Everyone with a live route to this group, with their power.
     pub async fn transitive_members(
         &self,
     ) -> Result<BTreeMap<Identifier, Power>, KeylineStorageError<K::Error>> {
-        self.keyhive.members_of(self.id.into()).await
+        self.keyhive.members_of(self.id.dupe().into()).await
     }
 
     /// Grant `to_add` power over this group.
@@ -87,7 +88,7 @@ where
         can: Power,
     ) -> Result<AddMemberUpdate, AddMemberError<K::Error>> {
         self.keyhive
-            .add_member(to_add, MemberedId::GroupId(self.id), can)
+            .add_member(to_add, MemberedId::GroupId(self.id.dupe()), can)
             .await
     }
 
@@ -99,7 +100,7 @@ where
         retain_all_other_members: bool,
     ) -> Result<RevokeMemberUpdate<T>, RevokeMemberError<K::Error>> {
         self.keyhive
-            .revoke_member(to_revoke, retain_all_other_members, self.id)
+            .revoke_member(to_revoke, retain_all_other_members, self.id.dupe())
             .await
     }
 }

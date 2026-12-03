@@ -73,8 +73,8 @@ impl<W: Clone + Encode + Decode> CertSet<W> {
                 .certs
                 .iter()
                 .map(|c| match c {
-                    Statement::Revocation(r) => revocation(r.issuer, r.revoke).into(),
-                    Statement::Delegation(d) => (*d).into(),
+                    Statement::Revocation(r) => revocation(r.issuer.clone(), r.revoke).into(),
+                    Statement::Delegation(d) => d.clone().into(),
                 })
                 .collect(),
         }
@@ -116,7 +116,7 @@ fn pick_id(u: &mut Unstructured<'_>) -> Result<Identifier> {
 /// collapse a planted shape into something else.
 fn distinct<const N: usize>(u: &mut Unstructured<'_>, not: &[u8]) -> Result<[Identifier; N]> {
     let mut rest: Vec<u8> = (1..=POOL).filter(|n| !not.contains(n)).collect();
-    let mut out = [id(1); N];
+    let mut out: [Identifier; N] = core::array::from_fn(|_| id(1));
     for slot in &mut out {
         *slot = id(rest.swap_remove(u.choose_index(rest.len())?));
     }
@@ -197,13 +197,13 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
             } else {
                 Power::Relay
             };
-            let grant = delegation(e, f, s, Power::Admin);
+            let grant = delegation(e.clone(), f, s.clone(), Power::Admin);
             certs.extend::<[Statement<W>; 6]>([
-                delegation(s, m, s, via_role).into(),
-                delegation(m, k, m, Power::Admin).into(),
-                delegation(k, e, m, Power::Admin).into(),
-                delegation(s, e, s, independent).into(),
-                grant.into(),
+                delegation(s.clone(), m.clone(), s.clone(), via_role).into(),
+                delegation(m.clone(), k.clone(), m.clone(), Power::Admin).into(),
+                delegation(k.clone(), e.clone(), m, Power::Admin).into(),
+                delegation(s.clone(), e, s, independent).into(),
+                grant.clone().into(),
                 revocation(k, grant.digest()).into(),
             ]);
         }
@@ -218,21 +218,21 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
             let s = id(s_n);
             let [m1, e, m2, f, g] = distinct(u, &clear_of(s_n))?;
             let (h1, h2, h3) = (
-                delegation(e, f, s, Power::Admin),
-                delegation(f, e, s, Power::Admin),
-                delegation(f, g, s, Power::Admin),
+                delegation(e.clone(), f.clone(), s.clone(), Power::Admin),
+                delegation(f.clone(), e.clone(), s.clone(), Power::Admin),
+                delegation(f.clone(), g, s.clone(), Power::Admin),
             );
             certs.extend::<[Statement<W>; 11]>([
-                delegation(s, e, s, Power::Read).into(),
-                delegation(s, m1, s, Power::Edit).into(),
-                delegation(m1, e, m1, Power::Admin).into(),
-                delegation(s, m2, s, Power::Edit).into(),
-                delegation(m2, f, m2, Power::Admin).into(),
-                h1.into(),
-                h2.into(),
-                h3.into(),
+                delegation(s.clone(), e.clone(), s.clone(), Power::Read).into(),
+                delegation(s.clone(), m1.clone(), s.clone(), Power::Edit).into(),
+                delegation(m1.clone(), e, m1.clone(), Power::Admin).into(),
+                delegation(s.clone(), m2.clone(), s, Power::Edit).into(),
+                delegation(m2.clone(), f, m2.clone(), Power::Admin).into(),
+                h1.clone().into(),
+                h2.clone().into(),
+                h3.clone().into(),
                 revocation(m1, h1.digest()).into(),
-                revocation(m2, h2.digest()).into(),
+                revocation(m2.clone(), h2.digest()).into(),
                 revocation(m2, h3.digest()).into(),
             ]);
         }
@@ -254,10 +254,10 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
                 }
             };
             certs.extend::<[Statement<W>; 4]>([
-                delegation(s, r1, s, hop(u)?).into(),
-                delegation(r1, r2, r1, hop(u)?).into(),
-                delegation(r2, r3, r2, hop(u)?).into(),
-                delegation(r3, p, r3, hop(u)?).into(),
+                delegation(s.clone(), r1.clone(), s, hop(u)?).into(),
+                delegation(r1.clone(), r2.clone(), r1, hop(u)?).into(),
+                delegation(r2.clone(), r3.clone(), r2, hop(u)?).into(),
+                delegation(r3.clone(), p.clone(), r3, hop(u)?).into(),
             ]);
             if composed {
                 let root = certs[usize::from(s_n - 1)]
@@ -277,14 +277,14 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
             let s_n = u.int_in_range(1..=subjects)?;
             let s = id(s_n);
             let [g, m, k, e, f] = distinct(u, &clear_of(s_n))?;
-            let grant = delegation(e, f, g, Power::Admin);
+            let grant = delegation(e.clone(), f, g.clone(), Power::Admin);
             certs.extend::<[Statement<W>; 7]>([
-                delegation(s, g, s, Power::Edit).into(),
-                delegation(g, m, g, Power::Edit).into(),
-                delegation(m, k, m, Power::Admin).into(),
-                delegation(k, e, m, Power::Admin).into(),
-                delegation(g, e, g, Power::Read).into(),
-                grant.into(),
+                delegation(s.clone(), g.clone(), s, Power::Edit).into(),
+                delegation(g.clone(), m.clone(), g.clone(), Power::Edit).into(),
+                delegation(m.clone(), k.clone(), m.clone(), Power::Admin).into(),
+                delegation(k.clone(), e.clone(), m, Power::Admin).into(),
+                delegation(g.clone(), e, g, Power::Read).into(),
+                grant.clone().into(),
                 revocation(k, grant.digest()).into(),
             ]);
         }
@@ -300,14 +300,14 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
             let dels: Vec<Issued<Delegation>> = certs
                 .iter()
                 .filter_map(Statement::as_delegation)
-                .copied()
+                .cloned()
                 .collect();
-            let target = dels[u.choose_index(dels.len())?];
+            let target = dels[u.choose_index(dels.len())?].clone();
             // A third of revocations are by the target's issuer and a third by
             // its audience, which random issuers rarely produce.
             let issuer = match u.int_in_range(0..=2)? {
-                0 => target.issuer,
-                1 => target.audience,
+                0 => target.issuer.clone(),
+                1 => target.audience.clone(),
                 _ => pick_id(u)?,
             };
             certs.push(
@@ -334,16 +334,16 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
                 .iter()
                 .filter_map(Statement::as_delegation)
                 .find(|d| d.digest() == revoked.revoke)
-                .copied()
+                .cloned()
             else {
                 continue;
             };
             let reissue = target.reissue(revoked.digest());
-            reissues.push(reissue);
+            reissues.push(reissue.clone());
             certs.push(reissue.into());
         }
         if !reissues.is_empty() && u.arbitrary()? {
-            let target = reissues[u.choose_index(reissues.len())?];
+            let target = reissues[u.choose_index(reissues.len())?].clone();
             certs.push(revocation(pick_id(u)?, target.digest()).into());
         }
 

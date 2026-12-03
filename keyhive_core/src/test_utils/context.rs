@@ -346,7 +346,7 @@ pub fn content_ref(content: &[u8]) -> [u8; 32] {
 ///
 /// A `Signed<Delegation<..>>` carries handles and four type parameters, which is more than an
 /// assertion needs and prints badly on failure.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DelegationSummary {
     /// Who signed it.
     pub issuer: Identifier,
@@ -363,8 +363,8 @@ impl DelegationSummary {
     pub fn new(issuer: Identifier, d: &Delegation) -> Self {
         DelegationSummary {
             issuer,
-            audience: d.audience,
-            subject: d.subject,
+            audience: d.audience.dupe(),
+            subject: d.subject.dupe(),
             can: d.power,
         }
     }
@@ -469,14 +469,14 @@ impl TestContext {
     pub async fn group(&mut self, owner: &Instance, name: &str) -> TestResult<GroupId> {
         self.claim_name(name)?;
         let id = owner.generate_group(vec![]).await?;
-        self.names.insert(id.into(), name.into());
+        self.names.insert(id.dupe().into(), name.into());
         Ok(id)
     }
 
     pub async fn doc(&mut self, owner: &Instance, name: &str) -> TestResult<DocumentId> {
         self.claim_name(name)?;
         let id = owner.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-        self.names.insert(id.into(), name.into());
+        self.names.insert(id.dupe().into(), name.into());
         Ok(id)
     }
 
@@ -491,13 +491,13 @@ impl TestContext {
         let mut peers = Vec::with_capacity(coparents.len());
         for coparent in coparents {
             owner
-                .get_group(*coparent)
+                .get_group(coparent.dupe())
                 .await?
                 .ok_or("that coparent is not a group this instance knows")?;
-            peers.push(Identifier::from(*coparent));
+            peers.push(Identifier::from(coparent.dupe()));
         }
         let id = owner.generate_doc(peers, nonempty![[0u8; 32]]).await?;
-        self.names.insert(id.into(), name.into());
+        self.names.insert(id.dupe().into(), name.into());
         Ok(id)
     }
 
@@ -729,7 +729,7 @@ impl TestContext {
         content: &[u8],
     ) -> TestResult<(Ciphertext, SymmetricKey)> {
         let (out, key) = who
-            .try_encrypt_content_keyed(doc, &content_ref(content), &[], content)
+            .try_encrypt_content_keyed(doc.dupe(), &content_ref(content), &[], content)
             .await?;
         Ok((self.record_content_write(out.encrypted_content, doc), key))
     }
@@ -742,9 +742,9 @@ impl TestContext {
         after: &[&Ciphertext],
         content: &[u8],
     ) -> TestResult<Ciphertext> {
-        let pred_refs = self.predecessor_refs(after, doc)?;
+        let pred_refs = self.predecessor_refs(after, doc.dupe())?;
         let out = who
-            .try_encrypt_content(doc, &content_ref(content), &pred_refs, content)
+            .try_encrypt_content(doc.dupe(), &content_ref(content), &pred_refs, content)
             .await?;
         Ok(self.record_content_write(out.encrypted_content, doc))
     }
@@ -970,7 +970,7 @@ impl TestContext {
     fn check_same_document(&self, pred: &Ciphertext, doc: DocumentId) -> TestResult<()> {
         match self.written.get(&pred.content_ref) {
             Some(held) if *held != doc => Err(TestError::WrongDocument {
-                holds: self.name_of((*held).into()).to_string(),
+                holds: self.name_of(held.dupe().into()).to_string(),
                 doc: self.name_of(doc.into()).to_string(),
             }),
             _ => Ok(()),
@@ -994,7 +994,7 @@ impl TestContext {
         after
             .iter()
             .map(|pred| {
-                self.check_same_document(pred, doc)?;
+                self.check_same_document(pred, doc.dupe())?;
                 Ok(pred.content_ref)
             })
             .collect()
@@ -1006,7 +1006,7 @@ impl TestContext {
         who: IndividualId,
     ) -> TestResult<Individual<Hive>> {
         observer
-            .get_individual(who)
+            .get_individual(who.dupe())
             .await
             .ok_or_else(|| TestError::NotSynced(Box::new(who.into())))
     }

@@ -13,8 +13,8 @@ use keyhive_crypto::{
     signable::{message, Kinded, Signable, TAG},
     signature::Signature,
     signer::{
-        async_signer::AsyncSigner, memory::MemorySigner, sync_signer::SyncSignerBasic, SigningError,
-        SigningKey,
+        async_signer::AsyncSigner, memory::MemorySigner, sync_signer::SyncSignerBasic,
+        SigningError, SigningKey,
     },
     verifiable::Verifiable,
     verified::{SignError, Signed, Verified, VerifyError},
@@ -251,7 +251,8 @@ fn hash_agrees_with_eq() {
 #[test]
 fn the_issuer_must_be_the_signer() {
     let alice = signed_by(&sample(), &signing_key(1));
-    let renamed = Signed::<Delegation>::new(id(2), alice.encoded().clone(), *alice.signature());
+    let renamed =
+        Signed::<Delegation>::new(id(2), alice.encoded().clone(), alice.signature().clone());
     assert_eq!(renamed.verify().unwrap_err(), VerifyError::BadSignature);
 
     let encoded = sample().encode();
@@ -274,7 +275,7 @@ fn tampered_bytes_fail() {
     let tampered = Signed::<Delegation>::new(
         id(1),
         Encoded::from_bytes_unchecked(bytes),
-        *signed.signature(),
+        signed.signature().clone(),
     );
     assert_eq!(tampered.verify().unwrap_err(), VerifyError::BadSignature);
 }
@@ -342,10 +343,7 @@ fn frame_round_trips() {
     assert_eq!(&bytes[at..at + len.as_bytes().len()], len.as_bytes());
     let at = at + len.as_bytes().len();
     assert_eq!(&bytes[at..at + payload.len()], payload);
-    assert_eq!(
-        &bytes[at + payload.len()..],
-        &signed.signature().to_bytes()
-    );
+    assert_eq!(&bytes[at + payload.len()..], &signed.signature().to_bytes());
     assert_eq!(Signed::<Delegation>::decode(&bytes), Ok(signed));
 }
 

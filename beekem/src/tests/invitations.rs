@@ -24,7 +24,7 @@ async fn changing_owner_records_an_invitation_addressed_to_the_new_one() {
 
     // Carol is added after the rotation, so her invitation wraps its secret.
     let carol = member(&mut rng);
-    group.add(0, carol.id, carol.pk).await;
+    group.add(0, carol.id.clone(), carol.pk).await;
 
     // Drop what the inviter derived for itself so the invitation is the only
     // route left to that secret.
@@ -33,7 +33,9 @@ async fn changing_owner_records_an_invitation_addressed_to_the_new_one() {
     let mut carol_sks = ShareKeyMap::new();
     carol_sks.insert(carol.pk, carol.sk);
 
-    let carol_view = from_alice.with_new_owner(carol.id, carol_sks).unwrap();
+    let carol_view = from_alice
+        .with_new_owner(carol.id.clone(), carol_sks)
+        .unwrap();
     assert_eq!(
         carol_view.root_secrets.get(&op_hash),
         Some(root),
@@ -45,9 +47,9 @@ async fn changing_owner_records_an_invitation_addressed_to_the_new_one() {
 async fn an_invitation_cannot_pair_a_secret_with_an_update_that_did_not_produce_it() {
     let mut rng = StdRng::seed_from_u64(0x5ec0_0003);
     let mut group = Group::new(2, &mut rng).await;
-    let doc_id = group.replicas[0].doc_id;
+    let doc_id = group.replicas[0].doc_id.clone();
     let alice_signer = group.members[0].signer.clone();
-    let bob_id = group.members[1].id;
+    let bob_id = group.members[1].id.clone();
     let bob_pk = group.members[1].pk;
 
     let op1 = group.rotate(0, &mut rng).await;
@@ -70,17 +72,22 @@ async fn an_invitation_cannot_pair_a_secret_with_an_update_that_did_not_produce_
     let inviter_sk = ShareSecretKey::generate(&mut rng);
     let inviter_pk = inviter_sk.share_key();
     let create_add_with_invitation_wrapping = |secret: PcsKey| CgkaOperation {
-        doc_id,
+        doc_id: doc_id.clone(),
         predecessors: Default::default(),
         change: CgkaChange::Add {
-            added_id: bob_id,
+            added_id: bob_id.clone(),
             pk: bob_pk,
             invitation: Some(Box::new(Invitation {
                 inviter_pk,
                 ancestor_secrets: vec![InvitationSecret {
                     update_op_hash: op2_hash,
-                    encrypted_root_secret: encrypt_secret(doc_id, &secret, &inviter_sk, &bob_pk)
-                        .unwrap(),
+                    encrypted_root_secret: encrypt_secret(
+                        doc_id.clone(),
+                        &secret,
+                        &inviter_sk,
+                        &bob_pk,
+                    )
+                    .unwrap(),
                 }],
             })),
             key_proof: None,
@@ -145,7 +152,7 @@ async fn an_invitation_wraps_every_concurrent_update_head() {
     );
 
     let invitee = member(&mut rng);
-    let add = group.add(0, invitee.id, invitee.pk).await;
+    let add = group.add(0, invitee.id.clone(), invitee.pk).await;
     let CgkaChange::Add { invitation, .. } = &add.payload().change else {
         panic!("an add should be an Add op")
     };

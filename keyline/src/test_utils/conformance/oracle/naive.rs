@@ -58,7 +58,7 @@ fn level(
         .nodes
         .iter()
         .filter(|n| !exclude.contains(n))
-        .map(|n| ((*n, *n), Power::Admin))
+        .map(|n| ((n.clone(), n.clone()), Power::Admin))
         .collect();
 
     loop {
@@ -69,8 +69,12 @@ fn level(
             if !usable(h) || exclude.contains(&d.audience) {
                 continue;
             }
-            if let Some(l) = snapshot.get(&(d.subject, d.issuer)) {
-                changed |= raise(&mut m, (d.subject, d.audience), (*l).min(cap(h, d)));
+            if let Some(l) = snapshot.get(&(d.subject.clone(), d.issuer.clone())) {
+                changed |= raise(
+                    &mut m,
+                    (d.subject.clone(), d.audience.clone()),
+                    (*l).min(cap(h, d)),
+                );
             }
         }
         for ((s, n), l1) in &snapshot {
@@ -79,7 +83,7 @@ fn level(
             }
             for ((n2, x), l2) in &snapshot {
                 if n2 == n {
-                    changed |= raise(&mut m, (*s, *x), (*l1).min(*l2));
+                    changed |= raise(&mut m, (s.clone(), x.clone()), (*l1).min(*l2));
                 }
             }
         }
@@ -97,12 +101,12 @@ fn facts<W>(set: &CertSet<W>) -> Facts {
     for c in &set.certs {
         match c {
             Statement::Delegation(d) => {
-                nodes.extend([d.issuer, d.audience, d.subject]);
-                dels.insert(d.digest(), *d);
+                nodes.extend([d.issuer.clone(), d.audience.clone(), d.subject.clone()]);
+                dels.insert(d.digest(), d.clone());
             }
             Statement::Revocation(r) => {
-                nodes.insert(r.issuer);
-                revocations.push((r.issuer, r.revoke));
+                nodes.insert(r.issuer.clone());
+                revocations.push((r.issuer.clone(), r.revoke));
             }
         }
     }
@@ -129,8 +133,8 @@ pub fn evaluate<W>(set: &CertSet<W>) -> Evaluation {
         let mut s: BTreeSet<Identifier> = f
             .nodes
             .iter()
-            .copied()
-            .filter(|n| reaches.get(&(*n, k)) == Some(&Power::Admin))
+            .filter(|n| reaches.get(&((*n).clone(), k.clone())) == Some(&Power::Admin))
+            .cloned()
             .collect();
         s.insert(k);
         s
@@ -140,7 +144,7 @@ pub fn evaluate<W>(set: &CertSet<W>) -> Evaluation {
         covered
             .entry(*revoke)
             .or_default()
-            .extend(admin_reach(*issuer));
+            .extend(admin_reach(issuer.clone()));
     }
     let revoked_by_audience = |h: &Digest<Delegation>, audience: Identifier| {
         f.revocations
@@ -153,11 +157,11 @@ pub fn evaluate<W>(set: &CertSet<W>) -> Evaluation {
         let added: Vec<Digest<Delegation>> = f
             .dels
             .iter()
-            .filter(|(h, d)| !live.contains(*h) && !revoked_by_audience(h, d.audience))
+            .filter(|(h, d)| !live.contains(*h) && !revoked_by_audience(h, d.audience.clone()))
             .filter(|(h, d)| {
                 let exclude = covered.get(*h).cloned().unwrap_or_default();
                 level(&f, &exclude, &|x| live.contains(x), &|_, d| d.power)
-                    .contains_key(&(d.subject, d.issuer))
+                    .contains_key(&(d.subject.clone(), d.issuer.clone()))
             })
             .map(|(h, _)| *h)
             .collect();
@@ -181,7 +185,7 @@ pub fn evaluate<W>(set: &CertSet<W>) -> Evaluation {
             let current = cap.clone();
             let at_iss = level(&f, &exclude, &|x| live.contains(x), &|x, d| {
                 current[x].min(d.power)
-            })[&(d.subject, d.issuer)];
+            })[&(d.subject.clone(), d.issuer.clone())];
             let next = d.power.min(at_iss);
             if next > cap[h] {
                 cap.insert(*h, next);

@@ -3,7 +3,7 @@ use keyhive_crypto::{identifier::Identifier, signer::SigningKey, verifiable::Ver
 use std::fmt;
 
 /// A group identifier.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct GroupId(pub(crate) Identifier);
 
 impl GroupId {
@@ -47,7 +47,7 @@ impl From<&SigningKey> for GroupId {
 
 impl Verifiable for GroupId {
     fn verifying_key(&self) -> Identifier {
-        self.0
+        self.0.dupe()
     }
 }
 

@@ -1,5 +1,6 @@
 //! Reading a chain of content by walking back through the ancestors each write lists.
 
+use dupe::Dupe;
 use future_form::Sendable;
 use keyhive_content::store::memory::MemoryCiphertextStore;
 use keyhive_core::{
@@ -19,7 +20,7 @@ async fn setup_writer_and_reader() -> Result<(TestContext, Instance, Instance, D
     let alice = ctx.individual("alice").await?;
     let bob = ctx.individual("bob").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(bob.id(), design_doc, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
     ctx.sync_all_unsent().await?;
     Ok((ctx, alice, bob, design_doc))
 }
@@ -34,16 +35,16 @@ async fn a_reader_walks_back_through_the_ancestors_it_holds() -> Result<()> {
 
     // genesis, then two writes with it as their predecessor, then one with both of those.
     let genesis = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[], b"genesis")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[], b"genesis")
         .await?;
     let left = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&genesis], b"left")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&genesis], b"left")
         .await?;
     let right = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&genesis], b"right")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&genesis], b"right")
         .await?;
     let head = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&left, &right], b"head")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&left, &right], b"head")
         .await?;
     ctx.sync_all_unsent().await?;
 
@@ -71,9 +72,9 @@ async fn content_reads_back_as_its_payload_however_it_was_written() -> Result<()
     let (mut ctx, alice, bob, design_doc) = setup_writer_and_reader().await?;
     // A leading zero is also an empty count of ancestors, so a raw body would read back
     // without it.
-    let genesis = ctx.encrypt(&alice, design_doc, b"\0genesis").await?;
+    let genesis = ctx.encrypt(&alice, design_doc.dupe(), b"\0genesis").await?;
     let head = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&genesis], b"head")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&genesis], b"head")
         .await?;
     ctx.sync_all_unsent().await?;
     for ct in [&genesis, &head] {
@@ -81,7 +82,9 @@ async fn content_reads_back_as_its_payload_however_it_was_written() -> Result<()
     }
 
     assert_eq!(
-        bob.try_decrypt_content(design_doc, &head).await?.plaintext,
+        bob.try_decrypt_content(design_doc.dupe(), &head)
+            .await?
+            .plaintext,
         b"head"
     );
     let walked = bob.try_causal_decrypt_content(design_doc, &head).await?;
@@ -92,7 +95,7 @@ async fn content_reads_back_as_its_payload_however_it_was_written() -> Result<()
 #[tokio::test]
 async fn a_write_cannot_refer_to_a_predecessor_this_replica_has_not_read() -> Result<()> {
     let (mut ctx, alice, bob, design_doc) = setup_writer_and_reader().await?;
-    let genesis = ctx.encrypt(&alice, design_doc, b"genesis").await?;
+    let genesis = ctx.encrypt(&alice, design_doc.dupe(), b"genesis").await?;
     ctx.sync_all_unsent().await?;
 
     let written = bob
@@ -108,18 +111,25 @@ async fn a_write_cannot_refer_to_a_predecessor_this_replica_has_not_read() -> Re
 #[tokio::test]
 async fn a_block_read_by_a_traversal_can_be_referred_to_as_a_predecessor() -> Result<()> {
     let (mut ctx, alice, bob, design_doc) = setup_writer_and_reader().await?;
-    let genesis = ctx.encrypt(&alice, design_doc, b"genesis").await?;
+    let genesis = ctx.encrypt(&alice, design_doc.dupe(), b"genesis").await?;
     let head = ctx
-        .encrypt_after(&alice, design_doc, &[&genesis], b"head")
+        .encrypt_after(&alice, design_doc.dupe(), &[&genesis], b"head")
         .await?;
     ctx.sync_all_unsent().await?;
     for ct in [&genesis, &head] {
         ctx.give_content(&bob, ct).await?;
     }
 
-    assert!(!bob.has_key_for(design_doc, &genesis.content_ref).await);
-    bob.try_causal_decrypt_content(design_doc, &head).await?;
-    assert!(bob.has_key_for(design_doc, &genesis.content_ref).await);
+    assert!(
+        !bob.has_key_for(design_doc.dupe(), &genesis.content_ref)
+            .await
+    );
+    bob.try_causal_decrypt_content(design_doc.dupe(), &head)
+        .await?;
+    assert!(
+        bob.has_key_for(design_doc.dupe(), &genesis.content_ref)
+            .await
+    );
     ctx.encrypt_after(&bob, design_doc, &[&genesis], b"sibling")
         .await?;
     Ok(())
@@ -128,17 +138,17 @@ async fn a_block_read_by_a_traversal_can_be_referred_to_as_a_predecessor() -> Re
 #[tokio::test]
 async fn a_block_read_by_a_traversal_from_keys_can_be_referred_to_as_a_predecessor() -> Result<()> {
     let (mut ctx, alice, bob, design_doc) = setup_writer_and_reader().await?;
-    let genesis = ctx.encrypt(&alice, design_doc, b"genesis").await?;
+    let genesis = ctx.encrypt(&alice, design_doc.dupe(), b"genesis").await?;
     let head = ctx
-        .encrypt_after(&alice, design_doc, &[&genesis], b"head")
+        .encrypt_after(&alice, design_doc.dupe(), &[&genesis], b"head")
         .await?;
     ctx.sync_all_unsent().await?;
 
-    let envelope = bob.try_decrypt_content(design_doc, &head).await?;
+    let envelope = bob.try_decrypt_content(design_doc.dupe(), &head).await?;
     let start: Vec<_> = envelope.ancestors.into_iter().collect();
     let store = MemoryCiphertextStore::new();
     store.insert(Arc::new(genesis.clone())).await;
-    bob.try_causal_decrypt_from_keys::<Sendable, _, _>(design_doc, &start, &store)
+    bob.try_causal_decrypt_from_keys::<Sendable, _, _>(design_doc.dupe(), &start, &store)
         .await
         .map_err(|e| TestError::Other(e.to_string()))?;
     ctx.encrypt_after(&bob, design_doc, &[&genesis], b"sibling")
@@ -149,11 +159,11 @@ async fn a_block_read_by_a_traversal_from_keys_can_be_referred_to_as_a_predecess
 #[tokio::test]
 async fn another_block_with_the_same_ref_does_not_replace_a_known_key() -> Result<()> {
     let (mut ctx, alice, bob, design_doc) = setup_writer_and_reader().await?;
-    let genesis = ctx.encrypt(&alice, design_doc, b"genesis").await?;
+    let genesis = ctx.encrypt(&alice, design_doc.dupe(), b"genesis").await?;
     // Listing genesis as its predecessor gives the impostor a key of its own.
     let (impostor, impostor_key) = alice
         .try_encrypt_content_keyed(
-            design_doc,
+            design_doc.dupe(),
             &genesis.content_ref,
             &[genesis.content_ref],
             b"impostor",
@@ -161,14 +171,17 @@ async fn another_block_with_the_same_ref_does_not_replace_a_known_key() -> Resul
         .await?;
     let impostor = impostor.encrypted_content().clone();
     ctx.sync_all_unsent().await?;
-    let (_, genesis_key) = bob.try_decrypt_content_keyed(design_doc, &genesis).await?;
+    let (_, genesis_key) = bob
+        .try_decrypt_content_keyed(design_doc.dupe(), &genesis)
+        .await?;
     assert_ne!(genesis_key, impostor_key);
 
-    bob.try_decrypt_content(design_doc, &impostor).await?;
+    bob.try_decrypt_content(design_doc.dupe(), &impostor)
+        .await?;
     let store = MemoryCiphertextStore::new();
     store.insert(Arc::new(impostor)).await;
     bob.try_causal_decrypt_from_keys::<Sendable, _, _>(
-        design_doc,
+        design_doc.dupe(),
         &[(genesis.content_ref, impostor_key)],
         &store,
     )
@@ -176,7 +189,12 @@ async fn another_block_with_the_same_ref_does_not_replace_a_known_key() -> Resul
     .map_err(|e| TestError::Other(e.to_string()))?;
 
     let after = bob
-        .try_encrypt_content(design_doc, &[9; 32], &[genesis.content_ref], b"after")
+        .try_encrypt_content(
+            design_doc.dupe(),
+            &[9; 32],
+            &[genesis.content_ref],
+            b"after",
+        )
         .await?;
     let read = alice
         .try_decrypt_content(design_doc, after.encrypted_content())
@@ -188,14 +206,14 @@ async fn another_block_with_the_same_ref_does_not_replace_a_known_key() -> Resul
 #[tokio::test]
 async fn a_key_that_fails_to_decrypt_a_block_is_not_remembered() -> Result<()> {
     let (mut ctx, alice, bob, design_doc) = setup_writer_and_reader().await?;
-    let head = ctx.encrypt(&alice, design_doc, b"head").await?;
+    let head = ctx.encrypt(&alice, design_doc.dupe(), b"head").await?;
     ctx.sync_all_unsent().await?;
     let store = MemoryCiphertextStore::new();
     store.insert(Arc::new(head.clone())).await;
 
     let walked = bob
         .try_causal_decrypt_from_keys::<Sendable, _, _>(
-            design_doc,
+            design_doc.dupe(),
             &[(head.content_ref, SymmetricKey::from([9; 32]))],
             &store,
         )
@@ -222,19 +240,20 @@ async fn traversing_from_a_write_reports_its_ancestors() -> Result<()> {
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
     let history = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[], b"written before bob")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[], b"written before bob")
         .await?;
 
-    alice.add_member(bob.id(), design_doc, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
     ctx.sync_all_unsent().await?;
 
     let entry_point = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&history], b"written after bob")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&history], b"written after bob")
         .await?;
     ctx.sync_all_unsent().await?;
 
     assert!(
-        bob.can_decrypt_content(design_doc, &entry_point).await?,
+        bob.can_decrypt_content(design_doc.dupe(), &entry_point)
+            .await?,
         "he can open the write that came after"
     );
 
@@ -262,27 +281,29 @@ async fn a_reader_can_reference_an_ancestor_they_decrypted_rather_than_wrote() -
     let bob = ctx.individual("bob").await?;
     let carol = ctx.individual("carol").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(bob.id(), design_doc, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
     ctx.sync_all_unsent().await?;
 
     let genesis = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[], b"genesis")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[], b"genesis")
         .await?;
     ctx.sync_all_unsent().await?;
 
     // Bob reads it. Decrypting is the only way he learns its key, since he did not write it.
     ctx.give_content(&bob, &genesis).await?;
     assert!(
-        bob.can_decrypt_content(design_doc, &genesis).await?,
+        bob.can_decrypt_content(design_doc.dupe(), &genesis).await?,
         "bob can open the genesis write"
     );
 
-    alice.add_member(carol.id(), design_doc, Read).await?;
+    alice
+        .add_member(carol.id(), design_doc.dupe(), Read)
+        .await?;
     ctx.sync_all_unsent().await?;
 
     // Bob writes a successor referencing the genesis, which means putting its key in the envelope.
     let head = ctx
-        .encrypt_in_envelope(&bob, design_doc, &[&genesis], b"head")
+        .encrypt_in_envelope(&bob, design_doc.dupe(), &[&genesis], b"head")
         .await?;
     ctx.sync_all_unsent().await?;
 
@@ -303,20 +324,22 @@ async fn an_ancestor_that_is_not_present_is_reported_rather_than_failing() -> Re
     let (mut ctx, alice, bob, design_doc) = setup_writer_and_reader().await?;
 
     let genesis = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[], b"genesis")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[], b"genesis")
         .await?;
     let middle = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&genesis], b"middle")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&genesis], b"middle")
         .await?;
     let head = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&middle], b"head")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&middle], b"head")
         .await?;
     ctx.sync_all_unsent().await?;
 
     // Everything except the root of the chain.
     ctx.give_content(&bob, &head).await?;
     ctx.give_content(&bob, &middle).await?;
-    let traversed = bob.try_causal_decrypt_content(design_doc, &head).await?;
+    let traversed = bob
+        .try_causal_decrypt_content(design_doc.dupe(), &head)
+        .await?;
 
     assert_eq!(
         traversed.recovered(),
@@ -355,25 +378,35 @@ async fn a_walk_from_two_heads_reads_their_shared_ancestor_once() -> Result<()> 
     // sits above both middles. first_root is reachable through left and through right,
     // which is what makes it the shared ancestor.
     let first_root = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[], b"first root")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[], b"first root")
         .await?;
     let second_root = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[], b"second root")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[], b"second root")
         .await?;
     let left = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&first_root], b"left")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&first_root], b"left")
         .await?;
     let right = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&second_root, &first_root], b"right")
+        .encrypt_in_envelope(
+            &alice,
+            design_doc.dupe(),
+            &[&second_root, &first_root],
+            b"right",
+        )
         .await?;
     let left_head = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&left], b"left head")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&left], b"left head")
         .await?;
     let right_head = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&right], b"right head")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&right], b"right head")
         .await?;
     let head_above = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&left, &right], b"the head above")
+        .encrypt_in_envelope(
+            &alice,
+            design_doc.dupe(),
+            &[&left, &right],
+            b"the head above",
+        )
         .await?;
     ctx.sync_all_unsent().await?;
 
@@ -393,12 +426,14 @@ async fn a_walk_from_two_heads_reads_their_shared_ancestor_once() -> Result<()> 
     let mut heads = Vec::new();
     for head in [&left_head, &right_head] {
         let key = ctx
-            .derived_key(&bob, design_doc, head)
+            .derived_key(&bob, design_doc.dupe(), head)
             .await?
             .ok_or("the reader cannot derive the key for an entrypoint")?;
         heads.push((Arc::new(head.clone()), key));
     }
-    let walked = bob.try_causal_decrypt_from(design_doc, &heads).await?;
+    let walked = bob
+        .try_causal_decrypt_from(design_doc.dupe(), &heads)
+        .await?;
 
     assert_eq!(
         walked.recovered(),
@@ -439,14 +474,14 @@ async fn content_that_is_not_an_ancestor_is_not_captured_in_the_walk() -> Result
     let (mut ctx, alice, bob, design_doc) = setup_writer_and_reader().await?;
 
     let genesis = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[], b"genesis")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[], b"genesis")
         .await?;
     let head = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&genesis], b"head")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&genesis], b"head")
         .await?;
     // Held by bob, in the same document, and on no path from the head.
     let unrelated = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[], b"unrelated")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[], b"unrelated")
         .await?;
     ctx.sync_all_unsent().await?;
 
@@ -471,19 +506,19 @@ async fn two_missing_ancestors_are_each_reported_with_their_own_key() -> Result<
 
     // Two roots, each under its own branch, and a head that joins them.
     let first_root = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[], b"first root")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[], b"first root")
         .await?;
     let second_root = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[], b"second root")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[], b"second root")
         .await?;
     let left = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&first_root], b"left")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&first_root], b"left")
         .await?;
     let right = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&second_root], b"right")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&second_root], b"right")
         .await?;
     let head = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&left, &right], b"head")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&left, &right], b"head")
         .await?;
     ctx.sync_all_unsent().await?;
 
@@ -491,7 +526,9 @@ async fn two_missing_ancestors_are_each_reported_with_their_own_key() -> Result<
     for held in [&head, &left, &right] {
         ctx.give_content(&bob, held).await?;
     }
-    let walked = bob.try_causal_decrypt_content(design_doc, &head).await?;
+    let walked = bob
+        .try_causal_decrypt_content(design_doc.dupe(), &head)
+        .await?;
 
     assert_eq!(
         walked.recovered(),
@@ -514,7 +551,7 @@ async fn two_missing_ancestors_are_each_reported_with_their_own_key() -> Result<
         first_key, second_key,
         "each outstanding root has its own key, not one key reported twice"
     );
-    assert!(decrypt_with_key(&first_root, &first_key, design_doc).is_ok());
+    assert!(decrypt_with_key(&first_root, &first_key, design_doc.dupe()).is_ok());
     assert!(
         decrypt_with_key(&second_root, &second_key, design_doc).is_ok(),
         "and each key opens the content it was reported for"
@@ -531,10 +568,10 @@ async fn an_ancestor_the_entrypoint_lists_is_reported_when_missing() -> Result<(
     let (mut ctx, alice, bob, design_doc) = setup_writer_and_reader().await?;
 
     let history = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[], b"history")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[], b"history")
         .await?;
     let head = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&history], b"head")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&history], b"head")
         .await?;
     ctx.sync_all_unsent().await?;
 
@@ -570,20 +607,24 @@ async fn a_walk_consumes_the_content_it_reads() -> Result<()> {
     let (mut ctx, alice, bob, design_doc) = setup_writer_and_reader().await?;
 
     let genesis = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[], b"genesis")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[], b"genesis")
         .await?;
     let head = ctx
-        .encrypt_in_envelope(&alice, design_doc, &[&genesis], b"head")
+        .encrypt_in_envelope(&alice, design_doc.dupe(), &[&genesis], b"head")
         .await?;
     ctx.sync_all_unsent().await?;
 
     ctx.give_content(&bob, &genesis).await?;
     ctx.give_content(&bob, &head).await?;
 
-    let first = bob.try_causal_decrypt_content(design_doc, &head).await?;
+    let first = bob
+        .try_causal_decrypt_content(design_doc.dupe(), &head)
+        .await?;
     assert_eq!(first.recovered(), contents(&[b"genesis"]));
 
-    let second = bob.try_causal_decrypt_content(design_doc, &head).await?;
+    let second = bob
+        .try_causal_decrypt_content(design_doc.dupe(), &head)
+        .await?;
     assert_eq!(
         second.recovered(),
         contents(&[]),

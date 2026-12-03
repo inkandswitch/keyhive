@@ -1,4 +1,5 @@
 use divan::Bencher;
+use dupe::Dupe;
 use keyhive_core::{principal::individual::op::KeyOp, test_utils::make_simple_keyhive};
 use keyline::power::Power;
 use nonempty::nonempty;
@@ -60,7 +61,7 @@ fn reachable_prekey_ops_for_agent(bencher: Bencher, (n_peers, n_docs): (usize, u
 
             for doc_id in &docs {
                 alice
-                    .add_member(peer_id, *doc_id, Power::Edit)
+                    .add_member(peer_id.dupe(), doc_id.dupe(), Power::Edit)
                     .await
                     .unwrap();
             }
@@ -76,7 +77,7 @@ fn reachable_prekey_ops_for_agent(bencher: Bencher, (n_peers, n_docs): (usize, u
     bencher.bench_local(|| {
         rt.block_on(async {
             keyhive
-                .reachable_prekey_ops_for_agent(peer_id)
+                .reachable_prekey_ops_for_agent(peer_id.dupe())
                 .await
                 .expect("selects events");
         });

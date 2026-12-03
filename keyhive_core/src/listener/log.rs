@@ -179,7 +179,7 @@ mod tests {
         log.clear().await;
 
         let (forced, _) = hive
-            .force_pcs_update(doc)
+            .force_pcs_update(doc.dupe())
             .await
             .expect("the owner can update");
         assert_eq!(cgka_ops(&log).await, vec![forced]);
@@ -189,7 +189,7 @@ mod tests {
             .receive_contact_card(&reader_card)
             .await
             .expect("a fresh contact card is valid");
-        hive.add_member(reader, doc, Power::Read)
+        hive.add_member(reader, doc.dupe(), Power::Read)
             .await
             .expect("the grant succeeds");
         log.clear().await;
@@ -220,7 +220,7 @@ mod tests {
             .receive_contact_card(&reader_card)
             .await
             .expect("a fresh contact card is valid");
-        hive.add_member(reader, doc, Power::Read)
+        hive.add_member(reader.dupe(), doc.dupe(), Power::Read)
             .await
             .expect("the first grant succeeds");
         log.clear().await;

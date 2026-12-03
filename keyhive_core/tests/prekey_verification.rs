@@ -2,7 +2,7 @@
 //! issuer, the first one for an identifier included, whichever way it
 //! arrives: as an event, in a contact card, or in an archive.
 
-use keyhive_crypto::signature::Signature;
+use dupe::Dupe;
 use keyhive_codec::{
     encoded::Encoded,
     prefixed::encode_list,
@@ -24,6 +24,7 @@ use keyhive_crypto::{
     identifier::Identifier,
     share_key::ShareSecretKey,
     signable::message,
+    signature::Signature,
     signer::{memory::MemorySigner, sync_signer::SyncSignerBasic},
     verifiable::Verifiable,
     verified::{Signed, Verified, VerifyError},
@@ -38,7 +39,11 @@ fn forged_add(victim: Identifier) -> Signed<AddKeyOp> {
     let op = AddKeyOp {
         share_key: ShareSecretKey::generate(&mut UnwrapErr(SysRng)).share_key(),
     };
-    Signed::new(victim, op.encode(), Signature::from_bytes([0; Signature::LEN]))
+    Signed::new(
+        victim,
+        op.encode(),
+        Signature::from_bytes([0; Signature::LEN]),
+    )
 }
 
 fn add(signer: &MemorySigner) -> KeyOp {
@@ -71,11 +76,13 @@ async fn a_forged_prekey_op_cannot_turn_a_group_into_an_individual() -> TestResu
     let group = alice.generate_group(vec![]).await?;
 
     let result = alice
-        .receive_static_event(StaticEvent::PrekeysExpanded(forged_add(group.into())))
+        .receive_static_event(StaticEvent::PrekeysExpanded(forged_add(
+            group.dupe().into(),
+        )))
         .await;
 
     assert!(result.is_err());
-    assert!(alice.has_group(group).await?, "still a group");
+    assert!(alice.has_group(group.dupe()).await?, "still a group");
     assert!(!alice.has_individual(IndividualId(group.into())).await);
     Ok(())
 }
@@ -89,7 +96,11 @@ async fn a_prekey_op_carrying_a_small_order_key_is_refused() -> TestResult {
     // gives a secret anyone can compute. The issuer genuinely signs it.
     let payload = vec![0; 32];
     let signature = signer.try_sign_bytes_sync_basic(&message::<AddKeyOp>(&issuer, &payload))?;
-    let signed = Signed::new(issuer, Encoded::from_bytes_unchecked(payload), signature);
+    let signed = Signed::new(
+        issuer.dupe(),
+        Encoded::from_bytes_unchecked(payload),
+        signature,
+    );
 
     let result = alice
         .receive_static_event(StaticEvent::PrekeysExpanded(signed))

@@ -121,6 +121,7 @@ impl<T: StreamDecode> Decode for ContentHeads<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dupe::Dupe;
     use std::{
         collections::{BTreeMap, BTreeSet},
         fmt,
@@ -211,8 +212,9 @@ mod tests {
     /// intact through the wire form and verification.
     #[test]
     fn rides_in_a_signed_revocation() {
-        use keyhive_crypto::signer::SigningKey;
-        use keyhive_crypto::{digest::Digest, identifier::Identifier, verified::Verified};
+        use keyhive_crypto::{
+            digest::Digest, identifier::Identifier, signer::SigningKey, verified::Verified,
+        };
         use keyline::{
             certificate::{Certificate, VerifiedCertificate},
             delegation::Delegation,
@@ -223,11 +225,11 @@ mod tests {
         let key = SigningKey::from_seed(&[7; 32].into());
         let issuer = Identifier::from(&key);
         let document = Identifier::from(&SigningKey::from_seed(&[8; 32].into()));
-        let target = Delegation::new(document, document, Power::Read);
+        let target = Delegation::new(document.dupe(), document.dupe(), Power::Read);
         let heads: ContentHeads<[u8; 32]> = [[3; 32], [4; 32]].into_iter().collect();
 
         let revocation = Revocation::new(Digest::of(&issuer, &target.encode()))
-            .retaining(BTreeMap::from([(document, heads.clone())]));
+            .retaining(BTreeMap::from([(document.dupe(), heads.clone())]));
         let signed = Verified::sign_sync(&revocation, &key).expect("signed by its issuer");
         let wire = VerifiedCertificate::from(signed)
             .into_certificate()

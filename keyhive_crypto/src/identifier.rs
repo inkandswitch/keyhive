@@ -1,8 +1,10 @@
 //! Identity: an ML-DSA-44 verifying key, with a canonical codec.
 
 use crate::{signature::Signature, signer::SigningKey, verifiable::Verifiable};
-use alloc::vec::Vec;
+use alloc::{sync::Arc, vec::Vec};
 use core::fmt;
+#[cfg(feature = "std")]
+use dupe::Dupe;
 use keyhive_codec::{
     error::DecodeError,
     traits::{decode_exact, Decode, Encode, StreamDecode},
@@ -20,17 +22,18 @@ use ml_dsa::{EncodedVerifyingKey, MlDsa44, VerifyingKey};
 /// (`pkDecode` is total and `pkEncode` inverts it), so construction cannot fail
 /// and each key has exactly one `Identifier`.
 ///
-/// `Copy` for now, so that identifiers move like the 32-byte keys they replace.
-/// If copying 1312 bytes shows up in profiles, the inside can become an
-/// interned handle without changing call sites.
+/// Shared behind an [`Arc`], so a clone is a reference count. Inline
+/// 1312-byte keys, copied into every async future that held one, overflowed
+/// a 2 MB stack in debug builds. Equal keys decoded from different frames
+/// are separate allocations; interning them is left until profiling asks.
 ///
 /// Formatting: [`LowerHex`](fmt::LowerHex) shows the whole key (`{:#x}` adds
 /// `0x`); [`Debug`](fmt::Debug) and [`Display`](fmt::Display) show a prefix,
 /// for test output and logs.
 ///
 /// [FIPS 204]: https://csrc.nist.gov/pubs/fips/204/final
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Identifier([u8; Self::LEN]);
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Identifier(Arc<[u8; Self::LEN]>);
 
 impl Identifier {
     /// Length of an encoded ML-DSA-44 verifying key, in bytes.
@@ -45,8 +48,18 @@ impl Identifier {
 
     /// Construct from the encoded key. Every byte string of this length is a
     /// key.
-    pub const fn from_bytes(bytes: [u8; Self::LEN]) -> Self {
-        Identifier(bytes)
+    pub fn from_bytes(bytes: [u8; Self::LEN]) -> Self {
+        Identifier(Arc::new(bytes))
+    }
+
+    /// Copy the encoded key straight to the heap, without a stack-sized
+    /// temporary.
+    pub fn from_ref(bytes: &[u8; Self::LEN]) -> Self {
+        Identifier(
+            Arc::<[u8]>::from(bytes.as_slice())
+                .try_into()
+                .expect("the slice has exactly `LEN` bytes"),
+        )
     }
 
     /// Decode to an [`ml_dsa::VerifyingKey`], for signature verification.
@@ -54,7 +67,7 @@ impl Identifier {
     /// Expands the public matrix from its seed, so this costs about as much
     /// as a verification. Decode once per batch of signatures from one key.
     pub fn ml_dsa_key(&self) -> VerifyingKey<MlDsa44> {
-        VerifyingKey::decode(<&EncodedVerifyingKey<MlDsa44>>::from(&self.0))
+        VerifyingKey::decode(<&EncodedVerifyingKey<MlDsa44>>::from(&*self.0))
     }
 
     /// Check `signature` over `message` against this key (FIPS 204
@@ -87,7 +100,7 @@ impl Identifier {
 
     /// The encoded verifying key, by value.
     pub fn to_bytes(&self) -> [u8; Self::LEN] {
-        self.0
+        *self.0
     }
 }
 
@@ -101,7 +114,7 @@ impl From<&SigningKey> for Identifier {
 
 impl From<&VerifyingKey<MlDsa44>> for Identifier {
     fn from(key: &VerifyingKey<MlDsa44>) -> Self {
-        Identifier(key.encode().into())
+        Identifier::from_ref(key.encode().as_ref())
     }
 }
 
@@ -113,9 +126,12 @@ impl From<Identifier> for VerifyingKey<MlDsa44> {
 
 impl Verifiable for Identifier {
     fn verifying_key(&self) -> Identifier {
-        *self
+        self.clone()
     }
 }
+
+#[cfg(feature = "std")]
+impl Dupe for Identifier {}
 
 /// A prefix, so that test output stays readable; [`LowerHex`](fmt::LowerHex)
 /// prints the whole key.
@@ -147,7 +163,7 @@ impl fmt::LowerHex for Identifier {
 
 impl Encode for Identifier {
     fn encode_into(&self, out: &mut Vec<u8>) {
-        out.extend_from_slice(&self.0);
+        out.extend_from_slice(self.0.as_slice());
     }
 }
 
@@ -160,7 +176,10 @@ impl Decode for Identifier {
 /// Fixed-width, so prefix-free.
 impl StreamDecode for Identifier {
     fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), DecodeError> {
-        <[u8; Identifier::LEN]>::decode_next(bytes).map(|(raw, rest)| (Identifier(raw), rest))
+        let (raw, rest) = bytes
+            .split_first_chunk::<{ Identifier::LEN }>()
+            .ok_or(DecodeError::UnexpectedEnd)?;
+        Ok((Identifier::from_ref(raw), rest))
     }
 }
 
@@ -169,7 +188,7 @@ impl StreamDecode for Identifier {
 #[cfg(feature = "arbitrary")]
 impl<'a> arbitrary::Arbitrary<'a> for Identifier {
     fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
-        u.arbitrary().map(Identifier)
+        u.arbitrary().map(Identifier::from_bytes)
     }
 
     fn size_hint(_depth: usize) -> (usize, Option<usize>) {
@@ -219,9 +238,10 @@ mod tests {
         let key = id.ml_dsa_key();
         assert_eq!(&id.to_bytes(), id.as_bytes());
         assert_eq!(Identifier::from(&key), id);
-        assert_eq!(VerifyingKey::from(id), key);
+        assert_eq!(VerifyingKey::from(id.clone()), key);
         assert_eq!(Identifier::from_bytes(id.to_bytes()), id);
         assert_eq!(Verifiable::verifying_key(&id), id);
+        assert_eq!(Identifier::from_ref(id.as_bytes()), id);
     }
 
     #[test]
@@ -277,8 +297,8 @@ mod tests {
         bolero::check!()
             .with_arbitrary::<Identifier>()
             .for_each(|id| {
-                assert_eq!(Identifier::from(&id.ml_dsa_key()), *id);
-                assert_eq!(Identifier::decode(id.as_bytes()), Ok(*id));
+                assert_eq!(&Identifier::from(&id.ml_dsa_key()), id);
+                assert_eq!(Identifier::decode(id.as_bytes()).as_ref(), Ok(id));
             });
     }
 }

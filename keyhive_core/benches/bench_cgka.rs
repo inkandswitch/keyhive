@@ -48,11 +48,16 @@ impl Fixture {
         let doc_id = TreeId::from(&MemorySigner::generate(&mut rng).0);
         let members: Vec<Member> = (0..count).map(|_| member(&mut rng)).collect();
         let secrets: Vec<ShareKeyMap> = members.iter().map(leaf_secret).collect();
-        let mut tree = Cgka::new(doc_id, members[0].id, secrets[0].clone(), NoImplicitRemoves);
+        let mut tree = Cgka::new(
+            doc_id,
+            members[0].id.clone(),
+            secrets[0].clone(),
+            NoImplicitRemoves,
+        );
         let adds = NonEmpty::from_vec(
             members
                 .iter()
-                .map(|m| (m.id, m.pk, None, NO_CITATIONS))
+                .map(|m| (m.id.clone(), m.pk, None, NO_CITATIONS))
                 .collect::<Vec<_>>(),
         )
         .expect("at least one member");
@@ -97,7 +102,7 @@ impl Fixture {
                 let added = member(&mut fixture.rng);
                 let mut replica = fixture.replica(author);
                 let op = block_on(replica.add::<Local, _>(
-                    added.id,
+                    added.id.clone(),
                     added.pk,
                     None,
                     NO_CITATIONS,
@@ -118,7 +123,7 @@ impl Fixture {
     /// Member `i`'s replica of the tree as it stands.
     fn replica(&self, i: usize) -> Cgka<NoImplicitRemoves> {
         self.tree
-            .with_new_owner(self.members[i].id, self.secrets[i].clone())
+            .with_new_owner(self.members[i].id.clone(), self.secrets[i].clone())
             .expect("the member is in the tree")
     }
 

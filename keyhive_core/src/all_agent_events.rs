@@ -1,6 +1,7 @@
 //! Every event each principal can reach, gathered once and deduplicated.
 
 use crate::event::Event;
+use dupe::Dupe;
 use keyhive_content::reference::ContentRef;
 use keyhive_crypto::{digest::Digest, identifier::Identifier};
 use std::collections::{HashMap, HashSet};
@@ -71,7 +72,7 @@ impl<T: ContentRef> AllAgentEvents<T> {
             .keys()
             .chain(self.prekey_index.keys())
             .chain(self.cgka_index.keys())
-            .copied()
+            .map(Dupe::dupe)
             .collect()
     }
 }

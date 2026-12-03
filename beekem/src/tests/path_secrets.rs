@@ -24,7 +24,7 @@ async fn forged_update(
     author: usize,
     rng: &mut StdRng,
 ) -> Arc<Verified<CgkaOperation>> {
-    let doc_id = group.replicas[author].doc_id;
+    let doc_id = group.replicas[author].doc_id.clone();
     tampered_update(group, author, rng, |new_path, sks, rng| {
         let encrypters: Vec<_> = new_path
             .secret_stores()
@@ -37,7 +37,7 @@ async fn forged_update(
             let incorrect_secret = ShareSecretKey::generate(rng);
             for encrypted in version.sk.values_mut() {
                 *encrypted = encrypt_secret(
-                    doc_id,
+                    doc_id.clone(),
                     &incorrect_secret,
                     encrypter_sk,
                     &encrypted.paired_pk,

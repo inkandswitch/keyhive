@@ -40,7 +40,7 @@ impl<Cr: ContentRef> AncestorKey<Cr> {
 
     /// The document the block is in.
     pub fn doc_id(&self) -> Identifier {
-        self.doc_id
+        self.doc_id.clone()
     }
 
     /// The key, borrowed. Treat as secret.

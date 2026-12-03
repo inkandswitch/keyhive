@@ -3,7 +3,7 @@ use dupe::Dupe;
 use keyhive_crypto::{identifier::Identifier, signer::SigningKey, verifiable::Verifiable};
 use std::fmt;
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(any(test, feature = "arbitrary"), derive(arbitrary::Arbitrary))]
 pub struct IndividualId(pub Identifier);
 
@@ -71,7 +71,7 @@ impl From<IndividualId> for MemberId {
 
 impl Verifiable for IndividualId {
     fn verifying_key(&self) -> Identifier {
-        self.0
+        self.0.dupe()
     }
 }
 

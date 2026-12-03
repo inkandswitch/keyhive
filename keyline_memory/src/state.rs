@@ -238,7 +238,7 @@ impl<W> State<W> {
             .flat_map(Map::values)
             .flatten()
             .filter(|v| v.payload().audience == audience)
-            .map(|v| (v.digest(), (v.issuer(), *v.payload())))
+            .map(|v| (v.digest(), (v.issuer(), v.payload().clone())))
             .collect()
     }
 
@@ -251,7 +251,7 @@ impl<W> State<W> {
     /// Every node but `subject` with a live route to it, with its level.
     #[instrument(level = "trace", skip(self), fields(%subject))]
     pub fn members(&self, subject: Identifier) -> BTreeMap<Identifier, Power> {
-        self.levels(subject)
+        self.levels(subject.clone())
             .into_iter()
             .filter(|(id, _)| *id != subject)
             .collect()
@@ -259,7 +259,7 @@ impl<W> State<W> {
 
     /// The subject of every delegation in the set.
     pub fn subjects(&self) -> BTreeSet<Identifier> {
-        self.edges.keys().copied().collect()
+        self.edges.keys().cloned().collect()
     }
 
     /// Whether `delegation` is live.
@@ -282,7 +282,10 @@ impl<W> State<W> {
         let d = v.payload();
         match cap.get(delegation) {
             Some(cap) => Some(*cap),
-            None => Some(self.effective_power(d.subject, v.issuer())?.min(d.power)),
+            None => Some(
+                self.effective_power(d.subject.clone(), v.issuer())?
+                    .min(d.power),
+            ),
         }
     }
 
@@ -306,7 +309,7 @@ impl<W> State<W> {
         let nodes = evaluation
             .reaches
             .get(&subject)
-            .map(|row| row.keys().copied().collect::<Vec<Identifier>>())
+            .map(|row| row.keys().cloned().collect::<Vec<Identifier>>())
             .unwrap_or_else(|| alloc::vec![subject]);
         let delegations = nodes
             .iter()
@@ -371,7 +374,7 @@ impl<W> State<W> {
                     "delegation inserted"
                 );
                 self.edges
-                    .entry(d.subject)
+                    .entry(d.subject.clone())
                     .or_default()
                     .entry(v.issuer())
                     .or_default()
@@ -407,7 +410,7 @@ impl<W> State<W> {
         revocations = self.revocations.len(),
     ))]
     fn evaluate(&self) -> Evaluation {
-        let reaches = self.search(self.edges.keys().copied(), &Params::positive());
+        let reaches = self.search(self.edges.keys().cloned(), &Params::positive());
         let contexts = self.contexts(self.coverage(&reaches));
         let live = self.live_set(&contexts);
         let cap = self.caps(&contexts, &live);
@@ -431,7 +434,7 @@ impl<W> State<W> {
     /// The live level of every node over `subject`, including `subject` itself.
     fn levels(&self, subject: Identifier) -> Map<Identifier, Power> {
         let Evaluation { live, cap, .. } = self.evaluation();
-        self.search([subject], &Params::live(None, live, Some(cap)))
+        self.search([subject.clone()], &Params::live(None, live, Some(cap)))
             .remove(&subject)
             .unwrap_or_default()
     }
@@ -442,7 +445,7 @@ impl<W> State<W> {
     fn contexts(&self, covered: Vec<(Arc<Verified<Delegation>>, Set<Identifier>)>) -> Vec<Context> {
         let mut by_set: BTreeMap<BTreeSet<Identifier>, Context> = BTreeMap::new();
         for (h, exclude) in covered {
-            let key: BTreeSet<Identifier> = exclude.iter().copied().collect();
+            let key: BTreeSet<Identifier> = exclude.iter().cloned().collect();
             by_set
                 .entry(key)
                 .or_insert_with(|| Context {
@@ -475,7 +478,7 @@ impl<W> State<W> {
         for (n, levels) in reaches {
             for (k, l) in levels {
                 if *l == Power::Admin {
-                    reach.entry(*k).or_default().insert(*n);
+                    reach.entry(k.clone()).or_default().insert(n.clone());
                 }
             }
         }
@@ -489,7 +492,8 @@ impl<W> State<W> {
                     .iter()
                     .map(|r| r.issuer())
                     .flat_map(|k| {
-                        core::iter::once(k).chain(reach.get(&k).into_iter().flatten().copied())
+                        let reached = reach.get(&k).into_iter().flatten().cloned();
+                        core::iter::once(k).chain(reached)
                     })
                     .collect();
                 nodes
@@ -526,7 +530,7 @@ impl<W> State<W> {
             // One shared pass with no exclusion serves every uncovered edge and
             // prunes covered ones: reach avoiding N is a subset of reach avoiding ∅.
             let base = self.search(
-                self.edges.keys().copied(),
+                self.edges.keys().cloned(),
                 &Params::live(None, &usable, None),
             );
 
@@ -541,8 +545,8 @@ impl<W> State<W> {
                         let d = v.payload();
                         !usable.contains(&v.digest())
                             && !ctx.excludes_an_endpoint(v)
-                            && !self.revoked_by_audience(&v.digest(), d.audience)
-                            && reached(&base, d.subject, v.issuer())
+                            && !self.revoked_by_audience(&v.digest(), d.audience.clone())
+                            && reached(&base, d.subject.clone(), v.issuer())
                     })
                     .collect();
                 if candidates.is_empty() {
@@ -550,13 +554,13 @@ impl<W> State<W> {
                 }
 
                 let levels = self.search(
-                    candidates.iter().map(|v| v.payload().subject),
+                    candidates.iter().map(|v| v.payload().subject.clone()),
                     &Params::live(Some(&ctx.exclude), &usable, None),
                 );
                 newly_live.extend(
                     candidates
                         .iter()
-                        .filter(|v| reached(&levels, v.payload().subject, v.issuer()))
+                        .filter(|v| reached(&levels, v.payload().subject.clone(), v.issuer()))
                         .map(|v| v.digest()),
                 );
             }
@@ -570,10 +574,9 @@ impl<W> State<W> {
                     .into_iter()
                     .filter(|h| {
                         covered.contains(h)
-                            || self
-                                .delegations
-                                .get(h)
-                                .is_some_and(|v| reached(&base, v.payload().subject, v.issuer()))
+                            || self.delegations.get(h).is_some_and(|v| {
+                                reached(&base, v.payload().subject.clone(), v.issuer())
+                            })
                     })
                     .collect();
             }
@@ -638,7 +641,7 @@ impl<W> State<W> {
 
             for (ctx, edges) in &edges_by_context {
                 let levels = self.search(
-                    edges.iter().map(|v| v.payload().subject),
+                    edges.iter().map(|v| v.payload().subject.clone()),
                     &Params::live(Some(&ctx.exclude), live, Some(&cap)),
                 );
                 for v in edges {
@@ -679,17 +682,17 @@ impl<W> State<W> {
             roots.into_iter().map(|r| (r, Map::new())).collect();
 
         loop {
-            let roots: Vec<Identifier> = levels.keys().copied().collect();
+            let roots: Vec<Identifier> = levels.keys().cloned().collect();
             let mut changed = false;
 
             for r in roots {
-                let fresh = self.widest(r, params, &levels);
+                let fresh = self.widest(r.clone(), params, &levels);
                 // Only nodes that are the subject of some delegation can contribute
                 // through rule 3: for any other n, reaches(n, ·) is just {n}, and
                 // composing it yields reaches(s, n), which we already have.
                 for n in fresh.keys().filter(|n| self.edges.contains_key(n)) {
                     if !levels.contains_key(n) {
-                        levels.insert(*n, Map::new());
+                        levels.insert(n.clone(), Map::new());
                         changed = true;
                     }
                 }
@@ -726,7 +729,7 @@ impl<W> State<W> {
         }
 
         let mut buckets: [Vec<Identifier>; Power::ALL.len()] = Default::default();
-        buckets[Power::Admin.rank()].push(r);
+        buckets[Power::Admin.rank()].push(r.clone());
 
         let relax = |buckets: &mut [Vec<Identifier>; Power::ALL.len()], v: Identifier, l: Power| {
             if params.excludes(&v) {
@@ -739,14 +742,14 @@ impl<W> State<W> {
             if best.contains_key(&u) {
                 continue; // settled earlier, at this level or higher
             }
-            best.insert(u, lu);
+            best.insert(u.clone(), lu);
 
             if let Some(edges) = self.edges.get(&r).and_then(|by_iss| by_iss.get(&u)) {
                 for v in edges.iter().filter(|v| params.usable(&v.digest())) {
                     let d = v.payload();
                     relax(
                         &mut buckets,
-                        d.audience,
+                        d.audience.clone(),
                         lu.min(params.cap(&v.digest(), d.power)),
                     );
                 }
@@ -755,7 +758,7 @@ impl<W> State<W> {
             if u != r {
                 if let Some(members) = others.get(&u) {
                     for (x, lx) in members {
-                        relax(&mut buckets, *x, lu.min(*lx));
+                        relax(&mut buckets, x.clone(), lu.min(*lx));
                     }
                 }
             }

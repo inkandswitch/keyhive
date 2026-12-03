@@ -1,6 +1,9 @@
 //! ML-DSA-44 signatures, as their encoded bytes.
 
+use alloc::sync::Arc;
 use core::fmt;
+#[cfg(feature = "std")]
+use dupe::Dupe;
 use ml_dsa::{EncodedSignature, MlDsa44};
 
 /// An ML-DSA-44 ([FIPS 204]) signature: its 2420 encoded bytes (`sigEncode`).
@@ -10,11 +13,13 @@ use ml_dsa::{EncodedSignature, MlDsa44};
 /// [`Identifier::verify`](crate::identifier::Identifier::verify), so a
 /// malformed signature is a signature that does not verify.
 ///
-/// `Copy`, like the 64-byte Ed25519 signatures it replaces.
+/// Shared behind an [`Arc`]: signed statements are cloned out of their own
+/// `Arc`s on the event and archive paths, and a clone is then a reference
+/// count rather than 2420 bytes.
 ///
 /// [FIPS 204]: https://csrc.nist.gov/pubs/fips/204/final
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Signature([u8; Self::LEN]);
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct Signature(Arc<[u8; Self::LEN]>);
 
 impl Signature {
     /// Length of an encoded ML-DSA-44 signature, in bytes.
@@ -24,8 +29,18 @@ impl Signature {
     const DEBUG_PREFIX: usize = 8;
 
     /// Wrap encoded signature bytes. Nothing is checked until verification.
-    pub const fn from_bytes(bytes: [u8; Self::LEN]) -> Self {
-        Signature(bytes)
+    pub fn from_bytes(bytes: [u8; Self::LEN]) -> Self {
+        Signature(Arc::new(bytes))
+    }
+
+    /// Copy encoded signature bytes straight to the heap, without a
+    /// stack-sized temporary. Nothing is checked until verification.
+    pub fn from_ref(bytes: &[u8; Self::LEN]) -> Self {
+        Signature(
+            Arc::<[u8]>::from(bytes.as_slice())
+                .try_into()
+                .expect("the slice has exactly `LEN` bytes"),
+        )
     }
 
     /// The encoded signature.
@@ -35,21 +50,24 @@ impl Signature {
 
     /// The encoded signature, by value.
     pub fn to_bytes(&self) -> [u8; Self::LEN] {
-        self.0
+        *self.0
     }
 
     /// Decode for verification; `None` if the bytes are not a well-formed
     /// signature.
     pub(crate) fn to_ml_dsa(&self) -> Option<ml_dsa::Signature<MlDsa44>> {
-        ml_dsa::Signature::decode(<&EncodedSignature<MlDsa44>>::from(&self.0))
+        ml_dsa::Signature::decode(<&EncodedSignature<MlDsa44>>::from(&*self.0))
     }
 }
 
 impl From<&ml_dsa::Signature<MlDsa44>> for Signature {
     fn from(signature: &ml_dsa::Signature<MlDsa44>) -> Self {
-        Signature(signature.encode().into())
+        Signature::from_ref(signature.encode().as_ref())
     }
 }
+
+#[cfg(feature = "std")]
+impl Dupe for Signature {}
 
 /// A prefix, so that test output stays readable.
 impl fmt::Debug for Signature {
@@ -66,7 +84,7 @@ impl fmt::Debug for Signature {
 #[cfg(feature = "arbitrary")]
 impl<'a> arbitrary::Arbitrary<'a> for Signature {
     fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
-        u.arbitrary().map(Signature)
+        u.arbitrary().map(Signature::from_bytes)
     }
 
     fn size_hint(_depth: usize) -> (usize, Option<usize>) {

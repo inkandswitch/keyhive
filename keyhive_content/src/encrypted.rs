@@ -728,7 +728,7 @@ mod tests {
                 let doc = Identifier::from(&SigningKey::from_seed(&(*doc_seed).into()));
                 let content: Content = EncryptedContent::encrypt(
                     &key(1),
-                    doc,
+                    doc.clone(),
                     *content_ref,
                     PredecessorRefs::digest(&[]),
                     [4; 32].into(),

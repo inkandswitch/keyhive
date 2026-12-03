@@ -251,7 +251,9 @@ mod tests {
         let resigned = Event32::PrekeysExpanded(Signed::new(
             signed.issuer(),
             signed.signed().encoded().clone(),
-            keyhive_crypto::signature::Signature::from_bytes([7; keyhive_crypto::signature::Signature::LEN]),
+            keyhive_crypto::signature::Signature::from_bytes(
+                [7; keyhive_crypto::signature::Signature::LEN],
+            ),
         ));
 
         assert_eq!(event.digest().raw, signed.digest().raw);

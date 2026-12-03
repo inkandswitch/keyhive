@@ -88,7 +88,7 @@ impl<Cr: ContentRef> ApplicationSecret<Cr> {
         );
         let encrypted = EncryptedContent::encrypt(
             &self.key,
-            doc_id,
+            doc_id.clone(),
             self.content_ref.clone(),
             self.pred_refs,
             self.group_secret_hash,
@@ -224,7 +224,9 @@ mod tests {
     }
 
     fn doc(n: u8) -> Identifier {
-        Identifier::from(&keyhive_crypto::signer::SigningKey::from_seed(&[n; 32].into()))
+        Identifier::from(&keyhive_crypto::signer::SigningKey::from_seed(
+            &[n; 32].into(),
+        ))
     }
 
     fn ancestor(content_ref: u8, doc_id: Identifier) -> AncestorKey<[u8; 32]> {

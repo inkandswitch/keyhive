@@ -5,6 +5,7 @@ use beekem::{
     predecessors::Predecessors,
     tree::PathChange,
 };
+use dupe::Dupe;
 use future_form::{FutureForm, Sendable};
 use keyhive_codec::traits::{Decode, Encode};
 use keyhive_content::store::memory::MemoryCiphertextStore;
@@ -91,7 +92,7 @@ async fn doc_with_alice_and_bob() -> TestResult<(Hive, Hive, DocumentId)> {
     let bob = make_simple_keyhive().await?;
     let bob_id = learn(&alice, &bob).await;
     let doc_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-    alice.add_member(bob_id, doc_id, Power::Read).await?;
+    alice.add_member(bob_id, doc_id.dupe(), Power::Read).await?;
     Ok((alice, bob, doc_id))
 }
 
@@ -106,7 +107,7 @@ async fn intercepted_path(who: &Hive) -> Box<PathChange> {
 
 /// The path of an update `who` writes to `doc_id`.
 async fn update_path(who: &Hive, doc_id: DocumentId) -> Box<PathChange> {
-    who.try_encrypt_content(doc_id, &[1u8; 32], &[], b"warm up".as_ref())
+    who.try_encrypt_content(doc_id.dupe(), &[1u8; 32], &[], b"warm up".as_ref())
         .await
         .expect("content encrypts");
     who.cgka_ops_for_doc(&doc_id)
@@ -143,7 +144,7 @@ async fn adds_of(
         .ok_or("the observer holds the document")?
         .into_iter()
         .filter(|op| match &op.payload().change {
-            CgkaChange::Add { added_id, .. } => *added_id == MemberId::from(member),
+            CgkaChange::Add { added_id, .. } => *added_id == MemberId::from(member.dupe()),
             _ => false,
         })
         .collect())
@@ -254,7 +255,7 @@ async fn add_op(
     citations: BTreeSet<CitationId>,
 ) -> CgkaOperation {
     CgkaOperation {
-        doc_id: TreeId::from(doc),
+        doc_id: TreeId::from(doc.dupe()),
         predecessors: cgka_heads(observer, doc).await,
         change: CgkaChange::Add {
             added_id: MemberId::from(added),
@@ -285,7 +286,7 @@ async fn remove_op(
     citations: BTreeSet<CitationId>,
 ) -> CgkaOperation {
     CgkaOperation {
-        doc_id: TreeId::from(doc),
+        doc_id: TreeId::from(doc.dupe()),
         predecessors: cgka_heads(observer, doc).await,
         change: CgkaChange::Remove {
             citations,
@@ -308,17 +309,23 @@ async fn a_signer_without_read_in_its_signing_set_is_denied() -> TestResult {
     let mallory = make_simple_keyhive().await?;
     let carol = make_simple_keyhive().await?;
     let carol_id = learn(&alice, &carol).await;
-    let grant = issue_grant(&alice, carol_id, doc_id, Power::Read).await?;
+    let grant = issue_grant(&alice, carol_id.dupe(), doc_id.dupe(), Power::Read).await?;
     let self_granted = signed_delegation(
         &mallory,
-        Delegation::new(kl(mallory.id()), kl(doc_id), Power::Admin),
+        Delegation::new(kl(mallory.id()), kl(doc_id.dupe()), Power::Admin),
     )
     .await?;
     receive(&alice, &self_granted).await;
 
     // Everything about the add is valid except who signed it. Mallory's grant
     // to herself is inert, since she has no authority over the document.
-    let op = proven_add(&alice, doc_id, &carol, cites(&[&grant, &self_granted])).await;
+    let op = proven_add(
+        &alice,
+        doc_id.dupe(),
+        &carol,
+        cites(&[&grant, &self_granted]),
+    )
+    .await;
     let result = alice.receive_cgka_op(mallory.sign_cgka_op(op).await?).await;
 
     assert!(is_denied(&result), "{result:?}");
@@ -331,10 +338,10 @@ async fn an_add_of_someone_whose_route_grants_only_relay_is_denied() -> TestResu
     let (alice, bob, doc_id) = doc_with_alice_and_bob().await?;
     let carol = make_simple_keyhive().await?;
     let carol_id = learn(&alice, &carol).await;
-    let relay_grant = issue_grant(&alice, carol_id, doc_id, Power::Relay).await?;
+    let relay_grant = issue_grant(&alice, carol_id.dupe(), doc_id.dupe(), Power::Relay).await?;
 
     // A member signs, so only the added member's standing is in question.
-    let op = proven_add(&alice, doc_id, &carol, cites(&[&relay_grant])).await;
+    let op = proven_add(&alice, doc_id.dupe(), &carol, cites(&[&relay_grant])).await;
     let result = alice.receive_cgka_op(bob.sign_cgka_op(op).await?).await;
 
     assert!(is_denied(&result), "{result:?}");
@@ -353,7 +360,7 @@ async fn an_add_must_cite_the_route_to_its_member_even_when_the_receiver_has_it(
 
     let to_group = signed_delegation(
         &alice,
-        Delegation::new(kl(group_id), kl(doc_id), Power::Read),
+        Delegation::new(kl(group_id.dupe()), kl(doc_id.dupe()), Power::Read),
     )
     .await?;
     let carol_in_group = signed_delegation(
@@ -365,7 +372,7 @@ async fn an_add_must_cite_the_route_to_its_member_even_when_the_receiver_has_it(
     receive(&alice, &carol_in_group).await;
 
     // Alice has both certificates, but the add cites only the first.
-    let op = proven_add(&alice, doc_id, &carol, cites(&[&to_group])).await;
+    let op = proven_add(&alice, doc_id.dupe(), &carol, cites(&[&to_group])).await;
     let result = alice.receive_cgka_op(alice.sign_cgka_op(op).await?).await;
     assert!(is_denied(&result), "{result:?}");
 
@@ -380,12 +387,12 @@ async fn an_add_whose_key_its_member_did_not_publish_is_denied() -> TestResult {
     let (alice, _bob, doc_id) = doc_with_alice_and_bob().await?;
     let carol = make_simple_keyhive().await?;
     let carol_id = learn(&alice, &carol).await;
-    let grant = issue_grant(&alice, carol_id, doc_id, Power::Read).await?;
+    let grant = issue_grant(&alice, carol_id.dupe(), doc_id.dupe(), Power::Read).await?;
 
     let (carols_pk, carols_proof) = proven_prekey(&carol).await;
     let (_, carols_other_proof) = proven_prekey(&carol).await;
     let (alices_pk, alices_proof) = proven_prekey(&alice).await;
-    let (alices_key, carols_key) = (kl(alice.id()).to_bytes(), kl(carol_id).to_bytes());
+    let (alices_key, carols_key) = (kl(alice.id()).to_bytes(), kl(carol_id.dupe()).to_bytes());
     let at = alices_proof
         .windows(alices_key.len())
         .position(|w| w == alices_key)
@@ -404,7 +411,14 @@ async fn an_add_whose_key_its_member_did_not_publish_is_denied() -> TestResult {
             (alices_pk, Some(forged_proof)),
         ),
     ] {
-        let op = add_op(&alice, doc_id, carol_id, key, cites(&[&grant])).await;
+        let op = add_op(
+            &alice,
+            doc_id.dupe(),
+            carol_id.dupe(),
+            key,
+            cites(&[&grant]),
+        )
+        .await;
         let result = alice.receive_cgka_op(alice.sign_cgka_op(op).await?).await;
         assert!(is_denied(&result), "{case}: {result:?}");
     }
@@ -427,8 +441,8 @@ async fn a_remove_that_lists_a_specific_member_is_denied() -> TestResult {
     let (alice, bob, doc_id) = doc_with_alice_and_bob().await?;
 
     let op = CgkaOperation {
-        doc_id: TreeId::from(doc_id),
-        predecessors: cgka_heads(&alice, doc_id).await,
+        doc_id: TreeId::from(doc_id.dupe()),
+        predecessors: cgka_heads(&alice, doc_id.dupe()).await,
         change: CgkaChange::Remove {
             citations: BTreeSet::new(),
             removed: BTreeSet::from([RemovedMember {
@@ -450,9 +464,9 @@ async fn a_member_can_cite_the_revocation_of_their_own_access() -> TestResult {
 
     // Alice revokes Bob in Keyline only. Bob cites the revocation in a CGKA
     // remove himself.
-    let revocation = signed_revocation(&alice, &alice, doc_id, bob.id()).await?;
+    let revocation = signed_revocation(&alice, &alice, doc_id.dupe(), bob.id()).await?;
     receive(&alice, &revocation).await;
-    let op = remove_op(&alice, doc_id, cites(&[&revocation])).await;
+    let op = remove_op(&alice, doc_id.dupe(), cites(&[&revocation])).await;
     let result = alice.receive_cgka_op(bob.sign_cgka_op(op).await?).await;
 
     assert!(result.is_ok(), "{result:?}");
@@ -468,11 +482,13 @@ async fn a_remove_citing_a_revocation_that_covers_nothing_removes_no_one() -> Te
     let (alice, bob, doc_id) = doc_with_alice_and_bob().await?;
     let relay = make_simple_keyhive().await?;
     let relay_id = learn(&alice, &relay).await;
-    alice.add_member(relay_id, doc_id, Power::Relay).await?;
+    alice
+        .add_member(relay_id, doc_id.dupe(), Power::Relay)
+        .await?;
 
-    let inert = signed_revocation(&relay, &alice, doc_id, alice.id()).await?;
+    let inert = signed_revocation(&relay, &alice, doc_id.dupe(), alice.id()).await?;
     receive(&alice, &inert).await;
-    let op = remove_op(&alice, doc_id, cites(&[&inert])).await;
+    let op = remove_op(&alice, doc_id.dupe(), cites(&[&inert])).await;
     let result = alice.receive_cgka_op(bob.sign_cgka_op(op).await?).await;
 
     assert!(result.is_ok(), "{result:?}");
@@ -488,10 +504,10 @@ async fn an_operation_citing_a_certificate_not_yet_received_waits_for_it() -> Te
     let carol_id = learn(&alice, &carol).await;
     let grant = signed_delegation(
         &alice,
-        Delegation::new(kl(carol_id), kl(doc_id), Power::Read),
+        Delegation::new(kl(carol_id.dupe()), kl(doc_id.dupe()), Power::Read),
     )
     .await?;
-    let op = proven_add(&alice, doc_id, &carol, cites(&[&grant])).await;
+    let op = proven_add(&alice, doc_id.dupe(), &carol, cites(&[&grant])).await;
     let op = alice.sign_cgka_op(op).await?;
 
     let result = alice.receive_cgka_op(op.clone()).await;
@@ -524,11 +540,11 @@ async fn an_operation_whose_predecessor_is_missing_is_pending() -> TestResult {
 #[tokio::test]
 async fn an_update_whose_path_is_malformed_is_denied() -> TestResult {
     let (alice, _bob, doc_id) = doc_with_alice_and_bob().await?;
-    let mut new_path = update_path(&alice, doc_id).await;
+    let mut new_path = update_path(&alice, doc_id.dupe()).await;
     // A node's new key may not repeat the leaf's.
     new_path.path[0].1.pk = new_path.leaf_pk;
     let op = CgkaOperation {
-        doc_id: TreeId::from(doc_id),
+        doc_id: TreeId::from(doc_id.dupe()),
         predecessors: cgka_heads(&alice, doc_id).await,
         change: CgkaChange::Update {
             new_path,
@@ -565,11 +581,13 @@ async fn the_creators_own_add_is_accepted_again_when_it_is_redelivered() -> Test
 #[tokio::test]
 async fn an_operation_in_the_graph_is_skipped_whatever_signature_it_carries() -> TestResult {
     let (alice, _bob, doc_id) = doc_with_alice_and_bob().await?;
-    let known = creators_own_add(&alice, doc_id).await;
+    let known = creators_own_add(&alice, doc_id.dupe()).await;
     let resigned = Signed::new(
         known.issuer(),
         known.signed().encoded().clone(),
-        keyhive_crypto::signature::Signature::from_bytes([7; keyhive_crypto::signature::Signature::LEN]),
+        keyhive_crypto::signature::Signature::from_bytes(
+            [7; keyhive_crypto::signature::Signature::LEN],
+        ),
     );
     assert_eq!(resigned.digest(), known.digest());
 
@@ -601,7 +619,7 @@ async fn an_operation_differing_from_one_in_the_graph_is_still_verified() -> Tes
         .receive_cgka_op(Signed::new(
             known.issuer(),
             payload.encode(),
-            *known.signed().signature(),
+            known.signed().signature().clone(),
         ))
         .await;
 
@@ -618,17 +636,23 @@ async fn only_a_root_edges_audience_can_start_a_documents_history() -> TestResul
     let bob = make_simple_keyhive().await?;
     let bob_id = learn(&alice, &bob).await;
     let doc_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-    alice.add_member(bob_id, doc_id, Power::Admin).await?;
+    alice
+        .add_member(bob_id.dupe(), doc_id.dupe(), Power::Admin)
+        .await?;
 
     // Bob cites his Admin grant, so he has standing, but no root edge points
     // to him or to a node he administers.
-    let mut reissued = creators_own_add(&alice, doc_id).await.payload().clone();
-    let bobs_grant = *Keyline::<Sendable>::delegations_to(alice.keyline(), kl(doc_id), kl(bob_id))
-        .await?
-        .value
-        .keys()
-        .next()
-        .ok_or("bob's grant")?;
+    let mut reissued = creators_own_add(&alice, doc_id.dupe())
+        .await
+        .payload()
+        .clone();
+    let bobs_grant =
+        *Keyline::<Sendable>::delegations_to(alice.keyline(), kl(doc_id.dupe()), kl(bob_id))
+            .await?
+            .value
+            .keys()
+            .next()
+            .ok_or("bob's grant")?;
     if let CgkaChange::Add {
         citations: cited, ..
     } = &mut reissued.change
@@ -652,10 +676,10 @@ async fn doc_rooted_at_a_group(
     let group_id = alice.generate_group(vec![]).await?;
     for (member, power) in members {
         let id = learn(&alice, member).await;
-        alice.add_member(id, group_id, *power).await?;
+        alice.add_member(id, group_id.dupe(), *power).await?;
     }
     let doc_id = alice
-        .generate_doc(vec![group_id.into()], nonempty![[0u8; 32]])
+        .generate_doc(vec![group_id.dupe().into()], nonempty![[0u8; 32]])
         .await?;
     Ok((alice, group_id, doc_id))
 }
@@ -670,8 +694,8 @@ async fn root_add_of(
     signer: &Hive,
 ) -> TestResult<Signed<CgkaOperation>> {
     let citations = BTreeSet::from([
-        delegation_citation(alice, kl(doc_id), kl(group_id)).await?,
-        delegation_citation(alice, kl(group_id), kl(alice.id())).await?,
+        delegation_citation(alice, kl(doc_id.dupe()), kl(group_id.dupe())).await?,
+        delegation_citation(alice, kl(group_id.dupe()), kl(alice.id())).await?,
         delegation_citation(alice, kl(group_id), kl(signer.id())).await?,
     ]);
     let mut op = proven_add(alice, doc_id, signer, citations).await;
@@ -686,7 +710,7 @@ async fn a_root_op_may_be_signed_by_an_admin_of_a_root_audience_but_not_a_reader
     let (alice, group_id, doc_id) =
         doc_rooted_at_a_group(&[(&dave, Power::Admin), (&eve, Power::Read)]).await?;
 
-    let by_dave = root_add_of(&alice, group_id, doc_id, &dave).await?;
+    let by_dave = root_add_of(&alice, group_id.dupe(), doc_id.dupe(), &dave).await?;
     let result = alice.receive_cgka_op(by_dave).await;
     assert!(result.is_ok(), "{result:?}");
     let by_eve = root_add_of(&alice, group_id, doc_id, &eve).await?;
@@ -699,7 +723,7 @@ async fn a_root_op_may_be_signed_by_an_admin_of_a_root_audience_but_not_a_reader
 async fn a_root_add_by_a_revoked_root_admin_is_removed_when_it_merges() -> TestResult {
     let dave = make_simple_keyhive().await?;
     let (alice, group_id, doc_id) = doc_rooted_at_a_group(&[(&dave, Power::Admin)]).await?;
-    let late = root_add_of(&alice, group_id, doc_id, &dave).await?;
+    let late = root_add_of(&alice, group_id.dupe(), doc_id.dupe(), &dave).await?;
     alice.revoke_member(dave.id(), false, group_id).await?;
 
     // A root op is evaluated over its own citations, so leaving out the
@@ -720,17 +744,23 @@ async fn an_add_through_a_group_is_still_applied_to_cgka_graph_after_member_revo
     let bob_id = learn(&alice, &bob).await;
     let carol_id = learn(&alice, &carol).await;
     let doc_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-    alice.add_member(carol_id, doc_id, Power::Read).await?;
+    alice
+        .add_member(carol_id.dupe(), doc_id.dupe(), Power::Read)
+        .await?;
     carol
-        .ingest_event_table(alice.events_for_agent(carol_id).await?)
+        .ingest_event_table(alice.events_for_agent(carol_id.dupe()).await?)
         .await?;
 
     let group_id = alice.generate_group(vec![]).await?;
-    alice.add_member(bob_id, group_id, Power::Read).await?;
-    alice.add_member(group_id, doc_id, Power::Read).await?;
-    let add_of_bob = op_where(&alice, doc_id, |op| {
-        matches!(op.change, CgkaChange::Add { added_id, .. }
-            if added_id == MemberId::from(bob.id()))
+    alice
+        .add_member(bob_id.dupe(), group_id.dupe(), Power::Read)
+        .await?;
+    alice
+        .add_member(group_id.dupe(), doc_id.dupe(), Power::Read)
+        .await?;
+    let add_of_bob = op_where(&alice, doc_id.dupe(), |op| {
+        matches!(&op.change, CgkaChange::Add { added_id, .. }
+            if *added_id == MemberId::from(bob.id()))
     })
     .await;
     alice.revoke_member(bob_id, true, group_id).await?;
@@ -743,7 +773,7 @@ async fn an_add_through_a_group_is_still_applied_to_cgka_graph_after_member_revo
         .filter(|(_, event)| !matches!(event, Event::CgkaOperation(_)))
         .collect();
     carol.ingest_event_table(membership_only).await?;
-    assert!(!contains_op(&carol, doc_id, add_of_bob.digest()).await);
+    assert!(!contains_op(&carol, doc_id.dupe(), add_of_bob.digest()).await);
 
     let result = carol
         .receive_cgka_op(add_of_bob.signed().as_ref().clone())
@@ -772,13 +802,15 @@ async fn a_revoked_writer_adds_no_reader() -> TestResult {
     let bob_id = learn(&alice, &bob).await;
     let carol_id = learn(&bob, &carol).await;
     let doc_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-    alice.add_member(bob_id, doc_id, Power::Edit).await?;
+    alice
+        .add_member(bob_id.dupe(), doc_id.dupe(), Power::Edit)
+        .await?;
     send(&alice, &bob).await;
-    let grant = issue_grant(&alice, carol_id, doc_id, Power::Read).await?;
-    let revocation = signed_revocation(&alice, &alice, doc_id, bob_id).await?;
+    let grant = issue_grant(&alice, carol_id.dupe(), doc_id.dupe(), Power::Read).await?;
+    let revocation = signed_revocation(&alice, &alice, doc_id.dupe(), bob_id.dupe()).await?;
     receive(&alice, &revocation).await;
     alice
-        .try_encrypt_content(doc_id, &[1u8; 32], &[], b"after")
+        .try_encrypt_content(doc_id.dupe(), &[1u8; 32], &[], b"after")
         .await?;
     for cert in [&grant, &revocation] {
         receive(&bob, cert).await;
@@ -786,17 +818,17 @@ async fn a_revoked_writer_adds_no_reader() -> TestResult {
     for op in alice.cgka_ops_for_doc(&doc_id).await.unwrap_or_default() {
         let _ = bob.receive_cgka_op(op.signed().as_ref().clone()).await;
     }
-    assert!(!cgka_members(&bob, doc_id).await.contains(&bob_id));
+    assert!(!cgka_members(&bob, doc_id.dupe()).await.contains(&bob_id));
 
     // Only Bob has Carol's prekeys, but his revocation is in the history
     // an add of her would build on, so every receiver would deny it.
     let _ = bob
-        .try_encrypt_content(doc_id, &[2u8; 32], &[], b"by bob")
+        .try_encrypt_content(doc_id.dupe(), &[2u8; 32], &[], b"by bob")
         .await;
     let ops = bob.cgka_ops_for_doc(&doc_id).await.unwrap_or_default();
     let carol_member = MemberId::from(carol_id);
     assert!(!ops.iter().any(
-        |op| matches!(op.payload().change, CgkaChange::Add { added_id, .. } if added_id == carol_member)
+        |op| matches!(&op.payload().change, CgkaChange::Add { added_id, .. } if *added_id == carol_member)
     ));
     Ok(())
 }
@@ -808,19 +840,23 @@ async fn a_reader_no_writer_can_add_adds_itself() -> TestResult {
     let doc_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
     // Alice grants Bob Read without having any of his prekeys, so no writer
     // can add him.
-    issue_grant(&alice, bob.id(), doc_id, Power::Read).await?;
+    issue_grant(&alice, bob.id(), doc_id.dupe(), Power::Read).await?;
     alice
-        .try_encrypt_content(doc_id, &[0u8; 32], &[], b"before")
+        .try_encrypt_content(doc_id.dupe(), &[0u8; 32], &[], b"before")
         .await?;
-    assert!(!cgka_members(&alice, doc_id).await.contains(&bob.id()));
+    assert!(!cgka_members(&alice, doc_id.dupe())
+        .await
+        .contains(&bob.id()));
 
     send(&alice, &bob).await;
-    assert!(bob.add_self_to(doc_id).await?);
+    assert!(bob.add_self_to(doc_id.dupe()).await?);
     send(&bob, &alice).await;
-    assert!(cgka_members(&alice, doc_id).await.contains(&bob.id()));
+    assert!(cgka_members(&alice, doc_id.dupe())
+        .await
+        .contains(&bob.id()));
 
     let ct = alice
-        .try_encrypt_content(doc_id, &[1u8; 32], &[], b"for bob")
+        .try_encrypt_content(doc_id.dupe(), &[1u8; 32], &[], b"for bob")
         .await?;
     send(&alice, &bob).await;
     assert_eq!(
@@ -837,7 +873,7 @@ async fn a_member_added_under_a_key_it_rotated_away_rotates_before_writing() -> 
     let (alice, _bob, doc_id) = doc_with_alice_and_bob().await?;
     let carol = make_simple_keyhive().await?;
     let carol_id = learn(&alice, &carol).await;
-    let grant = issue_grant(&alice, carol_id, doc_id, Power::Read).await?;
+    let grant = issue_grant(&alice, carol_id.dupe(), doc_id.dupe(), Power::Read).await?;
     // Carol published this prekey and then rotated it away, perhaps because
     // it leaked. Her key proof for it is still valid, so a member can add
     // her under it.
@@ -845,8 +881,8 @@ async fn a_member_added_under_a_key_it_rotated_away_rotates_before_writing() -> 
     carol.rotate_prekey(retired).await?;
     let add = add_op(
         &alice,
-        doc_id,
-        carol_id,
+        doc_id.dupe(),
+        carol_id.dupe(),
         (retired, Some(proof)),
         cites(&[&grant]),
     )
@@ -855,12 +891,12 @@ async fn a_member_added_under_a_key_it_rotated_away_rotates_before_writing() -> 
         .receive_cgka_op(alice.sign_cgka_op(add).await?)
         .await?;
     alice
-        .try_encrypt_content(doc_id, &[1u8; 32], &[], b"from alice")
+        .try_encrypt_content(doc_id.dupe(), &[1u8; 32], &[], b"from alice")
         .await?;
     send(&alice, &carol).await;
 
     carol
-        .try_encrypt_content(doc_id, &[2u8; 32], &[], b"from carol")
+        .try_encrypt_content(doc_id.dupe(), &[2u8; 32], &[], b"from carol")
         .await?;
 
     let rotated = carol
@@ -881,14 +917,14 @@ async fn a_member_added_under_a_key_it_rotated_away_rotates_before_writing() -> 
 async fn a_reader_whose_prekeys_arrive_after_a_write_is_added_at_the_next_write() -> TestResult {
     let (alice, _bob, doc_id) = doc_with_alice_and_bob().await?;
     let carol = make_simple_keyhive().await?;
-    issue_grant(&alice, carol.id(), doc_id, Power::Read).await?;
+    issue_grant(&alice, carol.id(), doc_id.dupe(), Power::Read).await?;
     alice
-        .try_encrypt_content(doc_id, &[0u8; 32], &[], b"before her prekeys")
+        .try_encrypt_content(doc_id.dupe(), &[0u8; 32], &[], b"before her prekeys")
         .await?;
 
     learn(&alice, &carol).await;
     alice
-        .try_encrypt_content(doc_id, &[1u8; 32], &[], b"after her prekeys")
+        .try_encrypt_content(doc_id.dupe(), &[1u8; 32], &[], b"after her prekeys")
         .await?;
 
     assert!(cgka_members(&alice, doc_id).await.contains(&carol.id()));
@@ -901,24 +937,26 @@ async fn an_add_of_a_reader_revoked_before_being_added_is_removed_at_the_next_wr
     let alice = make_simple_keyhive().await?;
     let bob = make_simple_keyhive().await?;
     let doc_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-    let grant = issue_grant(&alice, bob.id(), doc_id, Power::Read).await?;
+    let grant = issue_grant(&alice, bob.id(), doc_id.dupe(), Power::Read).await?;
     alice
-        .try_encrypt_content(doc_id, &[0u8; 32], &[], b"before")
+        .try_encrypt_content(doc_id.dupe(), &[0u8; 32], &[], b"before")
         .await?;
-    let revocation = signed_revocation(&alice, &alice, doc_id, bob.id()).await?;
+    let revocation = signed_revocation(&alice, &alice, doc_id.dupe(), bob.id()).await?;
     receive(&alice, &revocation).await;
     alice
-        .try_encrypt_content(doc_id, &[1u8; 32], &[], b"after")
+        .try_encrypt_content(doc_id.dupe(), &[1u8; 32], &[], b"after")
         .await?;
 
     // Bob was never added, so no remove cited the revocation. An add citing
     // only his grant is evaluated over its own certificate set, which grants
     // him Read, so it is accepted. The next write removes him.
-    let op = proven_add(&alice, doc_id, &bob, cites(&[&grant])).await;
+    let op = proven_add(&alice, doc_id.dupe(), &bob, cites(&[&grant])).await;
     alice.receive_cgka_op(alice.sign_cgka_op(op).await?).await?;
-    assert!(cgka_members(&alice, doc_id).await.contains(&bob.id()));
+    assert!(cgka_members(&alice, doc_id.dupe())
+        .await
+        .contains(&bob.id()));
     alice
-        .try_encrypt_content(doc_id, &[2u8; 32], &[], b"after the add")
+        .try_encrypt_content(doc_id.dupe(), &[2u8; 32], &[], b"after the add")
         .await?;
     assert!(!cgka_members(&alice, doc_id).await.contains(&bob.id()));
     Ok(())
@@ -928,7 +966,7 @@ async fn an_add_of_a_reader_revoked_before_being_added_is_removed_at_the_next_wr
 async fn an_operation_built_on_a_denied_one_is_denied() -> TestResult {
     let (alice, bob, doc_id) = doc_with_alice_and_bob().await?;
     let mallory = make_simple_keyhive().await?;
-    let denied = remove_op(&alice, doc_id, BTreeSet::new()).await;
+    let denied = remove_op(&alice, doc_id.dupe(), BTreeSet::new()).await;
     let denied = mallory.sign_cgka_op(denied).await?;
     let result = alice.receive_cgka_op(denied.clone()).await;
     assert!(is_denied(&result), "{result:?}");
@@ -954,7 +992,7 @@ async fn a_remove_the_cgka_refuses(
     doc_id: DocumentId,
 ) -> TestResult<Signed<CgkaOperation>> {
     let op = CgkaOperation {
-        doc_id: TreeId::from(doc_id),
+        doc_id: TreeId::from(doc_id.dupe()),
         predecessors: Predecessors::default(),
         change: CgkaChange::Remove {
             citations: creators_own_add(alice, doc_id)
@@ -986,7 +1024,7 @@ async fn an_authorized_op_the_cgka_refuses_reports_the_cgka_error() -> TestResul
 #[tokio::test]
 async fn an_operation_built_on_one_that_failed_to_merge_is_denied() -> TestResult {
     let (alice, bob, doc_id) = doc_with_alice_and_bob().await?;
-    let refused = a_remove_the_cgka_refuses(&alice, doc_id).await?;
+    let refused = a_remove_the_cgka_refuses(&alice, doc_id.dupe()).await?;
     let _ = alice.receive_cgka_op(refused.clone()).await;
 
     let child = CgkaOperation {
@@ -1008,11 +1046,11 @@ async fn a_reader_adds_itself_unless_an_add_of_it_on_that_document_is_pending() 
     let bob = make_simple_keyhive().await?;
     let waiting = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
     let free = alice.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
-    for doc_id in [waiting, free] {
+    for doc_id in [waiting.dupe(), free.dupe()] {
         issue_grant(&alice, bob.id(), doc_id, Power::Read).await?;
     }
     send(&alice, &bob).await;
-    let mut add = proven_add(&alice, waiting, &bob, BTreeSet::new()).await;
+    let mut add = proven_add(&alice, waiting.dupe(), &bob, BTreeSet::new()).await;
     add.predecessors = Predecessors::from([Digest::from([9u8; 32])]);
     bob.ingest_unsorted_static_events(vec![StaticEvent::CgkaOperation(Box::new(
         alice.sign_cgka_op(add).await?,
@@ -1030,32 +1068,32 @@ async fn removed_and_granted_again() -> TestResult<(Hive, Hive, DocumentId)> {
     let alice = make_simple_keyhive().await?;
     let bob = make_simple_keyhive().await?;
     let doc_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-    issue_grant(&alice, bob.id(), doc_id, Power::Read).await?;
+    issue_grant(&alice, bob.id(), doc_id.dupe(), Power::Read).await?;
     alice
-        .try_encrypt_content(doc_id, &[0u8; 32], &[], b"before")
+        .try_encrypt_content(doc_id.dupe(), &[0u8; 32], &[], b"before")
         .await?;
     send(&alice, &bob).await;
-    assert!(bob.add_self_to(doc_id).await?);
+    assert!(bob.add_self_to(doc_id.dupe()).await?);
     send(&bob, &alice).await;
 
-    let revocation = signed_revocation(&alice, &alice, doc_id, bob.id()).await?;
+    let revocation = signed_revocation(&alice, &alice, doc_id.dupe(), bob.id()).await?;
     receive(&alice, &revocation).await;
     alice
-        .try_encrypt_content(doc_id, &[1u8; 32], &[], b"revoked")
+        .try_encrypt_content(doc_id.dupe(), &[1u8; 32], &[], b"revoked")
         .await?;
-    issue_grant(&alice, bob.id(), doc_id, Power::Edit).await?;
+    issue_grant(&alice, bob.id(), doc_id.dupe(), Power::Edit).await?;
     send(&alice, &bob).await;
-    assert!(!cgka_members(&bob, doc_id).await.contains(&bob.id()));
+    assert!(!cgka_members(&bob, doc_id.dupe()).await.contains(&bob.id()));
     Ok((alice, bob, doc_id))
 }
 
 #[tokio::test]
 async fn a_reader_removed_and_granted_again_can_add_itself_again() -> TestResult {
     let (alice, bob, doc_id) = removed_and_granted_again().await?;
-    assert!(bob.add_self_to(doc_id).await?);
+    assert!(bob.add_self_to(doc_id.dupe()).await?);
     send(&bob, &alice).await;
     let ct = alice
-        .try_encrypt_content(doc_id, &[2u8; 32], &[], b"for bob again")
+        .try_encrypt_content(doc_id.dupe(), &[2u8; 32], &[], b"for bob again")
         .await?;
     send(&alice, &bob).await;
     assert_eq!(
@@ -1071,7 +1109,7 @@ async fn a_reader_removed_and_granted_again_can_add_itself_again() -> TestResult
 async fn a_reader_removed_and_granted_again_adds_itself_when_it_writes() -> TestResult {
     let (_alice, bob, doc_id) = removed_and_granted_again().await?;
 
-    bob.try_encrypt_content(doc_id, &[3u8; 32], &[], b"back again")
+    bob.try_encrypt_content(doc_id.dupe(), &[3u8; 32], &[], b"back again")
         .await?;
 
     assert!(cgka_members(&bob, doc_id).await.contains(&bob.id()));
@@ -1084,27 +1122,32 @@ async fn a_replica_stops_adding_once_its_add_cites_its_own_revocation() -> TestR
     let mut readers = Vec::new();
     for _ in 0..2 {
         let reader = learn(&bob, &make_simple_keyhive().await?).await;
-        receive(&bob, &issue_grant(&alice, reader, doc, Power::Read).await?).await;
+        receive(
+            &bob,
+            &issue_grant(&alice, reader.dupe(), doc.dupe(), Power::Read).await?,
+        )
+        .await;
         readers.push(reader);
     }
-    let (edit, _) = Keyline::<Sendable>::delegations_to(bob.keyline(), kl(doc), kl(bob.id()))
-        .await?
-        .value
-        .into_iter()
-        .find(|(_, (_, delegation))| delegation.power == Power::Edit)
-        .ok_or("bob's Edit grant")?;
+    let (edit, _) =
+        Keyline::<Sendable>::delegations_to(bob.keyline(), kl(doc.dupe()), kl(bob.id()))
+            .await?
+            .value
+            .into_iter()
+            .find(|(_, (_, delegation))| delegation.power == Power::Edit)
+            .ok_or("bob's Edit grant")?;
     let revocation: Revocation<ContentHeads<[u8; 32]>> = Revocation::new(edit);
     receive(&bob, &alice.sign_certificate(&revocation).await?.into()).await;
 
     // Bob is not a member, so the write fails. What matters is what it
     // issues before that.
     let _ = bob
-        .try_encrypt_content(doc, &[3u8; 32], &[], b"revoked again")
+        .try_encrypt_content(doc.dupe(), &[3u8; 32], &[], b"revoked again")
         .await;
 
     let mut adds = 0;
     for reader in readers {
-        adds += adds_of(&bob, doc, reader).await?.len();
+        adds += adds_of(&bob, doc.dupe(), reader).await?.len();
     }
     assert_eq!(adds, 1);
     Ok(())
@@ -1141,8 +1184,10 @@ impl AsyncSigner<Sendable> for RationedSigner {
     fn try_sign_bytes_async<'a>(
         &'a self,
         payload_bytes: &'a [u8],
-    ) -> <Sendable as FutureForm>::Future<'a, Result<keyhive_crypto::signature::Signature, SigningError>>
-    {
+    ) -> <Sendable as FutureForm>::Future<
+        'a,
+        Result<keyhive_crypto::signature::Signature, SigningError>,
+    > {
         let allowed = self
             .allowed
             .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
@@ -1172,24 +1217,28 @@ async fn a_reader_whose_remove_failed_to_sign_is_removed_at_the_next_write() -> 
         )))
         .await;
     let doc_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-    alice.add_member(bob_id, doc_id, Power::Read).await?;
+    alice
+        .add_member(bob_id.dupe(), doc_id.dupe(), Power::Read)
+        .await?;
 
     // The revocation is signed. The remove it calls for is not.
     signer.allow(1);
-    alice.revoke_member(bob_id, false, doc_id).await?;
+    alice
+        .revoke_member(bob_id.dupe(), false, doc_id.dupe())
+        .await?;
     let members = alice
-        .cgka_members_for(doc_id)
+        .cgka_members_for(doc_id.dupe())
         .await?
         .ok_or("alice has not joined the CGKA group")?;
     assert!(members.contains(&bob_id), "the failed remove removed bob");
-    let readers = Keyline::<Sendable>::members(alice.keyline(), kl(doc_id))
+    let readers = Keyline::<Sendable>::members(alice.keyline(), kl(doc_id.dupe()))
         .await?
         .value;
-    assert!(!readers.into_iter().any(|(id, _)| id == kl(bob_id)));
+    assert!(!readers.into_iter().any(|(id, _)| id == kl(bob_id.dupe())));
 
     signer.allow(usize::MAX);
     alice
-        .try_encrypt_content(doc_id, &[1u8; 32], &[], b"after the revocation")
+        .try_encrypt_content(doc_id.dupe(), &[1u8; 32], &[], b"after the revocation")
         .await?;
     let members = alice
         .cgka_members_for(doc_id)
@@ -1209,7 +1258,9 @@ async fn an_add_contains_the_prekey_operation_that_published_its_key() -> TestRe
     let bob_id = bob.id();
     alice.register_individual(bob).await;
     let doc = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-    alice.add_member(bob_id, doc, Power::Read).await?;
+    alice
+        .add_member(bob_id.dupe(), doc.dupe(), Power::Read)
+        .await?;
 
     let proofs: Vec<_> = adds_of(&alice, doc, bob_id)
         .await?
@@ -1241,16 +1292,16 @@ async fn bob_revoked_with_a_fresh_key() -> TestResult<(
     let fresh = make_simple_keyhive().await?;
     let bob_id = learn(&alice, &bob).await;
     let doc_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-    let grant = issue_grant(&alice, bob_id, doc_id, Power::Read).await?;
+    let grant = issue_grant(&alice, bob_id.dupe(), doc_id.dupe(), Power::Read).await?;
     alice
-        .try_encrypt_content(doc_id, &[0u8; 32], &[], b"before")
+        .try_encrypt_content(doc_id.dupe(), &[0u8; 32], &[], b"before")
         .await?;
-    assert!(cgka_members(&alice, doc_id).await.contains(&bob_id));
-    let revocation = signed_revocation(&alice, &alice, doc_id, bob_id).await?;
+    assert!(cgka_members(&alice, doc_id.dupe()).await.contains(&bob_id));
+    let revocation = signed_revocation(&alice, &alice, doc_id.dupe(), bob_id).await?;
     receive(&alice, &revocation).await;
     let to_fresh = signed_delegation(
         &bob,
-        Delegation::new(kl(fresh.id()), kl(doc_id), Power::Read),
+        Delegation::new(kl(fresh.id()), kl(doc_id.dupe()), Power::Read),
     )
     .await?;
     receive(&alice, &to_fresh).await;
@@ -1261,9 +1312,9 @@ async fn bob_revoked_with_a_fresh_key() -> TestResult<(
 async fn a_revoked_reader_cannot_sign_after_the_remove() -> TestResult {
     let (alice, bob, fresh, doc_id, _, _) = bob_revoked_with_a_fresh_key().await?;
     alice
-        .try_encrypt_content(doc_id, &[1u8; 32], &[], b"after")
+        .try_encrypt_content(doc_id.dupe(), &[1u8; 32], &[], b"after")
         .await?;
-    let from_alice = issue_grant(&alice, fresh.id(), doc_id, Power::Read).await?;
+    let from_alice = issue_grant(&alice, fresh.id(), doc_id.dupe(), Power::Read).await?;
     let op = proven_add(&alice, doc_id, &fresh, cites(&[&from_alice])).await;
     let result = alice
         .receive_cgka_op(bob.sign_cgka_op(op.clone()).await?)
@@ -1279,7 +1330,7 @@ async fn an_operation_on_a_document_the_replica_has_no_standing_over_is_refused(
     let alice = make_simple_keyhive().await?;
     let carol = make_simple_keyhive().await?;
     let doc = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-    for cert in Keyline::<Sendable>::closure(alice.keyline(), kl(doc))
+    for cert in Keyline::<Sendable>::closure(alice.keyline(), kl(doc.dupe()))
         .await?
         .value
     {
@@ -1305,7 +1356,7 @@ async fn an_operation_on_a_document_the_replica_has_no_standing_over_is_refused(
 async fn a_member_cannot_add_a_key_a_revoked_reader_granted_after_the_remove() -> TestResult {
     let (alice, _bob, fresh, doc_id, _, to_fresh) = bob_revoked_with_a_fresh_key().await?;
     alice
-        .try_encrypt_content(doc_id, &[1u8; 32], &[], b"after")
+        .try_encrypt_content(doc_id.dupe(), &[1u8; 32], &[], b"after")
         .await?;
     let op = proven_add(&alice, doc_id, &fresh, cites(&[&to_fresh])).await;
     let result = alice.receive_cgka_op(alice.sign_cgka_op(op).await?).await;
@@ -1316,12 +1367,14 @@ async fn a_member_cannot_add_a_key_a_revoked_reader_granted_after_the_remove() -
 #[tokio::test]
 async fn a_key_a_revoked_reader_added_before_the_remove_is_removed_by_it() -> TestResult {
     let (alice, bob, fresh, doc_id, grant, to_fresh) = bob_revoked_with_a_fresh_key().await?;
-    let op = proven_add(&alice, doc_id, &fresh, cites(&[&grant, &to_fresh])).await;
+    let op = proven_add(&alice, doc_id.dupe(), &fresh, cites(&[&grant, &to_fresh])).await;
     let result = alice.receive_cgka_op(bob.sign_cgka_op(op).await?).await;
     assert!(result.is_ok(), "{result:?}");
-    assert!(cgka_members(&alice, doc_id).await.contains(&fresh.id()));
+    assert!(cgka_members(&alice, doc_id.dupe())
+        .await
+        .contains(&fresh.id()));
     alice
-        .try_encrypt_content(doc_id, &[1u8; 32], &[], b"after")
+        .try_encrypt_content(doc_id.dupe(), &[1u8; 32], &[], b"after")
         .await?;
     let members = cgka_members(&alice, doc_id).await;
     assert!(
@@ -1336,18 +1389,18 @@ async fn a_replica_whose_read_was_revoked_adds_no_new_reader() -> TestResult {
     let (alice, bob, doc) = doc_with_alice_and_bob().await?;
     let dave = make_simple_keyhive().await?;
     send(&alice, &bob).await;
-    let revocation = signed_revocation(&alice, &alice, doc, bob.id()).await?;
+    let revocation = signed_revocation(&alice, &alice, doc.dupe(), bob.id()).await?;
     receive(&alice, &revocation).await;
     send(&alice, &bob).await;
     learn(&alice, &dave).await;
     let dave_id = learn(&bob, &dave).await;
-    let grant = issue_grant(&alice, dave_id, doc, Power::Read).await?;
+    let grant = issue_grant(&alice, dave_id.dupe(), doc.dupe(), Power::Read).await?;
     receive(&bob, &grant).await;
 
     // Bob removes himself first, which his signing set allows. The write then
     // fails because he is no longer a member.
     let _ = bob
-        .try_encrypt_content(doc, &[1u8; 32], &[], b"after his revocation")
+        .try_encrypt_content(doc.dupe(), &[1u8; 32], &[], b"after his revocation")
         .await;
 
     assert!(adds_of(&bob, doc, dave_id).await?.is_empty());
@@ -1370,14 +1423,14 @@ async fn restored_from_before_a_grant() -> TestResult<(Hive, Hive, Hive, Documen
     let carol = make_simple_keyhive().await?;
     let doc = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
     let archive = alice.into_archive().await?;
-    issue_grant(&alice, carol.id(), doc, Power::Read).await?;
+    issue_grant(&alice, carol.id(), doc.dupe(), Power::Read).await?;
     learn(&alice, &carol).await;
     alice
-        .try_encrypt_content(doc, &[0u8; 32], &[], b"for carol")
+        .try_encrypt_content(doc.dupe(), &[0u8; 32], &[], b"for carol")
         .await?;
 
     let store = KeylineStore::new();
-    let certs = Keyline::<Sendable>::closure(alice.keyline(), kl(doc))
+    let certs = Keyline::<Sendable>::closure(alice.keyline(), kl(doc.dupe()))
         .await?
         .value
         .into_iter()
@@ -1399,7 +1452,7 @@ async fn restored_from_before_a_grant() -> TestResult<(Hive, Hive, Hive, Documen
 #[tokio::test]
 async fn a_rebuilt_replica_merges_an_operation_citing_what_only_its_store_has() -> TestResult {
     let (alice, restored, carol, doc) = restored_from_before_a_grant().await?;
-    let add_of_carol = adds_of(&alice, doc, carol.id())
+    let add_of_carol = adds_of(&alice, doc.dupe(), carol.id())
         .await?
         .pop()
         .ok_or("alice added carol")?;
@@ -1419,16 +1472,16 @@ async fn a_reader_can_remove_whom_they_admitted() -> TestResult {
     let bob = ctx.individual("bob").await?;
     let carol = ctx.individual("carol").await?;
     let doc = ctx.doc(&alice, "doc").await?;
-    alice.add_member(bob.id(), doc, Power::Read).await?;
+    alice.add_member(bob.id(), doc.dupe(), Power::Read).await?;
     ctx.sync_all_unsent().await?;
-    bob.add_member(carol.id(), doc, Power::Read).await?;
+    bob.add_member(carol.id(), doc.dupe(), Power::Read).await?;
     ctx.sync_all_unsent().await?;
-    assert!(cgka_members(&alice, doc).await.contains(&carol.id()));
+    assert!(cgka_members(&alice, doc.dupe()).await.contains(&carol.id()));
 
-    bob.revoke_member(carol.id(), false, doc).await?;
+    bob.revoke_member(carol.id(), false, doc.dupe()).await?;
     ctx.sync_all_unsent().await?;
 
-    assert_eq!(alice.access_for_doc(carol.id(), doc).await?, None);
+    assert_eq!(alice.access_for_doc(carol.id(), doc.dupe()).await?, None);
     assert!(
         !cgka_members(&alice, doc).await.contains(&carol.id()),
         "carol is still in alice's CGKA group after bob's remove"
@@ -1442,7 +1495,7 @@ async fn a_rebuilt_replica_cites_what_only_its_store_has() -> TestResult {
     learn(&restored, &carol).await;
 
     restored
-        .try_encrypt_content(doc, &[1u8; 32], &[], b"for carol")
+        .try_encrypt_content(doc.dupe(), &[1u8; 32], &[], b"for carol")
         .await?;
 
     assert!(cgka_members(&restored, doc).await.contains(&carol.id()));
@@ -1457,25 +1510,31 @@ async fn a_group_admin_can_remove_a_member_from_the_groups_documents() -> TestRe
     let frank = ctx.individual("frank").await?;
     let eve = ctx.individual("eve").await?;
     let group = ctx.group(&dave, "group").await?;
-    dave.add_member(frank.id(), group, Power::Admin).await?;
+    dave.add_member(frank.id(), group.dupe(), Power::Admin)
+        .await?;
     // So that alice hears of the group.
-    dave.add_member(alice.id(), group, Power::Read).await?;
+    dave.add_member(alice.id(), group.dupe(), Power::Read)
+        .await?;
     ctx.sync_all_unsent().await?;
-    frank.add_member(eve.id(), group, Power::Read).await?;
+    frank
+        .add_member(eve.id(), group.dupe(), Power::Read)
+        .await?;
     ctx.sync_all_unsent().await?;
     let doc = ctx.doc(&alice, "doc").await?;
-    alice.add_member(group, doc, Power::Read).await?;
+    alice
+        .add_member(group.dupe(), doc.dupe(), Power::Read)
+        .await?;
     ctx.sync_all_unsent().await?;
-    assert!(cgka_members(&alice, doc).await.contains(&eve.id()));
+    assert!(cgka_members(&alice, doc.dupe()).await.contains(&eve.id()));
     assert_eq!(
-        alice.access_for_doc(dave.id(), doc).await?,
+        alice.access_for_doc(dave.id(), doc.dupe()).await?,
         Some(Power::Read)
     );
 
     dave.revoke_member(eve.id(), false, group).await?;
     ctx.sync_all_unsent().await?;
 
-    assert_eq!(alice.access_for_doc(eve.id(), doc).await?, None);
+    assert_eq!(alice.access_for_doc(eve.id(), doc.dupe()).await?, None);
     assert!(
         !cgka_members(&alice, doc).await.contains(&eve.id()),
         "eve is still in alice's CGKA group after dave's remove"
@@ -1491,7 +1550,9 @@ async fn an_operation_citing_a_certificate_outside_its_documents_closure_is_pend
     let mallory = ctx.individual("mallory").await?;
     let doc = ctx.doc(&alice, "doc").await?;
     let other = ctx.doc(&alice, "other").await?;
-    alice.add_member(mallory.id(), doc, Power::Read).await?;
+    alice
+        .add_member(mallory.id(), doc.dupe(), Power::Read)
+        .await?;
     let elsewhere = delegation_citation(&alice, kl(other), kl(alice.id())).await?;
 
     let op = remove_op(&alice, doc, BTreeSet::from([elsewhere])).await;
@@ -1515,7 +1576,9 @@ async fn a_forged_copy_of_a_pending_event_never_displaces_it() -> TestResult {
     let forged = Signed::new(
         genuine.issuer(),
         genuine.encoded().clone(),
-        keyhive_crypto::signature::Signature::from_bytes([0; keyhive_crypto::signature::Signature::LEN]),
+        keyhive_crypto::signature::Signature::from_bytes(
+            [0; keyhive_crypto::signature::Signature::LEN],
+        ),
     );
     let event = |op| StaticEvent::CgkaOperation(Box::new(op));
     let expected = vec![Arc::new(event(genuine.clone()))];

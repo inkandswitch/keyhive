@@ -71,14 +71,14 @@ impl Group<NoImplicitRemoves> {
             .map(|m| {
                 let mut sks = ShareKeyMap::new();
                 sks.insert(m.pk, m.sk.clone());
-                Cgka::new(doc_id, m.id, sks, NoImplicitRemoves)
+                Cgka::new(doc_id.clone(), m.id.clone(), sks, NoImplicitRemoves)
             })
             .collect();
 
         let names = members
             .iter()
             .enumerate()
-            .map(|(i, m)| (m.id, name_for(i)))
+            .map(|(i, m)| (m.id.clone(), name_for(i)))
             .collect();
         let mut group = Group {
             members,
@@ -91,7 +91,9 @@ impl Group<NoImplicitRemoves> {
         };
         // Every tree starts empty, so member 0 places itself before the rest.
         for i in 0..n {
-            let op = group.add(0, group.members[i].id, group.members[i].pk).await;
+            let op = group
+                .add(0, group.members[i].id.clone(), group.members[i].pk)
+                .await;
             group.broadcast(&op);
         }
         group
@@ -269,7 +271,7 @@ impl<M: ImplicitRemovesProtocol> Group<M> {
 
     /// Member `i`'s id.
     pub fn id(&self, i: usize) -> MemberId {
-        self.members[i].id
+        self.members[i].id.clone()
     }
 
     fn label(&self, id: &MemberId) -> String {
@@ -285,7 +287,9 @@ impl<M: ImplicitRemovesProtocol> Group<M> {
         let mut tree_members: Vec<(u32, MemberId)> = tree
             .member_ids()
             .map(|id| {
-                let idx = tree.leaf_index_for_id(id).expect("a member has a leaf");
+                let idx = tree
+                    .leaf_index_for_id(id.clone())
+                    .expect("a member has a leaf");
                 (idx.u32(), id)
             })
             .collect();
@@ -372,7 +376,7 @@ impl<M: ImplicitRemovesProtocol> Group<M> {
     pub fn assert_key_agreement(&mut self, context: &str) {
         let mut agreed: Option<PcsKey> = None;
         for i in 0..self.replicas.len() {
-            let owner = self.replicas[i].owner_id;
+            let owner = self.replicas[i].owner_id.clone();
             let is_member = self.replicas[i].tree.contains_id(&owner);
             let key = self.replicas[i].decrypt_current_group_secret();
             let name = self.label(&owner);
@@ -402,7 +406,12 @@ impl<M: ImplicitRemovesProtocol> Group<M> {
 
     /// A replica owned by `id`, applying every operation delivered so far.
     fn replica_for(&self, id: MemberId, sks: ShareKeyMap) -> Cgka<M> {
-        let mut replica = Cgka::new(self.doc_id, id, sks, self.implicit_removes_protocol.clone());
+        let mut replica = Cgka::new(
+            self.doc_id.clone(),
+            id,
+            sks,
+            self.implicit_removes_protocol.clone(),
+        );
         for op in &self.log {
             replica
                 .merge_concurrent_operation(op.clone())
@@ -419,7 +428,7 @@ impl<M: ImplicitRemovesProtocol> Group<M> {
         context: &str,
         on_failure: &str,
     ) {
-        let mut replica = self.replica_for(id, sks);
+        let mut replica = self.replica_for(id.clone(), sks);
         let key = replica
             .decrypt_current_group_secret()
             .unwrap_or_else(|e| panic!("{context}: {on_failure} {e:?}"));

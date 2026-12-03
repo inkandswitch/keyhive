@@ -1,5 +1,6 @@
 //! Power levels for principals and what they can do with them.
 
+use dupe::Dupe;
 use keyhive_core::{
     content::heads::ContentHeads,
     event::{static_event::StaticEvent, Event},
@@ -47,17 +48,19 @@ async fn a_group_member_reaches_the_groups_documents() -> Result<()> {
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
 
-    alice.add_member(engineering, design_doc, Edit).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Edit)
+        .await?;
     alice.add_member(bob.id(), engineering, Read).await?;
 
     assert_eq!(
-        alice.access_for_doc(bob.id(), design_doc).await?,
+        alice.access_for_doc(bob.id(), design_doc.dupe()).await?,
         Some(Read)
     );
 
     // The graph saying Read is not the same as the key agreement having reached him.
     let ct = ctx
-        .encrypt(&alice, design_doc, b"through the group")
+        .encrypt(&alice, design_doc.dupe(), b"through the group")
         .await?;
     ctx.sync_all_unsent().await?;
     assert_eq!(
@@ -76,8 +79,10 @@ async fn members_are_listed_with_their_effective_level() -> Result<()> {
     let carol = ctx.individual("carol").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(bob.id(), design_doc, Edit).await?;
-    alice.add_member(carol.id(), design_doc, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Edit).await?;
+    alice
+        .add_member(carol.id(), design_doc.dupe(), Read)
+        .await?;
 
     let members = ctx.named(alice.reachable_members(design_doc).await?);
     assert_eq!(members.get("bob"), Some(&Edit));
@@ -97,8 +102,8 @@ async fn attenuation_is_the_minimum_along_the_route() -> Result<()> {
                 let outer = ctx.group(&alice, "outer").await?;
                 let inner = ctx.group(&alice, "inner").await?;
 
-                alice.add_member(outer, design_doc, a).await?;
-                alice.add_member(inner, outer, b).await?;
+                alice.add_member(outer.dupe(), design_doc.dupe(), a).await?;
+                alice.add_member(inner.dupe(), outer, b).await?;
                 alice.add_member(bob.id(), inner, c).await?;
 
                 assert_eq!(
@@ -127,11 +132,15 @@ async fn relay_never_permits_decryption() -> Result<()> {
         let design_doc = ctx.doc(&alice, "design_doc").await?;
         let relays = ctx.group(&alice, "relays").await?;
 
-        alice.add_member(relays, design_doc, doc_to_group).await?;
+        alice
+            .add_member(relays.dupe(), design_doc.dupe(), doc_to_group)
+            .await?;
         alice.add_member(bob.id(), relays, group_to_bob).await?;
 
         let may_read = doc_to_group.min(group_to_bob) >= Read;
-        let ct = ctx.encrypt(&alice, design_doc, b"top secret").await?;
+        let ct = ctx
+            .encrypt(&alice, design_doc.dupe(), b"top secret")
+            .await?;
         ctx.sync_all_unsent().await?;
 
         // Without `Read`, bob is not a member and has not joined the
@@ -157,10 +166,12 @@ async fn multi_route_resolution_is_deterministic() -> Result<()> {
         let engineering = ctx.group(&alice, "engineering").await?;
 
         // Route 1: design_doc -Edit-> engineering -Admin-> bob, giving Edit.
-        alice.add_member(engineering, design_doc, Edit).await?;
+        alice
+            .add_member(engineering.dupe(), design_doc.dupe(), Edit)
+            .await?;
         alice.add_member(bob.id(), engineering, Admin).await?;
         // Route 2: design_doc -Read-> bob, giving Read.
-        alice.add_member(bob.id(), design_doc, Read).await?;
+        alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
 
         let access = alice.access_for_doc(bob.id(), design_doc).await?;
         answers.entry(access).or_insert(round);
@@ -185,19 +196,24 @@ async fn a_revoked_member_cannot_read_new_content() -> Result<()> {
     let bob = ctx.individual("bob").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(bob.id(), design_doc, Read).await?;
-    let before = ctx.encrypt(&alice, design_doc, b"first").await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
+    let before = ctx.encrypt(&alice, design_doc.dupe(), b"first").await?;
     ctx.sync_all_unsent().await?;
     assert!(
-        bob.can_decrypt_content(design_doc, &before).await?,
+        bob.can_decrypt_content(design_doc.dupe(), &before).await?,
         "bob could read before"
     );
 
-    alice.revoke_member(bob.id(), true, design_doc).await?;
-    let after = ctx.encrypt(&alice, design_doc, b"second").await?;
+    alice
+        .revoke_member(bob.id(), true, design_doc.dupe())
+        .await?;
+    let after = ctx.encrypt(&alice, design_doc.dupe(), b"second").await?;
     ctx.sync_all_unsent().await?;
 
-    assert_eq!(alice.access_for_doc(bob.id(), design_doc).await?, None);
+    assert_eq!(
+        alice.access_for_doc(bob.id(), design_doc.dupe()).await?,
+        None
+    );
     assert!(
         !bob.can_decrypt_content(design_doc, &after).await?,
         "cannot read new content"
@@ -214,14 +230,16 @@ async fn two_replicas_agree_on_access_for_a_doc() -> Result<()> {
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
 
-    alice.add_member(engineering, design_doc, Edit).await?;
-    alice.add_member(bob.id(), engineering, Read).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Edit)
+        .await?;
+    alice.add_member(bob.id(), engineering.dupe(), Read).await?;
     alice.add_member(carol.id(), engineering, Admin).await?;
     ctx.sync_all_unsent().await?;
 
     for observer in [&alice, &bob, &carol] {
         assert_eq!(
-            observer.access_for_doc(bob.id(), design_doc).await?,
+            observer.access_for_doc(bob.id(), design_doc.dupe()).await?,
             Some(Read),
             "{} disagrees about bob",
             observer.name()
@@ -267,8 +285,10 @@ async fn admin_on_a_parent_doc_reaches_the_child_doc() -> Result<()> {
     let account = ctx.doc(&alice, "account").await?;
     let project = ctx.doc(&alice, "project").await?;
 
-    alice.add_member(account, project, Admin).await?;
-    alice.add_member(bob.id(), account, Admin).await?;
+    alice
+        .add_member(account.dupe(), project.dupe(), Admin)
+        .await?;
+    alice.add_member(bob.id(), account.dupe(), Admin).await?;
 
     assert_eq!(alice.access_for_doc(bob.id(), account).await?, Some(Admin));
     assert_eq!(alice.access_for_doc(bob.id(), project).await?, Some(Admin));
@@ -284,8 +304,10 @@ async fn what_an_agent_reaches_covers_groups_as_well_as_documents() -> Result<()
     let engineering = ctx.group(&alice, "engineering").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(engineering, design_doc, Read).await?;
-    alice.add_member(bob.id(), engineering, Read).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc, Read)
+        .await?;
+    alice.add_member(bob.id(), engineering.dupe(), Read).await?;
     alice.add_member(carol.id(), engineering, Admin).await?;
     ctx.sync_all_unsent().await?;
 
@@ -348,23 +370,25 @@ async fn a_transitive_admin_through_a_document_can_delegate() -> Result<()> {
     let account = ctx.doc(&alice, "account").await?;
     let project = ctx.doc(&alice, "project").await?;
 
-    alice.add_member(account, project, Admin).await?;
-    alice.add_member(bob.id(), account, Admin).await?;
+    alice
+        .add_member(account.dupe(), project.dupe(), Admin)
+        .await?;
+    alice.add_member(bob.id(), account.dupe(), Admin).await?;
     ctx.sync_all_unsent().await?;
     assert_eq!(
-        alice.access_for_doc(bob.id(), project).await?,
+        alice.access_for_doc(bob.id(), project.dupe()).await?,
         Some(Admin),
         "bob reaches project through account"
     );
     assert_eq!(
-        alice.access_for_doc(bob.id(), account).await?,
+        alice.access_for_doc(bob.id(), account.dupe()).await?,
         Some(Admin),
         "and account, which is where he holds it"
     );
 
-    bob.add_member(carol.id(), project, Edit).await?;
+    bob.add_member(carol.id(), project.dupe(), Edit).await?;
     assert_eq!(
-        bob.access_for_doc(carol.id(), project).await?,
+        bob.access_for_doc(carol.id(), project.dupe()).await?,
         Some(Edit),
         "bob delegated based on a route (through a doc) he does not hold directly"
     );
@@ -408,11 +432,18 @@ async fn a_transitive_admin_through_a_group_can_delegate() -> Result<()> {
     let engineering = ctx.group(&alice, "engineering").await?;
     let project = ctx.doc(&alice, "project").await?;
 
-    alice.add_member(engineering, project, Admin).await?;
-    alice.add_member(bob.id(), engineering, Admin).await?;
+    alice
+        .add_member(engineering.dupe(), project.dupe(), Admin)
+        .await?;
+    alice
+        .add_member(bob.id(), engineering.dupe(), Admin)
+        .await?;
     ctx.sync_all_unsent().await?;
-    assert_eq!(alice.access_for_doc(bob.id(), project).await?, Some(Admin));
-    let members_of_the_group = ctx.named(alice.reachable_members(engineering).await?);
+    assert_eq!(
+        alice.access_for_doc(bob.id(), project.dupe()).await?,
+        Some(Admin)
+    );
+    let members_of_the_group = ctx.named(alice.reachable_members(engineering.dupe()).await?);
     assert_eq!(members_of_the_group.get("bob"), Some(&Admin));
     assert_eq!(
         members_of_the_group.get("carol"),
@@ -420,9 +451,9 @@ async fn a_transitive_admin_through_a_group_can_delegate() -> Result<()> {
         "carol is not in the group to begin with"
     );
 
-    bob.add_member(carol.id(), project, Edit).await?;
+    bob.add_member(carol.id(), project.dupe(), Edit).await?;
     assert_eq!(
-        bob.access_for_doc(carol.id(), project).await?,
+        bob.access_for_doc(carol.id(), project.dupe()).await?,
         Some(Edit),
         "bob delegated on the strength of a route he does not hold directly"
     );
@@ -479,12 +510,16 @@ async fn a_membership_cycle_still_resolves() -> Result<()> {
     let engineering = ctx.group(&alice, "engineering").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(bob.id(), engineering, Read).await?;
-    alice.add_member(engineering, design_doc, Read).await?;
-    alice.add_member(design_doc, engineering, Read).await?;
+    alice.add_member(bob.id(), engineering.dupe(), Read).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Read)
+        .await?;
+    alice
+        .add_member(design_doc.dupe(), engineering.dupe(), Read)
+        .await?;
 
     assert_eq!(
-        alice.access_for_doc(bob.id(), design_doc).await?,
+        alice.access_for_doc(bob.id(), design_doc.dupe()).await?,
         Some(Read)
     );
 
@@ -527,13 +562,15 @@ async fn an_attenuated_second_route_does_not_lower_reported_access() -> Result<(
         let design_doc = ctx.doc(&alice, "design_doc").await?;
 
         assert_eq!(
-            ctx.named(alice.reachable_members(engineering).await?)
+            ctx.named(alice.reachable_members(engineering.dupe()).await?)
                 .get("alice"),
             Some(&Admin),
             "alice created the group"
         );
 
-        alice.add_member(design_doc, engineering, Read).await?;
+        alice
+            .add_member(design_doc, engineering.dupe(), Read)
+            .await?;
 
         assert_eq!(
             ctx.named(alice.reachable_members(engineering).await?)
@@ -553,12 +590,12 @@ async fn a_reader_cannot_delegate_above_read() -> Result<()> {
     let carol = ctx.individual("carol").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(bob.id(), design_doc, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
     ctx.sync_all_unsent().await?;
 
     for access in [Edit, Admin] {
         match bob
-            .add_member(carol.id(), design_doc, access)
+            .add_member(carol.id(), design_doc.dupe(), access)
             .await
             .map_err(TestError::from)
         {
@@ -604,19 +641,21 @@ async fn a_transitive_reader_cannot_delegate_above_read() -> Result<()> {
     let account = ctx.doc(&alice, "account").await?;
     let project = ctx.doc(&alice, "project").await?;
 
-    alice.add_member(account, project, Admin).await?;
-    alice.add_member(bob.id(), account, Read).await?;
+    alice
+        .add_member(account.dupe(), project.dupe(), Admin)
+        .await?;
+    alice.add_member(bob.id(), account.dupe(), Read).await?;
     ctx.sync_all_unsent().await?;
 
     assert_eq!(
-        alice.access_for_doc(bob.id(), project).await?,
+        alice.access_for_doc(bob.id(), project.dupe()).await?,
         Some(Read),
         "bob holds Read on account, which attenuates his route to project"
     );
 
     for access in [Edit, Admin] {
         match bob
-            .add_member(carol.id(), project, access)
+            .add_member(carol.id(), project.dupe(), access)
             .await
             .map_err(TestError::from)
         {
@@ -630,13 +669,16 @@ async fn a_transitive_reader_cannot_delegate_above_read() -> Result<()> {
             other => panic!("expected an escalation refusal, got {other:?}"),
         }
     }
-    assert_eq!(alice.access_for_doc(carol.id(), project).await?, None);
+    assert_eq!(
+        alice.access_for_doc(carol.id(), project.dupe()).await?,
+        None
+    );
 
     // The refusal is about the level, not about the route being transitive: the same
     // delegation at bob's own level goes through.
-    bob.add_member(carol.id(), project, Read).await?;
+    bob.add_member(carol.id(), project.dupe(), Read).await?;
     assert_eq!(
-        bob.access_for_doc(carol.id(), project).await?,
+        bob.access_for_doc(carol.id(), project.dupe()).await?,
         Some(Read),
         "bob delegated at the level he holds"
     );
@@ -663,13 +705,17 @@ async fn a_revoked_member_cannot_delegate_or_revoke() -> Result<()> {
     let carol = ctx.individual("carol").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(mallory.id(), design_doc, Read).await?;
+    alice
+        .add_member(mallory.id(), design_doc.dupe(), Read)
+        .await?;
     ctx.sync_all_unsent().await?;
-    alice.revoke_member(mallory.id(), true, design_doc).await?;
+    alice
+        .revoke_member(mallory.id(), true, design_doc.dupe())
+        .await?;
     ctx.sync_all_unsent().await?;
 
     match mallory
-        .add_member(carol.id(), design_doc, Read)
+        .add_member(carol.id(), design_doc.dupe(), Read)
         .await
         .map_err(TestError::from)
     {
@@ -695,7 +741,7 @@ async fn a_revocation_by_someone_without_reach_is_inert() -> Result<()> {
     let mallory = ctx.individual("mallory").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     let bobs = alice
-        .add_member(bob.id(), design_doc, Read)
+        .add_member(bob.id(), design_doc.dupe(), Read)
         .await?
         .delegation;
 
@@ -726,13 +772,19 @@ async fn revoking_a_group_removes_only_those_who_needed_it() -> Result<()> {
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
 
-    alice.add_member(engineering, design_doc, Edit).await?;
-    alice.add_member(bob.id(), engineering, Edit).await?;
-    alice.add_member(carol.id(), engineering, Edit).await?;
-    alice.add_member(carol.id(), design_doc, Read).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Edit)
+        .await?;
+    alice.add_member(bob.id(), engineering.dupe(), Edit).await?;
+    alice
+        .add_member(carol.id(), engineering.dupe(), Edit)
+        .await?;
+    alice
+        .add_member(carol.id(), design_doc.dupe(), Read)
+        .await?;
 
     assert_eq!(
-        alice.access_for_doc(bob.id(), design_doc).await?,
+        alice.access_for_doc(bob.id(), design_doc.dupe()).await?,
         Some(Edit)
     );
     // Carol has two routes here, Edit through the group and Read directly. Her exact level
@@ -740,7 +792,7 @@ async fn revoking_a_group_removes_only_those_who_needed_it() -> Result<()> {
     // This test is about revocation, so it only checks that she has some access, not which
     // level.
     assert!(alice
-        .access_for_doc(carol.id(), design_doc)
+        .access_for_doc(carol.id(), design_doc.dupe())
         .await?
         .is_some());
 
@@ -749,23 +801,30 @@ async fn revoking_a_group_removes_only_those_who_needed_it() -> Result<()> {
     // because they were removed.
     ctx.sync_all_unsent().await?;
     assert!(
-        bob.has_document(design_doc).await,
+        bob.has_document(design_doc.dupe()).await,
         "bob holds the document while he is still a member"
     );
 
-    alice.revoke_member(engineering, true, design_doc).await?;
+    alice
+        .revoke_member(engineering, true, design_doc.dupe())
+        .await?;
 
-    let after = ctx.encrypt(&alice, design_doc, b"post-revocation").await?;
+    let after = ctx
+        .encrypt(&alice, design_doc.dupe(), b"post-revocation")
+        .await?;
     ctx.sync_all_unsent().await?;
 
-    assert_eq!(alice.access_for_doc(bob.id(), design_doc).await?, None);
+    assert_eq!(
+        alice.access_for_doc(bob.id(), design_doc.dupe()).await?,
+        None
+    );
     assert!(
-        !bob.can_decrypt_content(design_doc, &after).await?,
+        !bob.can_decrypt_content(design_doc.dupe(), &after).await?,
         "bob had only the group route"
     );
 
     assert_eq!(
-        alice.access_for_doc(carol.id(), design_doc).await?,
+        alice.access_for_doc(carol.id(), design_doc.dupe()).await?,
         Some(Read)
     );
     assert!(
@@ -784,18 +843,18 @@ async fn an_unknown_id_causes_empty_query_and_failed_operation() -> Result<()> {
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
     assert!(
-        bob.reachable_members(engineering).await?.is_empty(),
+        bob.reachable_members(engineering.dupe()).await?.is_empty(),
         "bob has never been told the group exists, so he doesn't know anyone who reaches it"
     );
 
     assert_eq!(
-        bob.access_for_doc(bob.id(), design_doc).await?,
+        bob.access_for_doc(bob.id(), design_doc.dupe()).await?,
         None,
         "bob doesn't know the doc, so he doesn't know of any access level he might have to it"
     );
 
     assert!(
-        bob.get_document(design_doc).await.is_none(),
+        bob.get_document(design_doc.dupe()).await.is_none(),
         "bob was never sent the document, so he can't get it"
     );
 
@@ -824,7 +883,7 @@ async fn a_relay_member_of_a_document_gets_no_key() -> Result<()> {
     let bob = ctx.individual("bob").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(bob.id(), design_doc, Relay).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Relay).await?;
 
     assert!(
         !alice
@@ -845,8 +904,12 @@ async fn a_relay_member_of_a_group_gets_no_key_for_a_document_it_edits() -> Resu
     let engineering = ctx.group(&alice, "engineering").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(bob.id(), engineering, Relay).await?;
-    alice.add_member(engineering, design_doc, Edit).await?;
+    alice
+        .add_member(bob.id(), engineering.dupe(), Relay)
+        .await?;
+    alice
+        .add_member(engineering, design_doc.dupe(), Edit)
+        .await?;
 
     assert!(
         !alice
@@ -868,7 +931,9 @@ async fn a_relay_member_added_to_a_group_that_already_holds_a_document_gets_no_k
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
     // The other order from the test above. The group holds the document first.
-    alice.add_member(engineering, design_doc, Edit).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Edit)
+        .await?;
     alice.add_member(bob.id(), engineering, Relay).await?;
 
     assert!(
@@ -890,12 +955,16 @@ async fn promoting_a_relay_member_to_read_within_a_group_grants_a_key() -> Resul
     let engineering = ctx.group(&alice, "engineering").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(engineering, design_doc, Edit).await?;
-    alice.add_member(bob.id(), engineering, Relay).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Edit)
+        .await?;
+    alice
+        .add_member(bob.id(), engineering.dupe(), Relay)
+        .await?;
 
     assert!(
         !alice
-            .cgka_members_for(design_doc)
+            .cgka_members_for(design_doc.dupe())
             .await?
             .expect("this replica has joined the document's CGKA group")
             .contains(&bob.id()),
@@ -923,7 +992,9 @@ async fn a_reader_in_a_group_that_only_relays_a_document_gets_no_key() -> Result
     let engineering = ctx.group(&alice, "engineering").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(engineering, design_doc, Relay).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Relay)
+        .await?;
     alice.add_member(bob.id(), engineering, Read).await?;
 
     assert!(
@@ -945,11 +1016,15 @@ async fn relaying_a_group_relays_its_documents_without_a_key() -> Result<()> {
     let engineering = ctx.group(&alice, "engineering").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(carol.id(), engineering, Relay).await?;
-    alice.add_member(engineering, design_doc, Edit).await?;
+    alice
+        .add_member(carol.id(), engineering.dupe(), Relay)
+        .await?;
+    alice
+        .add_member(engineering, design_doc.dupe(), Edit)
+        .await?;
 
     assert_eq!(
-        alice.access_for_doc(carol.id(), design_doc).await?,
+        alice.access_for_doc(carol.id(), design_doc.dupe()).await?,
         Some(Relay),
         "carol relays engineering, so she relays design_doc"
     );
@@ -973,20 +1048,24 @@ async fn revoking_a_group_takes_the_key_from_a_member_who_only_relays_directly()
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
     // Bob reads design_doc through engineering, and separately relays it in his own right.
-    alice.add_member(bob.id(), engineering, Read).await?;
-    alice.add_member(engineering, design_doc, Read).await?;
-    alice.add_member(bob.id(), design_doc, Relay).await?;
+    alice.add_member(bob.id(), engineering.dupe(), Read).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Read)
+        .await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Relay).await?;
 
     assert!(
         alice
-            .cgka_members_for(design_doc)
+            .cgka_members_for(design_doc.dupe())
             .await?
             .expect("this replica has joined the document's CGKA group")
             .contains(&bob.id()),
         "bob should hold a key while he reads design_doc through engineering"
     );
 
-    alice.revoke_member(engineering, true, design_doc).await?;
+    alice
+        .revoke_member(engineering, true, design_doc.dupe())
+        .await?;
 
     assert!(
         !alice

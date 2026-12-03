@@ -1,4 +1,5 @@
 use beekem::operation::CitationId;
+use dupe::Dupe;
 use future_form::Sendable;
 use keyhive_content::store::memory::MemoryCiphertextStore;
 use keyhive_core::{
@@ -49,24 +50,27 @@ async fn test_transitive_admin_can_revoke() -> TestResult {
 
     let doc_a_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
     let doc_b_id = alice.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
-    alice.add_member(doc_a_id, doc_b_id, Power::Admin).await?;
     alice
-        .add_member(bob_on_alice, doc_a_id, Power::Admin)
+        .add_member(doc_a_id.dupe(), doc_b_id.dupe(), Power::Admin)
+        .await?;
+    alice
+        .add_member(bob_on_alice.dupe(), doc_a_id, Power::Admin)
         .await?;
     bob.ingest_event_table(alice.events_for_agent(bob_on_alice).await?)
         .await?;
 
-    bob.add_member(carol_id, doc_b_id, Power::Edit).await?;
+    bob.add_member(carol_id.dupe(), doc_b_id.dupe(), Power::Edit)
+        .await?;
     alice
-        .ingest_event_table(bob.events_for_agent(alice_on_bob).await?)
+        .ingest_event_table(bob.events_for_agent(alice_on_bob.dupe()).await?)
         .await?;
     assert_eq!(
-        alice.docs_reachable_by_agent(carol_id).await?.len(),
+        alice.docs_reachable_by_agent(carol_id.dupe()).await?.len(),
         1,
         "Carol should reach Doc B before revoke"
     );
 
-    bob.revoke_member(carol_id, true, doc_b_id).await?;
+    bob.revoke_member(carol_id.dupe(), true, doc_b_id).await?;
     alice
         .ingest_event_table(bob.events_for_agent(alice_on_bob).await?)
         .await?;
@@ -87,24 +91,27 @@ async fn test_transitive_admin_can_revoke_via_group() -> TestResult {
 
     let group_id = alice.generate_group(vec![]).await?;
     let doc_b_id = alice.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
-    alice.add_member(group_id, doc_b_id, Power::Admin).await?;
     alice
-        .add_member(bob_on_alice, group_id, Power::Admin)
+        .add_member(group_id.dupe(), doc_b_id.dupe(), Power::Admin)
+        .await?;
+    alice
+        .add_member(bob_on_alice.dupe(), group_id, Power::Admin)
         .await?;
     bob.ingest_event_table(alice.events_for_agent(bob_on_alice).await?)
         .await?;
 
-    bob.add_member(carol_id, doc_b_id, Power::Edit).await?;
+    bob.add_member(carol_id.dupe(), doc_b_id.dupe(), Power::Edit)
+        .await?;
     alice
-        .ingest_event_table(bob.events_for_agent(alice_on_bob).await?)
+        .ingest_event_table(bob.events_for_agent(alice_on_bob.dupe()).await?)
         .await?;
     assert_eq!(
-        alice.docs_reachable_by_agent(carol_id).await?.len(),
+        alice.docs_reachable_by_agent(carol_id.dupe()).await?.len(),
         1,
         "Carol should reach Doc B before revoke"
     );
 
-    bob.revoke_member(carol_id, true, doc_b_id).await?;
+    bob.revoke_member(carol_id.dupe(), true, doc_b_id).await?;
     alice
         .ingest_event_table(bob.events_for_agent(alice_on_bob).await?)
         .await?;
@@ -182,16 +189,21 @@ async fn test_deep_chain_revocation() -> TestResult {
         (&carol, &dave, Power::Admin),
         (&dave, &eve, Power::Edit),
     ] {
-        issuer.add_member(audience.id(), group, power).await?;
+        issuer
+            .add_member(audience.id(), group.dupe(), power)
+            .await?;
         ctx.sync_all_unsent().await?;
     }
     assert_eq!(
-        alice.reachable_members(group).await?.get(&eve.id().into()),
+        alice
+            .reachable_members(group.dupe())
+            .await?
+            .get(&eve.id().into()),
         Some(&Power::Edit),
         "Eve is a member at the end of the chain"
     );
 
-    carol.revoke_member(eve.id(), true, group).await?;
+    carol.revoke_member(eve.id(), true, group.dupe()).await?;
     ctx.sync_all_unsent().await?;
 
     assert!(
@@ -230,11 +242,11 @@ async fn test_concurrent_cgka_adds_merge_correctly() -> TestResult {
     let doc_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
 
     alice
-        .add_member(bob_on_alice_id, doc_id, Power::Admin)
+        .add_member(bob_on_alice_id.dupe(), doc_id.dupe(), Power::Admin)
         .await?;
 
     // Share ALL events (including CGKA) to Bob so his CGKA is initialized
-    let events_for_bob = alice.events_for_agent(bob_on_alice_id).await?;
+    let events_for_bob = alice.events_for_agent(bob_on_alice_id.dupe()).await?;
     bob.ingest_event_table(events_for_bob).await?;
 
     // Now both have the doc with CGKA initialized.
@@ -251,7 +263,7 @@ async fn test_concurrent_cgka_adds_merge_correctly() -> TestResult {
 
     // Alice adds Carol as Edit member
     alice
-        .add_member(carol_on_alice_id, doc_id, Power::Edit)
+        .add_member(carol_on_alice_id.dupe(), doc_id.dupe(), Power::Edit)
         .await?;
 
     let dave = make_simple_keyhive().await?;
@@ -260,7 +272,7 @@ async fn test_concurrent_cgka_adds_merge_correctly() -> TestResult {
     assert!(bob.register_individual(dave_on_bob).await);
 
     // Bob adds Dave as Read member (concurrently, before syncing)
-    bob.add_member(dave_id, doc_id, Power::Read).await?;
+    bob.add_member(dave_id.dupe(), doc_id, Power::Read).await?;
 
     // Now sync: Alice sends to Bob, Bob sends to Alice
     let events_alice_to_bob = alice.events_for_agent(bob_on_alice_id).await?;
@@ -277,7 +289,7 @@ async fn test_concurrent_cgka_adds_merge_correctly() -> TestResult {
         "Alice should see Carol on the doc"
     );
 
-    let alice_dave_reachable = alice.docs_reachable_by_agent(dave_id).await?;
+    let alice_dave_reachable = alice.docs_reachable_by_agent(dave_id.dupe()).await?;
     assert_eq!(
         alice_dave_reachable.len(),
         1,
@@ -357,11 +369,11 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
     // Alice creates the doc with Bob as a co-founder, so Bob holds a founding
     // delegation he may enact himself.
     let doc_id = alice
-        .generate_doc(vec![bob_on_alice_id.into()], nonempty![[0u8; 32]])
+        .generate_doc(vec![bob_on_alice_id.dupe().into()], nonempty![[0u8; 32]])
         .await?;
 
     // Share only delegation events (no CGKA) to Bob
-    let events_for_bob = alice.events_for_agent(bob_on_alice_id).await?;
+    let events_for_bob = alice.events_for_agent(bob_on_alice_id.dupe()).await?;
     let events_without_cgka: HashMap<_, _> = events_for_bob
         .into_iter()
         .filter(|(_, event)| !matches!(event, keyhive_core::event::Event::CgkaOperation(_)))
@@ -369,7 +381,7 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
     bob.ingest_event_table(events_without_cgka).await?;
 
     // Without key agreement, the document is not yet a document to Bob.
-    assert!(bob.get_document(doc_id).await.is_none());
+    assert!(bob.get_document(doc_id.dupe()).await.is_none());
 
     // Bob starts his own CGKA graph. His add has no predecessors, so it is a
     // causal root of the operation graph.
@@ -377,11 +389,11 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
         let bob_active_id = bob.active().id();
         let bob_pk = bob_prekey_op.payload().share_key;
         // Bob's founding delegation: the document's Keyline root edge to him.
-        let doc_kl = Identifier::from(doc_id);
+        let doc_kl = Identifier::from(doc_id.dupe());
         let bob_founding: [u8; 32] = Keyline::<Sendable>::delegations_to(
             bob.keyline(),
-            doc_kl,
-            Identifier::from(bob_active_id),
+            doc_kl.dupe(),
+            Identifier::from(bob_active_id.dupe()),
         )
         .await?
         .value
@@ -392,8 +404,8 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
         .into();
 
         let mut bob_tree = keyhive_core::cgka::Cgka::new(
-            doc_id,
-            bob_active_id,
+            doc_id.dupe(),
+            bob_active_id.dupe(),
             beekem::keys::ShareKeyMap::new(),
             beekem::cgka::NoImplicitRemoves,
         );
@@ -412,11 +424,11 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
         // document known to him.
         bob.receive_cgka_op(bob_add.signed().as_ref().clone())
             .await?;
-        assert!(bob.get_document(doc_id).await.is_some());
+        assert!(bob.get_document(doc_id.dupe()).await.is_some());
     }
 
     // Now Alice sends her CGKA ops to Bob, starting with her add of herself
-    let all_events_for_bob = alice.events_for_agent(bob_on_alice_id).await?;
+    let all_events_for_bob = alice.events_for_agent(bob_on_alice_id.dupe()).await?;
     let cgka_only: HashMap<_, _> = all_events_for_bob
         .into_iter()
         .filter(|(_, event)| matches!(event, keyhive_core::event::Event::CgkaOperation(_)))
@@ -430,7 +442,7 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
     let dave_on_bob = IndividualState::new(KeyOp::Add(dave.expand_prekeys().await?));
     let dave_id = dave_on_bob.id();
     assert!(bob.register_individual(dave_on_bob).await);
-    bob.add_member(dave_id, doc_id, Power::Read)
+    bob.add_member(dave_id.dupe(), doc_id.dupe(), Power::Read)
         .await
         .map_err(|e| format!("bob's `Cgka` should still take an add: {e:?}"))?;
 
@@ -442,15 +454,15 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
 
     // Exchange everything in both directions. Their CGKA graphs, and so their
     // CGKA groups, should now agree.
-    bob.ingest_event_table(alice.events_for_agent(bob_on_alice_id).await?)
+    bob.ingest_event_table(alice.events_for_agent(bob_on_alice_id.dupe()).await?)
         .await?;
     alice
-        .ingest_event_table(bob.events_for_agent(alice_on_bob_id).await?)
+        .ingest_event_table(bob.events_for_agent(alice_on_bob_id.dupe()).await?)
         .await?;
 
-    let doc_on_alice = alice.get_document(doc_id).await.unwrap();
+    let doc_on_alice = alice.get_document(doc_id.dupe()).await.unwrap();
     let doc_on_bob = bob
-        .get_document(doc_id)
+        .get_document(doc_id.dupe())
         .await
         .ok_or("bob knows the document")?;
     let alice_members = doc_on_alice
@@ -480,25 +492,25 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
     // Neither CGKA group has a root key yet, so each write performs an update. To read
     // the other's write, each peer replays the CGKA graph up to that update.
     let from_alice = alice
-        .try_encrypt_content(doc_id, &[1u8; 32], &[], b"from alice")
+        .try_encrypt_content(doc_id.dupe(), &[1u8; 32], &[], b"from alice")
         .await?;
     let from_bob = bob
-        .try_encrypt_content(doc_id, &[2u8; 32], &[], b"from bob")
+        .try_encrypt_content(doc_id.dupe(), &[2u8; 32], &[], b"from bob")
         .await?;
-    bob.ingest_event_table(alice.events_for_agent(bob_on_alice_id).await?)
+    bob.ingest_event_table(alice.events_for_agent(bob_on_alice_id.dupe()).await?)
         .await?;
     alice
         .ingest_event_table(bob.events_for_agent(alice_on_bob_id).await?)
         .await?;
     assert_eq!(
-        bob.try_decrypt_content(doc_id, from_alice.encrypted_content())
+        bob.try_decrypt_content(doc_id.dupe(), from_alice.encrypted_content())
             .await?
             .plaintext,
         b"from alice".to_vec()
     );
     assert_eq!(
         alice
-            .try_decrypt_content(doc_id, from_bob.encrypted_content())
+            .try_decrypt_content(doc_id.dupe(), from_bob.encrypted_content())
             .await?
             .plaintext,
         b"from bob".to_vec()
@@ -507,18 +519,18 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
     // The concurrent updates leave two heads. Alice's next write resolves them
     // with another update, after which both derive the same PCS key.
     let after = alice
-        .try_encrypt_content(doc_id, &[3u8; 32], &[[1u8; 32]], b"after")
+        .try_encrypt_content(doc_id.dupe(), &[3u8; 32], &[[1u8; 32]], b"after")
         .await?;
     bob.ingest_event_table(alice.events_for_agent(bob_on_alice_id).await?)
         .await?;
     assert_eq!(
-        bob.try_decrypt_content(doc_id, after.encrypted_content())
+        bob.try_decrypt_content(doc_id.dupe(), after.encrypted_content())
             .await?
             .plaintext,
         b"after".to_vec()
     );
     let alice_pcs = alice
-        .try_pcs_key_hash(doc_id)
+        .try_pcs_key_hash(doc_id.dupe())
         .await
         .ok_or("alice derives a key")?;
     let bob_pcs = bob
@@ -554,20 +566,24 @@ async fn test_document_waits_for_its_defining_delegation() -> TestResult {
     let doc_a_id = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
     let doc_b_id = alice.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
 
-    alice.add_member(doc_a_id, doc_b_id, Power::Read).await?;
-    alice.add_member(carol.id(), doc_a_id, Power::Read).await?;
+    alice
+        .add_member(doc_a_id.dupe(), doc_b_id, Power::Read)
+        .await?;
+    alice
+        .add_member(carol.id(), doc_a_id.dupe(), Power::Read)
+        .await?;
 
     // Collect what Carol is sent, then split out Doc A's defining (root)
     // delegation, i.e. the one issued by Doc A itself, so it is delivered last.
     let alice_id = { alice.active().id() };
     let all_events = alice.static_events_for_agent(carol.id()).await?;
 
-    let doc_a_ident: Identifier = doc_a_id.into();
+    let doc_a_ident: Identifier = doc_a_id.dupe().into();
     let mut defining: Vec<StaticEvent<[u8; 32]>> = vec![];
     let mut rest: Vec<StaticEvent<[u8; 32]>> = vec![];
     for event in all_events.into_values() {
         match &event {
-            StaticEvent::Delegated(signed) if issued_by(signed, doc_a_ident) => {
+            StaticEvent::Delegated(signed) if issued_by(signed, doc_a_ident.dupe()) => {
                 defining.push(event);
             }
             _ => rest.push(event),
@@ -589,14 +605,14 @@ async fn test_document_waits_for_its_defining_delegation() -> TestResult {
         "Doc A's key agreement waits on its defining delegation"
     );
     assert!(
-        !carol.has_document(doc_a_id).await,
+        !carol.has_document(doc_a_id.dupe()).await,
         "Doc A is not a document before its defining delegation arrives"
     );
 
     // Deliver Doc A's defining delegation; the waiting events go through.
     carol.ingest_unsorted_static_events(defining).await;
     assert!(
-        carol.has_document(doc_a_id).await,
+        carol.has_document(doc_a_id.dupe()).await,
         "Doc A is a document once its key agreement is authorized"
     );
     assert!(
@@ -623,24 +639,26 @@ async fn test_group_member_is_known_before_its_defining_delegation() -> TestResu
     let group_id = alice.generate_group(vec![]).await?;
     let doc_b_id = alice.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
 
-    alice.add_member(group_id, doc_b_id, Power::Read).await?;
+    alice
+        .add_member(group_id.dupe(), doc_b_id.dupe(), Power::Read)
+        .await?;
 
     // Split out Group G's defining (root) delegation, issued by G itself.
     // CGKA operations are left out: Carol is not a member of Doc B,
     // and certificates are what this is about.
     let alice_id = { alice.active().id() };
-    let all_events = alice.static_events_for_agent(alice_id).await?;
+    let all_events = alice.static_events_for_agent(alice_id.dupe()).await?;
     let all_events: Vec<_> = all_events
         .into_values()
         .filter(|event| !matches!(event, StaticEvent::CgkaOperation(_)))
         .collect();
 
-    let group_ident: Identifier = group_id.into();
+    let group_ident: Identifier = group_id.dupe().into();
     let mut defining: Vec<StaticEvent<[u8; 32]>> = vec![];
     let mut rest: Vec<StaticEvent<[u8; 32]>> = vec![];
     for event in all_events {
         match &event {
-            StaticEvent::Delegated(signed) if issued_by(signed, group_ident) => {
+            StaticEvent::Delegated(signed) if issued_by(signed, group_ident.dupe()) => {
                 defining.push(event);
             }
             _ => rest.push(event),

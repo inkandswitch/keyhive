@@ -71,7 +71,7 @@ impl<T: ContentRef> Event<T> {
         for event in new_events {
             if let Event::CgkaOperation(op) = event {
                 let op_digest = op.digest();
-                let doc_id: DocumentId = (*op.payload().doc_id()).into();
+                let doc_id: DocumentId = op.payload().doc_id().clone().into();
                 let more = ciphertext_store
                     .get_ciphertext_by_group_secret_origin(&op_digest.coerce())
                     .await?;
@@ -216,10 +216,12 @@ mod tests {
 
         let cgka_op_1 = Verified::sign_sync(
             &CgkaOperation {
-                doc_id: TreeId::from(doc_id1),
+                doc_id: TreeId::from(doc_id1.dupe()),
                 predecessors: Default::default(),
                 change: CgkaChange::Add {
-                    added_id: MemberId::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng)),
+                    added_id: MemberId::from(&keyhive_crypto::signer::generate_signing_key(
+                        &mut csprng,
+                    )),
                     pk: ShareKey::generate(&mut csprng),
                     invitation: None,
                     key_proof: None,
@@ -231,7 +233,7 @@ mod tests {
 
         let cgka_op_2 = Verified::sign_sync(
             &CgkaOperation {
-                doc_id: TreeId::from(doc_id2),
+                doc_id: TreeId::from(doc_id2.dupe()),
                 predecessors: Default::default(),
                 change: CgkaChange::Remove {
                     citations: BTreeSet::new(),
@@ -243,10 +245,12 @@ mod tests {
 
         let cgka_op_3 = Verified::sign_sync(
             &CgkaOperation {
-                doc_id: TreeId::from(doc_id1),
+                doc_id: TreeId::from(doc_id1.dupe()),
                 predecessors: Default::default(),
                 change: CgkaChange::Add {
-                    added_id: MemberId::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng)),
+                    added_id: MemberId::from(&keyhive_crypto::signer::generate_signing_key(
+                        &mut csprng,
+                    )),
                     pk: ShareKey::generate(&mut csprng),
                     invitation: None,
                     key_proof: None,
@@ -291,7 +295,7 @@ mod tests {
 
         let ciphertext1 = Arc::new(EncryptedContent::encrypt(
             &SymmetricKey::generate(&mut csprng),
-            doc_id1.into(),
+            doc_id1.dupe().into(),
             [1u8; 32],
             [1u8; 32].into(),
             [1u8; 32].into(),
@@ -301,7 +305,7 @@ mod tests {
 
         let ciphertext2 = Arc::new(EncryptedContent::encrypt(
             &SymmetricKey::generate(&mut csprng),
-            doc_id2.into(),
+            doc_id2.dupe().into(),
             [2u8; 32],
             [2u8; 32].into(),
             [2u8; 32].into(),
@@ -317,7 +321,7 @@ mod tests {
         store
             .insert(Arc::new(EncryptedContent::encrypt(
                 &SymmetricKey::generate(&mut csprng),
-                doc_id1.into(),
+                doc_id1.dupe().into(),
                 [3u8; 32],
                 [3u8; 32].into(),
                 [3u8; 32].into(),

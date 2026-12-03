@@ -52,7 +52,7 @@ impl EphemeralSigner {
     ) -> (T, Identifier) {
         let signer = Self::generate(csprng);
         let id = signer.verifying_key();
-        (f(id, Box::new(signer)), id)
+        (f(id.clone(), Box::new(signer)), id)
     }
 
     /// Run an async closure with a randomly generated ephemeral key.
@@ -82,7 +82,7 @@ impl EphemeralSigner {
     ) -> (Fut, Identifier) {
         let signer = Self::generate(csprng);
         let id = signer.verifying_key();
-        (f(id, Box::new(signer)), id)
+        (f(id.clone(), Box::new(signer)), id)
     }
 
     fn generate<R: rand::CryptoRng>(csprng: &mut R) -> Self {

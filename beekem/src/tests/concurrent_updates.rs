@@ -223,13 +223,18 @@ fn reuse_key(
     let node = &mut new_path.path[at].1;
     node.pk = pk;
     for sealed in node.sk.values_mut() {
-        *sealed = encrypt_secret(doc_id, &secret(&pk), &encrypter_sk, &sealed.paired_pk)
-            .expect("encryption succeeds");
+        *sealed = encrypt_secret(
+            doc_id.clone(),
+            &secret(&pk),
+            &encrypter_sk,
+            &sealed.paired_pk,
+        )
+        .expect("encryption succeeds");
     }
     if let Some((_, above)) = new_path.path.get_mut(at + 1) {
         let above_sk = secret(&above.pk);
         for sealed in above.sk.values_mut() {
-            *sealed = encrypt_secret(doc_id, &above_sk, &secret(&pk), &sealed.paired_pk)
+            *sealed = encrypt_secret(doc_id.clone(), &above_sk, &secret(&pk), &sealed.paired_pk)
                 .expect("encryption succeeds");
         }
     }
@@ -394,7 +399,7 @@ fn merge_removing_only_its_past(
     let written: Vec<TreeNodeIndex> = [TreeNodeIndex::Leaf(
         *replica
             .tree
-            .leaf_index_for_id(issuer)
+            .leaf_index_for_id(issuer.clone())
             .expect("the issuer is in the tree"),
     )]
     .into_iter()

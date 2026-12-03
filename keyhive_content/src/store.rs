@@ -162,7 +162,8 @@ impl<F: FutureForm, Cr: ContentRef, T, S: CiphertextStore<F, Cr, T>> CiphertextS
 
                 let content_ref = ciphertext.content_ref.clone();
 
-                let opened = match Envelope::<Cr, Vec<u8>>::open(&ciphertext, &key, doc_id) {
+                let opened = match Envelope::<Cr, Vec<u8>>::open(&ciphertext, &key, doc_id.clone())
+                {
                     Ok((envelope, opened_by)) => T::decode(&envelope.plaintext)
                         .map(|plaintext| (plaintext, envelope.ancestors, opened_by))
                         .map_err(ErrorReason::DeserializationFailed),
@@ -522,7 +523,7 @@ mod tests {
             one_ref,
             group_secret_origin_hash,
             BTreeMap::new(),
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
 
@@ -560,7 +561,7 @@ mod tests {
             one_ref,
             origin,
             BTreeMap::new(),
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
         let (two, two_key) = setup(
@@ -568,7 +569,7 @@ mod tests {
             two_ref,
             origin,
             BTreeMap::from_iter([(one_ref, wrong_key.clone())]),
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
         let store = MemoryCiphertextStore::<[u8; 32], String>::new();
@@ -610,7 +611,7 @@ mod tests {
             read_ref,
             origin,
             BTreeMap::from_iter([(parent_ref, parent_key.clone())]),
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
         let (refused, _) = setup(
@@ -618,7 +619,7 @@ mod tests {
             refused_ref,
             origin,
             BTreeMap::new(),
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
         let store = MemoryCiphertextStore::<[u8; 32], String>::new();
@@ -669,7 +670,7 @@ mod tests {
             unpadded_ref,
             group_secret.digest(),
             origin,
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
         // A count of one ancestor, with no ancestor after it.
@@ -678,7 +679,7 @@ mod tests {
             not_envelope_ref,
             group_secret.digest(),
             origin,
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
         let store = MemoryCiphertextStore::<[u8; 32], String>::new();
@@ -718,7 +719,7 @@ mod tests {
             [0u8; 32],
             [9u8; 32].into(),
             BTreeMap::new(),
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
         let store = MemoryCiphertextStore::<[u8; 32], String>::new();
@@ -802,7 +803,7 @@ mod tests {
         let block = Arc::new(
             EncryptedContent::<String, [u8; 32]>::encrypt(
                 &key,
-                doc_id,
+                doc_id.clone(),
                 block_ref,
                 PredecessorRefs::digest(&[]),
                 group_secret.digest(),

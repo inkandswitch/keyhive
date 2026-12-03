@@ -27,7 +27,7 @@ async fn a_group_can_be_emptied_and_refilled() {
     let signer = group.members[0].signer.clone();
     let cgka = &mut group.replicas[0];
 
-    cgka.remove::<Local, _>(owner, NO_CITATIONS, &signer)
+    cgka.remove::<Local, _>(owner.clone(), NO_CITATIONS, &signer)
         .await
         .expect("removing the last member is allowed");
     assert_eq!(
@@ -89,7 +89,7 @@ async fn an_operation_for_another_document_is_refused() {
     let tree_for = |rng: &mut StdRng| {
         Cgka::new(
             TreeId::from(&MemorySigner::generate(rng).0),
-            owner.id,
+            owner.id.clone(),
             ShareKeyMap::new(),
             NoImplicitRemoves,
         )
@@ -97,7 +97,13 @@ async fn an_operation_for_another_document_is_refused() {
     let mut here = tree_for(&mut rng);
     let mut elsewhere = tree_for(&mut rng);
     let founding_add = elsewhere
-        .add::<Local, _>(owner.id, owner.pk, None, NO_CITATIONS, &owner.signer)
+        .add::<Local, _>(
+            owner.id.clone(),
+            owner.pk,
+            None,
+            NO_CITATIONS,
+            &owner.signer,
+        )
         .await
         .expect("creating the add succeeds")
         .expect("the owner is new to the tree");
@@ -134,8 +140,8 @@ async fn add_multiple_adds_each_member() {
 
     cgka.add_multiple::<Local, _>(
         nonempty![
-            (d.id, d.pk, None, NO_CITATIONS),
-            (e.id, e.pk, None, NO_CITATIONS)
+            (d.id.clone(), d.pk, None, NO_CITATIONS),
+            (e.id.clone(), e.pk, None, NO_CITATIONS)
         ],
         &signer,
     )
@@ -157,7 +163,7 @@ async fn the_last_operation_issued_is_the_head_and_is_found_by_its_digest() {
     let cgka = &mut group.replicas[0];
 
     let add = cgka
-        .add::<Local, _>(d.id, d.pk, None, NO_CITATIONS, &signer)
+        .add::<Local, _>(d.id.clone(), d.pk, None, NO_CITATIONS, &signer)
         .await
         .expect("adding a new member succeeds")
         .expect("d is not yet a member");
@@ -169,7 +175,7 @@ async fn the_last_operation_issued_is_the_head_and_is_found_by_its_digest() {
 fn cgka_with_no_operations(owner: &Member) -> Cgka<NoImplicitRemoves> {
     Cgka::new(
         TreeId::from(owner.id.id()),
-        owner.id,
+        owner.id.clone(),
         ShareKeyMap::new(),
         NoImplicitRemoves,
     )
@@ -195,9 +201,15 @@ async fn a_cgka_merges_forks_before_and_after_its_first_operation() {
     cgka.merge(fork);
 
     let mut fork = cgka.fork();
-    fork.add::<Local, _>(owner.id, owner.pk, None, NO_CITATIONS, &owner.signer)
-        .await
-        .expect("the owner can add itself to an empty group");
+    fork.add::<Local, _>(
+        owner.id.clone(),
+        owner.pk,
+        None,
+        NO_CITATIONS,
+        &owner.signer,
+    )
+    .await
+    .expect("the owner can add itself to an empty group");
     cgka.merge(fork);
     assert_eq!(
         cgka.group_size(),
@@ -219,7 +231,7 @@ async fn adding_a_member_changes_the_hash() {
     let before = hash_of(&group.replicas[0]);
 
     let joiner = member(&mut rng);
-    group.add(0, joiner.id, joiner.pk).await;
+    group.add(0, joiner.id.clone(), joiner.pk).await;
 
     assert_ne!(
         hash_of(&group.replicas[0]),
@@ -242,7 +254,7 @@ async fn a_write_rotates_only_when_there_is_no_current_key() {
     assert!(rotation.is_none(), "a write should reuse the current key");
 
     let carol = member(&mut rng);
-    group.add(0, carol.id, carol.pk).await;
+    group.add(0, carol.id.clone(), carol.pk).await;
     let (_, _, rotation) = group.replicas[0]
         .group_secret_for_write::<Local, _, _>(&signer, &mut rng)
         .await
@@ -398,7 +410,7 @@ async fn an_add_whose_signing_fails_does_not_change_the_tree() {
     let (mut group, failing, mut rng) = group_with_a_failing_signer(0x5167_0001).await;
     let fresh = member(&mut rng);
     let result = group.replicas[0]
-        .add::<Local, _>(fresh.id, fresh.pk, None, NO_CITATIONS, &failing)
+        .add::<Local, _>(fresh.id.clone(), fresh.pk, None, NO_CITATIONS, &failing)
         .await;
     assert!(
         matches!(result, Err(CgkaError::SigningError(_))),
@@ -447,14 +459,20 @@ async fn a_first_add_whose_signing_fails_can_be_retried() {
     let mut cgka = cgka_with_no_operations(&owner);
     let failing = FailingSigner(owner.signer.clone());
     let result = cgka
-        .add::<Local, _>(owner.id, owner.pk, None, NO_CITATIONS, &failing)
+        .add::<Local, _>(owner.id.clone(), owner.pk, None, NO_CITATIONS, &failing)
         .await;
     assert!(
         matches!(result, Err(CgkaError::SigningError(_))),
         "{result:?}"
     );
     let retried = cgka
-        .add::<Local, _>(owner.id, owner.pk, None, NO_CITATIONS, &owner.signer)
+        .add::<Local, _>(
+            owner.id.clone(),
+            owner.pk,
+            None,
+            NO_CITATIONS,
+            &owner.signer,
+        )
         .await
         .expect("the add succeeds");
     assert!(retried.is_some(), "the retried add created no operation");

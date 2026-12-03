@@ -14,6 +14,7 @@ use crate::{
     transact::{fork::Fork, merge::Merge},
     util::content_addressed_map::CaMap,
 };
+use dupe::Dupe;
 use future_form::FutureForm;
 use id::IndividualId;
 use keyhive_codec::{
@@ -119,12 +120,12 @@ impl IndividualState {
     }
 
     pub fn id(&self) -> IndividualId {
-        self.id
+        self.id.dupe()
     }
 
     #[instrument(skip(self), fields(indie_id = %self.id))]
     pub fn receive_prekey_op(&mut self, op: op::KeyOp) -> Result<(), ReceivePrekeyOpError> {
-        if op.issuer() != Identifier::from(self.id) {
+        if op.issuer() != Identifier::from(self.id.dupe()) {
             return Err(ReceivePrekeyOpError::IncorrectSigner);
         }
 
@@ -322,11 +323,11 @@ impl<KH> Individual<KH> {
     }
 
     pub fn id(&self) -> Identifier {
-        self.id.into()
+        self.id.dupe().into()
     }
 
     pub fn individual_id(&self) -> IndividualId {
-        self.id
+        self.id.dupe()
     }
 }
 
@@ -348,14 +349,14 @@ where
         if self.id == self.keyhive.id() {
             return self.keyhive.active().pick_prekey(doc).await;
         }
-        let state = self.keyhive.individual_state(self.id).await?;
+        let state = self.keyhive.individual_state(self.id.dupe()).await?;
         let prekey = state.lock().await.pick_prekey(doc).copied();
         prekey
     }
 
     /// The prekeys this replica holds for this individual.
     pub async fn prekeys(&self) -> HashSet<ShareKey> {
-        match self.keyhive.individual_state(self.id).await {
+        match self.keyhive.individual_state(self.id.dupe()).await {
             Some(state) => state.lock().await.prekeys().clone(),
             None => HashSet::new(),
         }
@@ -363,7 +364,7 @@ where
 
     /// Every prekey operation this replica holds for this individual.
     pub async fn prekey_ops(&self) -> CaMap<KeyOp> {
-        match self.keyhive.individual_state(self.id).await {
+        match self.keyhive.individual_state(self.id.dupe()).await {
             Some(state) => state.lock().await.prekey_ops().clone(),
             None => CaMap::new(),
         }
@@ -406,6 +407,7 @@ fn uniform_index(seed: &[u8], len: usize) -> Option<usize> {
 mod tests {
     use super::*;
     use crate::principal::individual::op::{add_key::AddKeyOp, rotate_key::RotateKeyOp};
+    use dupe::Dupe;
     use keyhive_crypto::{
         share_key::ShareSecretKey, signer::memory::MemorySigner, verified::Verified,
     };
@@ -507,7 +509,7 @@ mod tests {
         let backward = build(&(0..12).rev().collect::<Vec<_>>());
         for _ in 0..32 {
             let d = doc();
-            assert_eq!(forward.pick_prekey(d), backward.pick_prekey(d));
+            assert_eq!(forward.pick_prekey(d.dupe()), backward.pick_prekey(d));
         }
     }
 

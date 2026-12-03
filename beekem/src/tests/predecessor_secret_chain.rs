@@ -53,7 +53,12 @@ fn added_to_chain(op: &Verified<CgkaOperation>, hash: &Digest<CgkaOperation>) ->
 fn view_of(source: &Cgka<NoImplicitRemoves>, member: &Member) -> Cgka<NoImplicitRemoves> {
     let mut sks = ShareKeyMap::new();
     sks.insert(member.pk, member.sk.clone());
-    let mut view = Cgka::new(source.doc_id, member.id, sks, NoImplicitRemoves);
+    let mut view = Cgka::new(
+        source.doc_id.clone(),
+        member.id.clone(),
+        sks,
+        NoImplicitRemoves,
+    );
     view.apply_batches(&source.ops().unwrap()).unwrap();
     view
 }
@@ -68,7 +73,7 @@ async fn with_entries(
         panic!("an update should be an Update op")
     };
     let rebuilt = CgkaOperation {
-        doc_id: op.payload().doc_id,
+        doc_id: op.payload().doc_id.clone(),
         predecessors: op.payload().predecessors.clone(),
         change: CgkaChange::Update {
             new_path: new_path.clone(),
@@ -93,7 +98,7 @@ async fn carol_updates_without_bobs_secret(
     let mut group = Group::new(2, rng).await;
     let alice_op1_hash = group.rotate(0, rng).await.digest();
     let carol = member(rng);
-    group.add(0, carol.id, carol.pk).await;
+    group.add(0, carol.id.clone(), carol.pk).await;
     let bob_op = group.rotate(1, rng).await;
     group.deliver(&bob_op, &[0]);
 
@@ -151,9 +156,9 @@ fn an_update_chains_an_ancestor_an_earlier_update_could_not() {
 fn the_traversal_ignores_an_entry_whose_secret_is_not_its_updates() {
     for_each_seed(|mut rng| async move {
         let mut group = Group::new(2, &mut rng).await;
-        let doc_id = group.replicas[0].doc_id;
+        let doc_id = group.replicas[0].doc_id.clone();
         let alice_signer = group.members[0].signer.clone();
-        let bob_id = group.members[1].id;
+        let bob_id = group.members[1].id.clone();
         let bob_pk = group.members[1].pk;
         let bob_sk = group.members[1].sk.clone();
         let alice = &mut group.replicas[0];
@@ -231,7 +236,7 @@ fn a_forged_entry_does_not_chain_the_update_it_refers_to() {
             .root_secrets
             .get(&genuine.digest())
             .expect("the author records the secret its own update produced");
-        let doc_id = group.replicas[0].doc_id;
+        let doc_id = group.replicas[0].doc_id.clone();
         let forged = with_entries(
             &group.members[2].signer,
             &genuine,
@@ -269,7 +274,7 @@ fn an_invitation_leaves_out_an_update_already_in_the_chain() {
         let op2_hash = group.rotate(0, &mut rng).await.digest();
 
         let invitee = member(&mut rng);
-        let add = group.add(0, invitee.id, invitee.pk).await;
+        let add = group.add(0, invitee.id.clone(), invitee.pk).await;
         let CgkaChange::Add { invitation, .. } = &add.payload().change else {
             panic!("an add should be an Add op")
         };
@@ -308,7 +313,7 @@ async fn carol_added_after_three_updates(
         updates.push((op_hash, secret));
     }
     let carol = member(rng);
-    group.add(0, carol.id, carol.pk).await;
+    group.add(0, carol.id.clone(), carol.pk).await;
     let carol_cgka = view_of(&group.replicas[0], &carol);
     (carol, carol_cgka, updates)
 }

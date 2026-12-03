@@ -3,6 +3,7 @@
 //! cargo bench --bench bench_ingest --features test_utils
 
 use divan::{counter::ItemsCount, Bencher};
+use dupe::Dupe;
 use keyhive_core::{event::static_event::StaticEvent, test_utils::make_simple_keyhive};
 use keyline::power::Power;
 use nonempty::nonempty;
@@ -29,7 +30,7 @@ async fn generate_events(n_peers: usize, n_docs: usize) -> Vec<StaticEvent<[u8; 
 
         for doc_id in &docs {
             alice
-                .add_member(peer_id, *doc_id, Power::Edit)
+                .add_member(peer_id.dupe(), doc_id.clone(), Power::Edit)
                 .await
                 .unwrap();
         }

@@ -1,10 +1,10 @@
-use keyhive_crypto::signer::SigningKey;
+use dupe::Dupe;
 use keyhive_core::{
     content::heads::ContentHeads,
     event::{static_event::StaticEvent, Event},
     test_utils::TestContext,
 };
-use keyhive_crypto::{identifier::Identifier, verified::Verified};
+use keyhive_crypto::{identifier::Identifier, signer::SigningKey, verified::Verified};
 use keyline::{
     certificate::Certificate, delegation::Delegation, power::Power::Read, revocation::Revocation,
 };
@@ -25,7 +25,7 @@ async fn a_revocation_issued_by_an_outsider_does_not_deadlock_the_receiver() -> 
     let alice = ctx.individual("alice").await?;
     let bob = ctx.individual("bob").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(bob.id(), design_doc, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
 
     // An outsider, holding no power over the document, delegates and revokes.
     let outsider_key = SigningKey::from_seed(&[9u8; 32].into());

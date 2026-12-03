@@ -14,14 +14,16 @@ use crate::{
     treemath::TreeNodeIndex,
 };
 use alloc::{collections::BTreeMap, vec::Vec};
-use keyhive_crypto::signer::SigningKey;
 use keyhive_codec::{
     error::DecodeError,
     laws::{canonical_near, round_trip, stream},
     prefixed::encode_bytes,
     traits::{Decode, Encode, StreamDecode},
 };
-use keyhive_crypto::share_key::{ShareKey, ShareSecretKey};
+use keyhive_crypto::{
+    share_key::{ShareKey, ShareSecretKey},
+    signer::SigningKey,
+};
 use rand::{rngs::StdRng, SeedableRng};
 
 /// The share key from seed `n`.

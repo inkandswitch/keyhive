@@ -62,9 +62,9 @@ mod tests {
     use super::*;
     use crate::{
         identifier::Identifier,
+        signer::SigningKey,
         verified::{Signed, Verified, VerifyError},
     };
-    use crate::signer::SigningKey;
     use keyhive_codec::encoded::Encoded;
 
     /// Stands in for any other kind: its decoder accepts whatever bytes it is
@@ -128,7 +128,7 @@ mod tests {
                 let as_other = Signed::<Other>::new(
                     signed.issuer(),
                     Encoded::from_bytes_unchecked(payload.clone()),
-                    *signed.signature(),
+                    signed.signature().clone(),
                 );
                 assert_eq!(as_other.verify().err(), Some(VerifyError::BadSignature));
             });

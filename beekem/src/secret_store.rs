@@ -80,7 +80,7 @@ impl SecretStore {
     ) -> Option<ShareSecretKey> {
         self.sk.values().find_map(|encrypted| {
             let plaintext = sks
-                .try_decrypt_encryption(doc_id, self.encrypter_pk, encrypted)
+                .try_decrypt_encryption(doc_id.clone(), self.encrypter_pk, encrypted)
                 .ok()?;
             ShareSecretKey::try_from_slice(&plaintext)
         })
@@ -97,7 +97,11 @@ impl SecretStore {
     ) -> Option<ShareSecretKey> {
         self.sk
             .values()
-            .find_map(|encrypted| encrypted.try_encrypter_decrypt(doc_id, child_sk).ok())
+            .find_map(|encrypted| {
+                encrypted
+                    .try_encrypter_decrypt(doc_id.clone(), child_sk)
+                    .ok()
+            })
             .and_then(|plaintext| ShareSecretKey::try_from_slice(&plaintext))
     }
 

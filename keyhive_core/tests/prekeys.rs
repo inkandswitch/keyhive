@@ -1,5 +1,6 @@
 //! Expanding and rotating prekeys.
 
+use dupe::Dupe;
 use keyhive_core::test_utils::{PrekeyOp, TestContext, TestResult as Result};
 use keyline::power::Power::Read;
 
@@ -204,12 +205,15 @@ async fn a_member_with_no_live_prekeys_is_delegated_but_not_added_to_the_cgka_gr
         alice.receive_prekey_op(&op).await?;
     }
     let carol_id = Identifier::try_from(carol.verifying_key())?;
-    assert!(ctx.prekeys_of(&alice, carol_id.into()).await?.is_empty());
+    assert!(ctx
+        .prekeys_of(&alice, carol_id.dupe().into())
+        .await?
+        .is_empty());
 
     let doc = ctx.doc(&alice, "doc").await?;
-    let update = alice.add_member(carol_id, doc, Read).await?;
+    let update = alice.add_member(carol_id.dupe(), doc.dupe(), Read).await?;
     assert_eq!(
-        alice.access_for_doc(carol_id, doc).await?,
+        alice.access_for_doc(carol_id.dupe(), doc.dupe()).await?,
         Some(Read),
         "the delegation stands"
     );

@@ -1,5 +1,6 @@
 //! The delegation value, its properties, and what distinguishes two of them.
 
+use dupe::Dupe;
 use keyhive_core::test_utils::{AddMemberUpdateExt, TestContext, TestResult as Result};
 use keyline::power::Power::{Admin, Edit, Read};
 
@@ -33,15 +34,21 @@ async fn delegations_differing_in_any_field_are_distinct() -> Result<()> {
     let notes = ctx.doc(&alice, "notes").await?;
 
     let to_bob = alice
-        .add_member(bob.id(), design_doc, Read)
+        .add_member(bob.id(), design_doc.dupe(), Read)
         .await?
         .summary();
     let to_carol = alice
-        .add_member(carol.id(), design_doc, Read)
+        .add_member(carol.id(), design_doc.dupe(), Read)
         .await?
         .summary();
-    let other_doc = alice.add_member(bob.id(), notes, Read).await?.summary();
-    let other_level = alice.add_member(carol.id(), notes, Admin).await?.summary();
+    let other_doc = alice
+        .add_member(bob.id(), notes.dupe(), Read)
+        .await?
+        .summary();
+    let other_level = alice
+        .add_member(carol.id(), notes.dupe(), Admin)
+        .await?
+        .summary();
 
     let all = [&to_bob, &to_carol, &other_doc, &other_level];
     for (i, a) in all.iter().enumerate() {
@@ -72,15 +79,20 @@ async fn a_delegation_keeps_its_identity_as_the_graph_grows() -> Result<()> {
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
     let to_bob = alice
-        .add_member(bob.id(), design_doc, Edit)
+        .add_member(bob.id(), design_doc.dupe(), Edit)
         .await?
         .summary();
 
-    alice.add_member(carol.id(), design_doc, Read).await?;
-    ctx.encrypt(&alice, design_doc, b"some content").await?;
-    alice.revoke_member(carol.id(), true, design_doc).await?;
+    alice
+        .add_member(carol.id(), design_doc.dupe(), Read)
+        .await?;
+    ctx.encrypt(&alice, design_doc.dupe(), b"some content")
+        .await?;
+    alice
+        .revoke_member(carol.id(), true, design_doc.dupe())
+        .await?;
 
-    let for_design_doc = ctx.delegations_for(&alice, design_doc).await?;
+    let for_design_doc = ctx.delegations_for(&alice, design_doc.dupe()).await?;
     assert!(
         for_design_doc.contains(&to_bob),
         "bob's delegation should be unchanged: {to_bob:?} is not in {for_design_doc:?}"

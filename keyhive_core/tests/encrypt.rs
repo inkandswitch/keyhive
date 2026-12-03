@@ -1,3 +1,4 @@
+use dupe::Dupe;
 use future_form::Local;
 use std::collections::HashMap;
 
@@ -86,11 +87,17 @@ async fn test_dual_instance_log_based_sync() -> TestResult {
         .receive_contact_card(&bob.get_existing_contact_card().await)
         .await?;
     let doc_id = alice.generate_doc(vec![], nonempty![init_hash]).await?;
-    alice.add_member(bob_id, doc_id, Power::Read).await?;
-    alice.revoke_member(bob_id, true, doc_id).await?;
-    alice.add_member(bob_id, doc_id, Power::Read).await?;
+    alice
+        .add_member(bob_id.dupe(), doc_id.dupe(), Power::Read)
+        .await?;
+    alice
+        .revoke_member(bob_id.dupe(), true, doc_id.dupe())
+        .await?;
+    alice
+        .add_member(bob_id.dupe(), doc_id.dupe(), Power::Read)
+        .await?;
 
-    alice.force_pcs_update(doc_id).await?;
+    alice.force_pcs_update(doc_id.dupe()).await?;
 
     // The second instance holds the first's secrets, including the leaf it just rotated,
     // like two clients sharing storage.
@@ -115,7 +122,7 @@ async fn test_dual_instance_log_based_sync() -> TestResult {
 
     // The second instance writes.
     let encrypted = alice_worker
-        .try_encrypt_content(doc_id, &init_hash, &[], &init_content)
+        .try_encrypt_content(doc_id.dupe(), &init_hash, &[], &init_content)
         .await?;
 
     // What the sync protocol would send: the second instance's events, from its log.

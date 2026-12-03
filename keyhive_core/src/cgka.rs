@@ -16,6 +16,7 @@ use beekem::{
     operation::{CgkaBatch, CgkaChange, CgkaOperation, CitationId},
     pcs_key::PcsKey,
 };
+use dupe::Dupe;
 use future_form::FutureForm;
 use keyhive_content::{
     application_secret::{ApplicationSecret, GroupSecret},
@@ -279,9 +280,10 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
         op: Arc<Verified<CgkaOperation>>,
         sk: &ShareSecretKey,
     ) -> Result<bool, CgkaError> {
-        let CgkaChange::Add { added_id, pk, .. } = op.payload().change else {
+        let CgkaChange::Add { added_id, pk, .. } = &op.payload().change else {
             return Err(CgkaError::UnexpectedInviteOperation);
         };
+        let (added_id, pk) = (added_id.clone(), *pk);
         // Don't merge an op we already have.
         if self.op(&op.digest()).is_some() {
             return Ok(false);
@@ -337,6 +339,7 @@ impl AllCgkaOps {
 mod tests {
     use super::*;
     use beekem::{cgka::NoImplicitRemoves, predecessors::Predecessors};
+    use dupe::Dupe;
     use keyhive_crypto::signer::memory::MemorySigner;
     use rand::{rand_core::UnwrapErr, rngs::SysRng};
 
@@ -345,15 +348,19 @@ mod tests {
         let mut csprng = UnwrapErr(SysRng);
         let signer = MemorySigner::generate(&mut csprng);
         let doc_id = DocumentId::generate(&mut csprng);
-        let owner = IndividualId::from(MemberId::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng)));
-        let mut cgka = Cgka::new(doc_id, owner, ShareKeyMap::new(), NoImplicitRemoves);
+        let owner = IndividualId::from(MemberId::from(
+            &keyhive_crypto::signer::generate_signing_key(&mut csprng),
+        ));
+        let mut cgka = Cgka::new(doc_id.dupe(), owner, ShareKeyMap::new(), NoImplicitRemoves);
         let invitee_sk = ShareSecretKey::generate(&mut csprng);
         let invite = Verified::sign_sync(
             &CgkaOperation {
                 doc_id: TreeId::from(doc_id),
                 predecessors: Predecessors::from([Digest::from([9u8; 32])]),
                 change: CgkaChange::Add {
-                    added_id: MemberId::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng)),
+                    added_id: MemberId::from(&keyhive_crypto::signer::generate_signing_key(
+                        &mut csprng,
+                    )),
                     pk: invitee_sk.share_key(),
                     invitation: None,
                     key_proof: None,

@@ -396,7 +396,10 @@ mod tests {
             (doc(1), Ok(plaintext)),
             (doc(2), Err(chacha20poly1305::Error)),
         ] {
-            assert_eq!(sealed.try_encrypter_decrypt(tree, &encrypter), expected);
+            assert_eq!(
+                sealed.try_encrypter_decrypt(tree.clone(), &encrypter),
+                expected
+            );
             assert_eq!(
                 sealed.try_paired_decrypt(tree, &paired, &encrypter.share_key()),
                 expected

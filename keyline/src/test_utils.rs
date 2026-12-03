@@ -35,7 +35,7 @@ use keyhive_crypto::{
 ///
 /// Derefs to the payload, so fixtures and oracles read `d.audience` and
 /// `d.issuer` alike.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Issued<T> {
     pub issuer: Identifier,
     pub payload: T,
@@ -114,8 +114,8 @@ impl<W> Statement<W> {
     /// Who will sign it.
     pub fn issuer(&self) -> Identifier {
         match self {
-            Statement::Delegation(d) => d.issuer,
-            Statement::Revocation(r) => r.issuer,
+            Statement::Delegation(d) => d.issuer.clone(),
+            Statement::Revocation(r) => r.issuer.clone(),
         }
     }
 
@@ -167,7 +167,7 @@ pub fn assume_verified<W: Encode + Decode, X: Into<Statement<W>>>(
 ) -> VerifiedCertificate<W> {
     fn assume<T: Signable>(issued: &Issued<T>) -> Verified<T> {
         Verified::assume(Signed::new(
-            issued.issuer,
+            issued.issuer.clone(),
             issued.payload.encode(),
             Signature::from_bytes([0u8; Signature::LEN]),
         ))

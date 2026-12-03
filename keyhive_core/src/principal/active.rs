@@ -97,7 +97,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
         prekey_state.extend(ops);
 
         Ok(Self {
-            id,
+            id: id.dupe(),
             individual: Arc::new(Mutex::new(IndividualState {
                 id,
                 prekeys: prekey_state.build(),
@@ -112,7 +112,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
 
     /// This individual's [`IndividualId`].
     pub fn id(&self) -> IndividualId {
-        self.id
+        self.id.dupe()
     }
 
     /// The underlying [`IndividualState`].
@@ -316,7 +316,7 @@ impl<F: FutureForm, S: AsyncSigner<F> + Clone, T: ContentRef, L: PrekeyListener<
         Self {
             signer: self.signer.clone(),
             key_pairs: self.key_pairs.clone(),
-            id: self.id,
+            id: self.id.dupe(),
             individual: self.individual.clone(),
             listener: self.listener.clone(),
             _phantom: PhantomData,
@@ -361,7 +361,7 @@ where
 
     fn fork(&self) -> Self::Forked {
         Active {
-            id: self.id,
+            id: self.id.dupe(),
             signer: self.signer.clone(),
             key_pairs: self.key_pairs.clone(),
             individual: self.individual.clone(),

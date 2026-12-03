@@ -10,13 +10,13 @@ use keyhive_codec::{
 use keyhive_crypto::{identifier::Identifier, signer::SigningKey, verifiable::Verifiable};
 
 /// A group member: the individual at a leaf of the tree.
-#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct MemberId(Identifier);
 
 impl MemberId {
     /// The member's key.
     pub fn id(&self) -> Identifier {
-        self.0
+        self.0.clone()
     }
 
     pub fn to_bytes(&self) -> [u8; Identifier::LEN] {
@@ -49,7 +49,7 @@ impl fmt::Display for MemberId {
 
 impl Verifiable for MemberId {
     fn verifying_key(&self) -> Identifier {
-        self.0
+        self.0.clone()
     }
 }
 
@@ -97,13 +97,13 @@ impl<'a> arbitrary::Arbitrary<'a> for MemberId {
 }
 
 /// A tree's document.
-#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TreeId(Identifier);
 
 impl TreeId {
     /// The document's key.
     pub fn id(&self) -> Identifier {
-        self.0
+        self.0.clone()
     }
 
     pub fn to_bytes(&self) -> [u8; Identifier::LEN] {
@@ -136,7 +136,7 @@ impl fmt::Display for TreeId {
 
 impl Verifiable for TreeId {
     fn verifying_key(&self) -> Identifier {
-        self.0
+        self.0.clone()
     }
 }
 
@@ -207,12 +207,12 @@ mod tests {
 
             let member = MemberId::from(&key);
             assert_eq!(member.verifying_key(), id);
-            assert_eq!(Identifier::from(member), id);
-            assert_eq!(MemberId::from(id), member);
+            assert_eq!(Identifier::from(member.clone()), id);
+            assert_eq!(MemberId::from(id.clone()), member);
 
             let tree = TreeId::from(&key);
             assert_eq!(tree.verifying_key(), id);
-            assert_eq!(Identifier::from(tree), id);
+            assert_eq!(Identifier::from(tree.clone()), id);
             assert_eq!(TreeId::from(id), tree);
         });
     }
