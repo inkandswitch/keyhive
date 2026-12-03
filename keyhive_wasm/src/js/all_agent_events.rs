@@ -32,41 +32,41 @@ pub struct JsAllAgentEvents {
 impl JsAllAgentEvents {
     #[wasm_bindgen(getter)]
     pub fn events(&self) -> js_sys::Map {
-        self.events.clone()
+        self.events.dupe()
     }
 
     #[wasm_bindgen(getter, js_name = membershipSources)]
     pub fn membership_sources(&self) -> js_sys::Map {
-        self.membership_sources.clone()
+        self.membership_sources.dupe()
     }
 
     #[wasm_bindgen(getter)]
     pub fn explanations(&self) -> js_sys::Map {
-        self.explanations.clone()
+        self.explanations.dupe()
     }
 
     #[wasm_bindgen(getter, js_name = agentMembershipSources)]
     pub fn agent_membership_sources(&self) -> js_sys::Map {
-        self.agent_membership_sources.clone()
+        self.agent_membership_sources.dupe()
     }
 
     #[wasm_bindgen(getter, js_name = prekeySources)]
     pub fn prekey_sources(&self) -> js_sys::Map {
-        self.prekey_sources.clone()
+        self.prekey_sources.dupe()
     }
 
     #[wasm_bindgen(getter, js_name = agentPrekeySources)]
     pub fn agent_prekey_sources(&self) -> js_sys::Map {
-        self.agent_prekey_sources.clone()
+        self.agent_prekey_sources.dupe()
     }
 
     #[wasm_bindgen(getter, js_name = cgkaSources)]
     pub fn cgka_sources(&self) -> js_sys::Map {
-        self.cgka_sources.clone()
+        self.cgka_sources.dupe()
     }
 
     #[wasm_bindgen(getter, js_name = agentCgkaSources)]
     pub fn agent_cgka_sources(&self) -> js_sys::Map {
-        self.agent_cgka_sources.clone()
+        self.agent_cgka_sources.dupe()
     }
 }

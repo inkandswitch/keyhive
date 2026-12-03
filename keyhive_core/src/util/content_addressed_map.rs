@@ -1,3 +1,4 @@
+use dupe::Dupe;
 use crate::transact::{fork::Fork, merge::Merge};
 use keyhive_crypto::digest::Digest;
 use std::{
@@ -217,7 +218,7 @@ mod tests {
                 .chain(values.iter().copied())
                 .map(Value)
                 .collect();
-            let clone = map.clone();
+            let clone = map.dupe();
             assert_eq!(clone, map);
             assert!(clone
                 .iter()

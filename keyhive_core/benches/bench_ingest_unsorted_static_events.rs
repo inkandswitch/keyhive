@@ -30,7 +30,7 @@ async fn generate_events(n_peers: usize, n_docs: usize) -> Vec<StaticEvent<[u8; 
 
         for doc_id in &docs {
             alice
-                .add_member(peer_id.dupe(), doc_id.clone(), Power::Edit)
+                .add_member(peer_id.dupe(), doc_id.dupe(), Power::Edit)
                 .await
                 .unwrap();
         }
@@ -64,7 +64,7 @@ fn ingest_unsorted_static_events(bencher: Bencher, (n_peers, n_docs): (usize, us
 
     bencher
         .counter(ItemsCount::new(event_count))
-        .with_inputs(|| events.clone())
+        .with_inputs(|| events.dupe())
         .bench_local_values(|events| {
             rt.block_on(async {
                 let dest = make_simple_keyhive().await.unwrap();

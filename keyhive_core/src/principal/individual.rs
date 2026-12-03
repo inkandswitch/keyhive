@@ -116,7 +116,7 @@ impl IndividualState {
 
     pub fn contact_card(&self) -> ContactCard {
         let op = self.prekey_state.ops().0.iter().next().unwrap().1;
-        ContactCard::from(Arc::unwrap_or_clone(op.clone()))
+        ContactCard::from(Arc::unwrap_or_clone(op.dupe()))
     }
 
     pub fn id(&self) -> IndividualId {
@@ -223,7 +223,7 @@ impl Encode for IndividualState {
             .prekey_state
             .ops()
             .values()
-            .map(|op| (op.digest(), SignedKeyOp::from(op.as_ref().clone())))
+            .map(|op| (op.digest(), SignedKeyOp::from(op.as_ref().dupe())))
             .collect();
         encode_list(ops.values(), out);
     }

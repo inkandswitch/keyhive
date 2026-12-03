@@ -229,7 +229,7 @@ mod tests {
         let heads: ContentHeads<[u8; 32]> = [[3; 32], [4; 32]].into_iter().collect();
 
         let revocation = Revocation::new(Digest::of(&issuer, &target.encode()))
-            .retaining(BTreeMap::from([(document.dupe(), heads.clone())]));
+            .retaining(BTreeMap::from([(document.dupe(), heads.dupe())]));
         let signed = Verified::sign_sync(&revocation, &key).expect("signed by its issuer");
         let wire = VerifiedCertificate::from(signed)
             .into_certificate()

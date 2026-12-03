@@ -12,12 +12,12 @@ pub struct JsEncryptedContentWithUpdate(pub(crate) EncryptedContentWithUpdate<Js
 impl JsEncryptedContentWithUpdate {
     #[wasm_bindgen(js_name = encryptedContent)]
     pub fn encrypted_content(&self) -> JsEncrypted {
-        self.0.encrypted_content().clone().into()
+        self.0.encrypted_content().dupe().into()
     }
 
     #[wasm_bindgen(js_name = updateOp)]
     pub fn update_op(&self) -> Option<JsSignedCgkaOperation> {
-        self.0.update_op().map(|op| op.clone().into())
+        self.0.update_op().map(|op| op.dupe().into())
     }
 }
 

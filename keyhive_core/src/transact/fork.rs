@@ -3,6 +3,7 @@
 //! Despite living under the `transact` module,
 //! the traits in this module are helpful as a deep clone variant of [`Clone`].
 
+use dupe::Dupe;
 use futures::lock::Mutex;
 use std::{
     cell::RefCell,

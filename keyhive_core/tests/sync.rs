@@ -409,7 +409,7 @@ async fn all_agent_events_agrees_with_the_per_agent_walk() -> Result<()> {
             .values()
         {
             for key_op in key_ops.iter() {
-                let event: Ev = Event::from(key_op.as_ref().clone());
+                let event: Ev = Event::from(key_op.as_ref().dupe());
                 per_agent.insert(*event.digest().raw.as_bytes());
             }
         }

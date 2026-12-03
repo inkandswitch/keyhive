@@ -442,7 +442,7 @@ async fn only_an_archive_in_the_current_format_decodes() -> Result<()> {
     let bytes = alice.into_archive().await?.encode().into_bytes();
     assert_eq!(bytes[..5], *b"KHIV\x04");
 
-    let mut older = bytes.clone();
+    let mut older = bytes.dupe();
     older[4] = 3;
     assert_eq!(
         Archive::<[u8; 32]>::decode(&older),

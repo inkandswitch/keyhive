@@ -1,3 +1,4 @@
+use dupe::Dupe;
 use crate::principal::individual::{
     id::IndividualId,
     op::{KeyOp, SignedKeyOp},
@@ -79,7 +80,7 @@ impl From<ContactCard> for KeyOp {
 
 impl From<&ContactCard> for IndividualState {
     fn from(contact_card: &ContactCard) -> IndividualState {
-        IndividualState::new(contact_card.0.clone())
+        IndividualState::new(contact_card.0.dupe())
     }
 }
 
@@ -133,7 +134,7 @@ mod tests {
         let card = card();
         let bytes = card.to_bytes();
         assert_eq!(&bytes[..4], b"KHT\x00", "a rotation's frame");
-        assert_eq!(ContactCard::from_bytes(&bytes), Ok(card.clone()));
+        assert_eq!(ContactCard::from_bytes(&bytes), Ok(card.dupe()));
         assert_eq!(card.to_hex_string(), hex::bytes_to_hex_string(&bytes));
     }
 

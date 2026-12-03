@@ -336,7 +336,7 @@ async fn adoption_from_a_removed_relay_conveys_no_more_than_relay() -> Result<()
         ))
         .await?;
     alice
-        .receive_certificate(Certificate::Delegation(to_admitted.signed().clone()))
+        .receive_certificate(Certificate::Delegation(to_admitted.signed().dupe()))
         .await?;
 
     alice

@@ -194,7 +194,7 @@ where
     K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
 {
     fn dupe(&self) -> Self {
-        self.clone()
+        self.dupe()
     }
 }
 
@@ -283,7 +283,7 @@ where
     /// A handle on this replica's own individual. To introduce it to a peer,
     /// share a contact card ([`Self::generate_contact_card`]).
     pub fn individual(&self) -> Individual<Self> {
-        Individual::new(self.clone(), self.id())
+        Individual::new(self.dupe(), self.id())
     }
 
     /// Generate a group: the active individual and `coparents` are its admins, by
@@ -1310,7 +1310,7 @@ where
         &self,
         value: &V,
     ) -> Result<Verified<V>, CertificateError> {
-        let signer = { self.active.signer.clone() };
+        let signer = { self.active.signer.dupe() };
         Ok(Verified::sign::<F, S>(value, &signer).await?)
     }
 
@@ -2710,7 +2710,7 @@ where
         let mut digests = HashSet::new();
 
         for key_op in prekeys.values().flatten() {
-            let event: Event<T> = Event::from(key_op.as_ref().clone());
+            let event: Event<T> = Event::from(key_op.as_ref().dupe());
             digests.insert(event.digest());
         }
         for cgka_op in cgka_ops {
@@ -2739,7 +2739,7 @@ where
         for (source_id, key_ops) in all_prekey.ops {
             let mut digests = Vec::with_capacity(key_ops.len());
             for key_op in key_ops {
-                let event: Event<T> = Event::from(key_op.as_ref().clone());
+                let event: Event<T> = Event::from(key_op.as_ref().dupe());
                 let digest = event.digest();
                 digests.push(digest);
                 events.entry(digest).or_insert(event);
@@ -2810,7 +2810,7 @@ where
     /// Any identifier, as this replica knows it: a transient handle, built on
     /// demand.
     pub fn get_principal(&self, id: Identifier) -> Principal<Self> {
-        Principal::new(self.clone(), id)
+        Principal::new(self.dupe(), id)
     }
 
     /// An individual this replica holds prekeys for.
@@ -2818,7 +2818,7 @@ where
     pub async fn get_individual(&self, id: IndividualId) -> Option<Individual<Self>> {
         self.has_individual(id.dupe())
             .await
-            .then(|| Individual::new(self.clone(), id))
+            .then(|| Individual::new(self.dupe(), id))
     }
 
     /// A group: a Keyline subject this replica knows as neither an individual
@@ -2831,7 +2831,7 @@ where
         Ok(self
             .has_group(id.dupe())
             .await?
-            .then(|| Group::new(self.clone(), id)))
+            .then(|| Group::new(self.dupe(), id)))
     }
 
     /// A document this replica holds: it is a member whose creation or
@@ -2840,7 +2840,7 @@ where
     pub async fn get_document(&self, id: DocumentId) -> Option<Document<Self>> {
         self.has_document(id.dupe())
             .await
-            .then(|| Document::new(self.clone(), id))
+            .then(|| Document::new(self.dupe(), id))
     }
 
     pub(crate) async fn individual_state(
@@ -2902,9 +2902,9 @@ where
         // Prekeys are an individual's, whatever else its identifier names.
         // The active individual is in the table too.
         match self.individual_state(IndividualId(id)).await {
-            Some(indie) => indie.lock().await.receive_prekey_op(key_op.clone())?,
+            Some(indie) => indie.lock().await.receive_prekey_op(key_op.dupe())?,
             None => {
-                self.register_individual(IndividualState::new(key_op.clone()))
+                self.register_individual(IndividualState::new(key_op.dupe()))
                     .await;
             }
         }
@@ -4135,7 +4135,7 @@ where
             self.ciphertext_store.clone(),
             Log::new(),
             self.certificates.dupe(),
-            self.csprng.clone(),
+            self.csprng.dupe(),
             false,
         )
         .await
@@ -4961,7 +4961,7 @@ mod tests {
             .into_values()
             .filter(|event| {
                 matches!(event, Event::CgkaOperation(op)
-                    if DocumentId::from(op.payload().doc_id.clone()) == withheld)
+                    if DocumentId::from(op.payload().doc_id.dupe()) == withheld)
             })
             .map(StaticEvent::from)
             .collect();
@@ -5089,7 +5089,7 @@ mod tests {
         send(&alice, &owner, false).await?;
 
         let members = |hive: &TestKeyhive| {
-            let hive = hive.clone();
+            let hive = hive.dupe();
             let doc = doc.dupe();
             async move {
                 hive.cgka_members_for(doc)
@@ -5521,7 +5521,7 @@ mod tests {
         let doc_id = hive.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
         hive.add_member(bob_id, doc_id.dupe(), Power::Read).await?;
 
-        let signer = hive.active.signer.clone();
+        let signer = hive.active.signer.dupe();
         let loaded: TestKeyhive = Keyhive::try_from_archive(
             &hive.into_archive().await?,
             signer,
@@ -5589,7 +5589,7 @@ mod tests {
         let mut archive = hive.into_archive().await?;
         let listing_bob_digest = listing_bob.digest();
         archive.cgka_ops.push(listing_bob);
-        let signer = hive.active.signer.clone();
+        let signer = hive.active.signer.dupe();
         let loaded: TestKeyhive = Keyhive::try_from_archive(
             &archive,
             signer,
@@ -5699,8 +5699,8 @@ mod tests {
         archive
             .cgka_ops
             .retain(|op| !doc_op_digests.contains(&op.digest()));
-        archive.cgka_ops.extend([built_on_it.clone(), invalid_root]);
-        let signer = hive.active.signer.clone();
+        archive.cgka_ops.extend([built_on_it.dupe(), invalid_root]);
+        let signer = hive.active.signer.dupe();
         let loaded: TestKeyhive = Keyhive::try_from_archive(
             &archive,
             signer,
@@ -5755,7 +5755,7 @@ mod tests {
             .certificates
             .retain(|cert| !cited.contains(&citation_of(cert.id())));
 
-        let signer = hive.active.signer.clone();
+        let signer = hive.active.signer.dupe();
         let loaded: TestKeyhive = Keyhive::try_from_archive(
             &archive,
             signer,
@@ -5797,11 +5797,11 @@ mod tests {
                 [0; keyhive_crypto::signature::Signature::LEN],
             ),
         ));
-        archive.pending_events.extend([genuine.clone(), forged]);
+        archive.pending_events.extend([genuine.dupe(), forged]);
 
         let loaded: TestKeyhive = Keyhive::try_from_archive(
             &archive,
-            hive.active.signer.clone(),
+            hive.active.signer.dupe(),
             Arc::new(Mutex::new(MemoryCiphertextStore::new())),
             NoListener,
             MemoryKeyline::new(),
@@ -5844,8 +5844,8 @@ mod tests {
         let store = Arc::new(Mutex::new(MemoryCiphertextStore::<[u8; 32], String>::new()));
         let hive: Keyhive<Sendable, MemorySigner, [u8; 32], String, _, NoListener, _, _> =
             Keyhive::generate(
-                sk.clone(),
-                store.clone(),
+                sk.dupe(),
+                store.dupe(),
                 NoListener,
                 MemoryKeyline::new(),
                 UnwrapErr(SysRng),
@@ -5856,7 +5856,7 @@ mod tests {
         let indie = IndividualState::generate::<Sendable, _, _>(&indie_sk, &mut csprng).await?;
         let indie_id = indie.id();
 
-        hive.register_individual(indie.clone()).await;
+        hive.register_individual(indie.dupe()).await;
         hive.generate_group(vec![indie_id.dupe().into()]).await?;
         hive.generate_doc(vec![indie_id.into()], nonempty![[1u8; 32], [2u8; 32]])
             .await?;
@@ -5963,8 +5963,8 @@ mod tests {
         let store = Arc::new(Mutex::new(MemoryCiphertextStore::<[u8; 32], String>::new()));
         let kh: Keyhive<Sendable, MemorySigner, [u8; 32], String, _, NoListener, _, _> =
             Keyhive::generate(
-                sk.clone(),
-                store.clone(),
+                sk.dupe(),
+                store.dupe(),
                 NoListener,
                 MemoryKeyline::new(),
                 UnwrapErr(SysRng),
@@ -5973,7 +5973,7 @@ mod tests {
 
         let indie_sk = MemorySigner::generate(&mut csprng);
         let indie = IndividualState::generate::<Sendable, _, _>(&indie_sk, &mut csprng).await?;
-        kh.register_individual(indie.clone()).await;
+        kh.register_individual(indie.dupe()).await;
         let doc_id = kh.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
 
         // Delegate to an individual and then revoke
@@ -6182,7 +6182,7 @@ mod tests {
         // Now add bob to alices document using the new op
         let add_op = KeyOp::Add(add_bob_op);
         let bob_on_alice = IndividualState::new(add_op.dupe());
-        assert!(alice.register_individual(bob_on_alice.clone()).await);
+        assert!(alice.register_individual(bob_on_alice.dupe()).await);
         let bob_on_alice_id = bob_on_alice.id();
         alice
             .add_member(bob_on_alice_id.dupe(), doc, Power::Read)
@@ -6208,7 +6208,7 @@ mod tests {
             .await
             .unwrap();
         let bob_on_charlie = IndividualState::new(KeyOp::Rotate(rotate_op));
-        assert!(charlie.register_individual(bob_on_charlie.clone()).await);
+        assert!(charlie.register_individual(bob_on_charlie.dupe()).await);
         let bob_on_charlie_id = bob_on_charlie.id();
         charlie
             .add_member(bob_on_charlie_id.dupe(), doc2, Power::Read)
@@ -6240,10 +6240,10 @@ mod tests {
             .await
             .unwrap();
 
-        let bob_on_alice_for_delegation = IndividualState::new(KeyOp::Add(bob_add_op.clone()));
+        let bob_on_alice_for_delegation = IndividualState::new(KeyOp::Add(bob_add_op.dupe()));
         assert!(
             alice
-                .register_individual(bob_on_alice_for_delegation.clone())
+                .register_individual(bob_on_alice_for_delegation.dupe())
                 .await
         );
         let bob_id = bob_on_alice_for_delegation.id();
@@ -6303,7 +6303,7 @@ mod tests {
         bob_individual.receive_prekey_op(KeyOp::Rotate(bob_rot1))?;
         bob_individual.receive_prekey_op(KeyOp::Rotate(bob_rot2))?;
         let bob_indie = bob_individual;
-        assert!(alice.register_individual(bob_indie.clone()).await);
+        assert!(alice.register_individual(bob_indie.dupe()).await);
         let bob_id = bob_indie.id();
 
         let carol_add_op = carol.expand_prekeys().await?;
@@ -6313,7 +6313,7 @@ mod tests {
         let mut carol_individual = IndividualState::new(KeyOp::Add(carol_add_op));
         carol_individual.receive_prekey_op(KeyOp::Rotate(carol_rot1))?;
         let carol_indie = carol_individual;
-        assert!(alice.register_individual(carol_indie.clone()).await);
+        assert!(alice.register_individual(carol_indie.dupe()).await);
         let carol_id = carol_indie.id();
 
         // Dan is known only by a contact card.
@@ -6330,7 +6330,7 @@ mod tests {
         eve_individual.receive_prekey_op(KeyOp::Rotate(eve_rot2))?;
         eve_individual.receive_prekey_op(KeyOp::Rotate(eve_rot3))?;
         let eve_indie = eve_individual;
-        assert!(alice.register_individual(eve_indie.clone()).await);
+        assert!(alice.register_individual(eve_indie.dupe()).await);
         let eve_id = eve_indie.id();
 
         // Frank: registered but not added to any doc or group, with extra ops
@@ -6341,7 +6341,7 @@ mod tests {
             .await?;
         let frank_rot2 = frank.rotate_prekey(frank_rot1.payload().new).await?;
         let frank_indie = IndividualState::new(KeyOp::Add(frank_add_op));
-        assert!(alice.register_individual(frank_indie.clone()).await);
+        assert!(alice.register_individual(frank_indie.dupe()).await);
         let frank_id = frank_indie.id();
         // Receive additional prekey ops after registration
         alice.receive_prekey_op(&KeyOp::Rotate(frank_rot1)).await?;
@@ -6532,7 +6532,7 @@ mod tests {
         let indie_sk = MemorySigner::generate(&mut UnwrapErr(SysRng));
         let indie =
             IndividualState::generate::<Sendable, _, _>(&indie_sk, &mut UnwrapErr(SysRng)).await?;
-        hive.register_individual(indie.clone()).await;
+        hive.register_individual(indie.dupe()).await;
         hive.add_member(indie.id(), group.dupe(), Power::Read)
             .await?;
         hive.revoke_member(indie.id(), false, group).await?;
@@ -6585,8 +6585,8 @@ mod tests {
         };
         // Twice as many of the active identity's as anyone else's, so that
         // counting the wrong side changes every `_by_active` count.
-        let mine = pending_from.clone()(&hive.active.signer)?;
-        let mine_again = pending_from.clone()(&hive.active.signer)?;
+        let mine = pending_from.dupe()(&hive.active.signer)?;
+        let mine_again = pending_from.dupe()(&hive.active.signer)?;
         let theirs = pending_from(&MemorySigner::generate(&mut UnwrapErr(SysRng)))?;
         hive.pending_events.lock().await.extend(
             mine.into_iter()
@@ -7101,7 +7101,7 @@ mod tests {
         let alice = alice_indie;
 
         {
-            trunk.lock().await.register_individual(alice.clone()).await;
+            trunk.lock().await.register_individual(alice.dupe()).await;
             trunk
                 .lock()
                 .await

@@ -26,11 +26,11 @@ impl JsChangeId {
 
     #[wasm_bindgen(js_name = toBytes)]
     pub fn to_bytes(&self) -> Vec<u8> {
-        self.0.clone()
+        self.0.dupe()
     }
 
     pub(crate) fn to_base64(&self) -> Base64 {
-        Base64::from_vec(self.0.clone())
+        Base64::from_vec(self.0.dupe())
     }
 
     #[allow(dead_code)]

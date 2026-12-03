@@ -253,7 +253,7 @@ async fn test_concurrent_cgka_adds_merge_correctly() -> TestResult {
     // Alice adds Carol concurrently with Bob adding Dave.
     let carol = make_simple_keyhive().await?;
     let carol_prekey_op = carol.expand_prekeys().await?;
-    let carol_on_alice = IndividualState::new(KeyOp::Add(carol_prekey_op.clone()));
+    let carol_on_alice = IndividualState::new(KeyOp::Add(carol_prekey_op.dupe()));
     let carol_on_alice_id = carol_on_alice.id();
     assert!(alice.register_individual(carol_on_alice).await);
 
@@ -347,7 +347,7 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
     )
     .await?;
     let bob = Keyhive::<Sendable, _, _, _, _, _, _, _>::generate(
-        bob_signer.clone(),
+        bob_signer.dupe(),
         MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new(),
         NoListener,
         MemoryKeyline::new(),
@@ -357,7 +357,7 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
 
     // Cross-register
     let bob_prekey_op = bob.expand_prekeys().await?;
-    let bob_on_alice = IndividualState::new(KeyOp::Add(bob_prekey_op.clone()));
+    let bob_on_alice = IndividualState::new(KeyOp::Add(bob_prekey_op.dupe()));
     let bob_on_alice_id = bob_on_alice.id();
     assert!(alice.register_individual(bob_on_alice).await);
 
@@ -413,7 +413,7 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
             .add::<Sendable, _>(
                 bob_active_id,
                 bob_pk,
-                Some(KeyOp::Add(bob_prekey_op.clone()).to_key_proof()),
+                Some(KeyOp::Add(bob_prekey_op.dupe()).to_key_proof()),
                 [CitationId(bob_founding)].into(),
                 &bob_signer,
             )

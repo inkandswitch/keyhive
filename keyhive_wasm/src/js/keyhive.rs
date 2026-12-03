@@ -108,9 +108,9 @@ impl JsKeyhive {
         tracing::info!("JsKeyhive::init");
         Ok(JsKeyhive(
             Keyhive::generate(
-                signer.clone(),
-                ciphertext_store.clone(),
-                JsEventHandler(event_handler.clone()),
+                signer.dupe(),
+                ciphertext_store.dupe(),
+                JsEventHandler(event_handler.dupe()),
                 MemoryKeyline::new(),
                 UnwrapErr(SysRng),
             )
@@ -184,7 +184,7 @@ impl JsKeyhive {
                     .map(|r| JsIdentifier::from_js_ref(r).0)
                     .collect::<Vec<_>>(),
                 NonEmpty {
-                    head: initial_content_ref_head.clone(),
+                    head: initial_content_ref_head.dupe(),
                     tail: more_initial_content_refs
                         .into_iter()
                         .map(|r| JsChangeId::from_js_ref(&r))
@@ -342,7 +342,7 @@ impl JsKeyhive {
         decryption.complete.insert(
             0,
             JsDecryptedContent {
-                content_ref: encrypted.0.content_ref.clone(),
+                content_ref: encrypted.0.content_ref.dupe(),
                 content: envelope.plaintext.into(),
                 key,
             },
@@ -610,7 +610,7 @@ impl JsKeyhive {
 
         let events = js_sys::Map::new();
         for (digest, event) in &all.events {
-            let bytes = StaticEvent::from(event.clone()).encode().into_bytes();
+            let bytes = StaticEvent::from(event.dupe()).encode().into_bytes();
             events.set(
                 &js_sys::Uint8Array::from(digest.as_slice()).into(),
                 &js_sys::Uint8Array::from(bytes.as_slice()).into(),
@@ -788,7 +788,7 @@ impl JsKeyhive {
     ) -> Result<(), JsReceiveStaticEventError> {
         init_span!("JsKeyhive::ingest_archive");
         tracing::debug!("JsKeyhive::ingest_archive");
-        self.0.ingest_archive(archive.clone().0).await?;
+        self.0.ingest_archive(archive.dupe().0).await?;
         Ok(())
     }
 

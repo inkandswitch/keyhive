@@ -45,7 +45,7 @@ fn reachable_prekey_ops_for_agent(bencher: Bencher, (n_peers, n_docs): (usize, u
             for _ in 0..PREKEY_ROTATIONS_PER_PEER {
                 let add_op = peer.expand_prekeys().await.unwrap();
                 alice
-                    .receive_prekey_op(&KeyOp::Add(add_op.clone()))
+                    .receive_prekey_op(&KeyOp::Add(add_op.dupe()))
                     .await
                     .unwrap();
 

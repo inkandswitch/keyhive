@@ -99,7 +99,7 @@ impl JsLoadStore {
     ) -> Result<Option<EncryptedContent<Vec<u8>, JsChangeId>>, LoadError> {
         let called = self
             .load
-            .call1(&JsValue::NULL, &id.clone().into())
+            .call1(&JsValue::NULL, &id.dupe().into())
             .map_err(LoadError::threw)?;
         let loaded = JsFuture::from(js_sys::Promise::resolve(&called))
             .await
@@ -137,7 +137,7 @@ impl CiphertextStore<Local, JsChangeId, Vec<u8>> for JsLoadStore {
             match self.load(id).await {
                 Ok(loaded) => Ok(loaded.map(Arc::new)),
                 Err(e) => {
-                    self.failed.borrow_mut().push((id.clone(), e));
+                    self.failed.borrow_mut().push((id.dupe(), e));
                     Ok(None)
                 }
             }
@@ -198,7 +198,7 @@ mod tests {
     /// A `load` that returns `held` for its own `ChangeId` and `otherwise`,
     /// if given, for every other.
     fn load(held: &JsEncrypted, otherwise: Option<&JsEncrypted>) -> js_sys::Function {
-        let (held_ref, held_bytes) = (held.0.content_ref.clone(), held.to_bytes());
+        let (held_ref, held_bytes) = (held.0.content_ref.dupe(), held.to_bytes());
         let other_bytes = otherwise.map(JsEncrypted::to_bytes);
         Closure::<dyn Fn(JsChangeId) -> JsValue>::new(move |id: JsChangeId| {
             match (id == held_ref, &other_bytes) {

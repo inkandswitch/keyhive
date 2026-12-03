@@ -147,7 +147,7 @@ async fn a_block_read_by_a_traversal_from_keys_can_be_referred_to_as_a_predecess
     let envelope = bob.try_decrypt_content(design_doc.dupe(), &head).await?;
     let start: Vec<_> = envelope.ancestors.into_iter().collect();
     let store = MemoryCiphertextStore::new();
-    store.insert(Arc::new(genesis.clone())).await;
+    store.insert(Arc::new(genesis.dupe())).await;
     bob.try_causal_decrypt_from_keys::<Sendable, _, _>(design_doc.dupe(), &start, &store)
         .await
         .map_err(|e| TestError::Other(e.to_string()))?;
@@ -209,7 +209,7 @@ async fn a_key_that_fails_to_decrypt_a_block_is_not_remembered() -> Result<()> {
     let head = ctx.encrypt(&alice, design_doc.dupe(), b"head").await?;
     ctx.sync_all_unsent().await?;
     let store = MemoryCiphertextStore::new();
-    store.insert(Arc::new(head.clone())).await;
+    store.insert(Arc::new(head.dupe())).await;
 
     let walked = bob
         .try_causal_decrypt_from_keys::<Sendable, _, _>(

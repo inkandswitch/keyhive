@@ -752,7 +752,7 @@ async fn a_revocation_by_someone_without_reach_is_inert() -> Result<()> {
         .await?;
     alice
         .receive_static_event(StaticEvent::from(Event::from(Certificate::Revocation(
-            forged.signed().clone(),
+            forged.signed().dupe(),
         ))))
         .await?;
 

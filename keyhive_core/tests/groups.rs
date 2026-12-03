@@ -232,7 +232,7 @@ async fn a_delegation_beyond_the_weakest_link_is_attenuated() -> Result<()> {
         ))
         .await?;
     alice
-        .receive_certificate(Certificate::Delegation(forged.signed().clone()))
+        .receive_certificate(Certificate::Delegation(forged.signed().dupe()))
         .await
         .map_err(|e| TestError::Other(e.to_string()))?;
     assert_eq!(
@@ -638,7 +638,7 @@ async fn adoption_reissues_a_clamped_delegation_at_its_clamped_level() -> Result
         ))
         .await?;
     alice
-        .receive_certificate(Certificate::Revocation(clamp.signed().clone()))
+        .receive_certificate(Certificate::Revocation(clamp.signed().dupe()))
         .await?;
     // Frank's own level is now Edit, so only what eve's grant conveyed gives Read.
     alice.add_member(frank.id(), editors.dupe(), Edit).await?;

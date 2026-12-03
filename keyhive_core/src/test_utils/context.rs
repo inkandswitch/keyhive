@@ -431,9 +431,9 @@ impl TestContext {
     /// events rather than introductions.
     pub async fn individual(&mut self, name: &str) -> TestResult<Instance> {
         let signer = MemorySigner::generate(&mut rand::rand_core::UnwrapErr(rand::rngs::SysRng));
-        let handle = self.add_instance(signer.clone(), name).await?;
+        let handle = self.add_instance(signer.dupe(), name).await?;
         self.signers.insert(handle.id(), signer);
-        self.names.insert(handle.id().into(), handle.name.clone());
+        self.names.insert(handle.id().into(), handle.name.dupe());
         Ok(handle)
     }
 
@@ -446,7 +446,7 @@ impl TestContext {
         // An identity this context already knows keeps the name it arrived with.
         self.names
             .entry(handle.id().into())
-            .or_insert_with(|| handle.name.clone());
+            .or_insert_with(|| handle.name.dupe());
         Ok(handle)
     }
 
@@ -460,7 +460,7 @@ impl TestContext {
             .signers
             .get(&of.id())
             .ok_or_else(|| format!("{:?} was not created by this TestContext", of.name))?
-            .clone();
+            .dupe();
         let handle = self.add_instance(signer, name).await?;
         assert_eq!(handle.id(), of.id());
         Ok(handle)
@@ -513,12 +513,12 @@ impl TestContext {
             .signers
             .get(&identity)
             .ok_or("that archive's identity was not created by this TestContext")?
-            .clone();
+            .dupe();
         let store = Store::new();
         let hive = Keyhive::<Sendable, _, _, _, _, _, _, _>::try_from_archive(
             archive,
             signer,
-            store.clone(),
+            store.dupe(),
             NoListener,
             KeylineStore::new(),
             Arc::new(Mutex::new(rand::rand_core::UnwrapErr(rand::rngs::SysRng))),
@@ -955,7 +955,7 @@ impl TestContext {
         let store = MemoryCiphertextStore::new();
         let hive = Keyhive::generate(
             signer,
-            store.clone(),
+            store.dupe(),
             NoListener,
             KeylineStore::new(),
             rand::rand_core::UnwrapErr(rand::rngs::SysRng),
@@ -1031,14 +1031,14 @@ impl TestContext {
             instance,
             name: name.into(),
         };
-        self.hives.insert(instance, handle.clone());
+        self.hives.insert(instance, handle.dupe());
         Ok(handle)
     }
 }
 
 impl Dupe for Instance {
     fn dupe(&self) -> Self {
-        self.clone()
+        self.dupe()
     }
 }
 

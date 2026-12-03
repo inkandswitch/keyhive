@@ -28,7 +28,7 @@ impl JsIndividualId {
 
     #[wasm_bindgen(js_name = toIdentifier)]
     pub fn to_identifier(&self) -> JsIdentifier {
-        JsIdentifier(Identifier::from(self.0.clone()))
+        JsIdentifier(Identifier::from(self.0.dupe()))
     }
 }
 

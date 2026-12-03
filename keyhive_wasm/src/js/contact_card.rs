@@ -30,7 +30,7 @@ impl JsContactCard {
 
     #[wasm_bindgen(getter)]
     pub fn op(&self) -> JsEvent {
-        JsEvent(Event::from(self.0.op().clone()))
+        JsEvent(Event::from(self.0.op().dupe()))
     }
 
     #[wasm_bindgen(getter)]

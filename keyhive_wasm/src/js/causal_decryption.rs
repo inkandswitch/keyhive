@@ -17,12 +17,12 @@ pub struct JsCausalDecryption {
 impl JsCausalDecryption {
     /// Each block read. Their order is not causal.
     pub fn complete(&self) -> Vec<JsDecryptedContent> {
-        self.complete.clone()
+        self.complete.dupe()
     }
 
     /// Blocks `load` did not provide, each with the key that opens it.
     pub fn next(&self) -> Vec<JsAncestor> {
-        self.next.clone()
+        self.next.dupe()
     }
 
     /// Blocks that could not be read, because `load` failed for the block, the
@@ -32,6 +32,6 @@ impl JsCausalDecryption {
     /// it was provided two keys and one was wrong, or if `load` failed for it
     /// once and gave it another time.
     pub fn failed(&self) -> Vec<JsDecryptFailure> {
-        self.failed.clone()
+        self.failed.dupe()
     }
 }

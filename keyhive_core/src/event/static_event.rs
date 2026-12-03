@@ -247,7 +247,7 @@ mod tests {
             rand::rngs::SysRng,
         )));
         let event: Event<[u8; 32]> = Event::PrekeysExpanded(signed.signed().dupe());
-        let wire = Event32::from(event.clone());
+        let wire = Event32::from(event.dupe());
         let resigned = Event32::PrekeysExpanded(Signed::new(
             signed.issuer(),
             signed.signed().encoded().clone(),

@@ -17,7 +17,7 @@ impl JsDecryptedContent {
     /// The block's `ChangeId`.
     #[wasm_bindgen(getter, js_name = contentRef)]
     pub fn content_ref(&self) -> JsChangeId {
-        self.content_ref.clone()
+        self.content_ref.dupe()
     }
 
     /// Copies the content out of wasm memory on every call.

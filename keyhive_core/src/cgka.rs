@@ -6,6 +6,7 @@
 pub(crate) mod certificate_sets;
 pub(crate) mod citations;
 
+use dupe::Dupe;
 use crate::principal::{document::id::DocumentId, individual::id::IndividualId};
 use beekem::{
     cgka::ImplicitRemovesProtocol,
@@ -368,7 +369,7 @@ mod tests {
             },
             &signer,
         )?;
-        let before = cgka.clone();
+        let before = cgka.dupe();
 
         let result = cgka.merge_invite(Arc::new(invite), &invitee_sk);
 

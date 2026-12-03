@@ -315,9 +315,9 @@ impl<F: FutureForm, S: AsyncSigner<F> + Clone, T: ContentRef, L: PrekeyListener<
     fn clone(&self) -> Self {
         Self {
             signer: self.signer.clone(),
-            key_pairs: self.key_pairs.clone(),
+            key_pairs: self.key_pairs.dupe(),
             id: self.id.dupe(),
-            individual: self.individual.clone(),
+            individual: self.individual.dupe(),
             listener: self.listener.clone(),
             _phantom: PhantomData,
         }
@@ -363,8 +363,8 @@ where
         Active {
             id: self.id.dupe(),
             signer: self.signer.clone(),
-            key_pairs: self.key_pairs.clone(),
-            individual: self.individual.clone(),
+            key_pairs: self.key_pairs.dupe(),
+            individual: self.individual.dupe(),
             listener: Log::new(),
             _phantom: PhantomData,
         }
@@ -427,13 +427,13 @@ mod tests {
                 .unwrap();
 
         let original_pairs: BTreeMap<ShareKey, ShareSecretKey> =
-            active2.key_pairs.lock().await.clone();
+            active2.key_pairs.lock().await.dupe();
 
         active2.import_prekey_secrets(&exported).await.unwrap();
 
         let merged_pairs = active2.key_pairs.lock().await;
         let exported_pairs: BTreeMap<ShareKey, ShareSecretKey> =
-            active1.key_pairs.lock().await.clone();
+            active1.key_pairs.lock().await.dupe();
 
         // All original pairs should still be present
         for (k, v) in &original_pairs {
@@ -479,11 +479,11 @@ mod tests {
         )
         .await
         .expect("generates");
-        let before = active.key_pairs.lock().await.clone();
+        let before = active.key_pairs.lock().await.dupe();
 
         let real = ShareSecretKey::generate(csprng);
         let other = ShareSecretKey::generate(csprng);
-        let pairs = BTreeMap::from([(real.share_key(), real.clone()), (other.share_key(), real)]);
+        let pairs = BTreeMap::from([(real.share_key(), real.dupe()), (other.share_key(), real)]);
         let result = active
             .import_prekey_secrets(pairs.encode().as_bytes())
             .await;

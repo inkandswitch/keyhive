@@ -61,15 +61,15 @@ async fn test_dual_instance_log_based_sync() -> TestResult {
     test_utils::init_logging();
 
     let alice_signer = MemorySigner::generate(&mut rand::rng());
-    let alice = make_keyhive_with_signer(alice_signer.clone()).await;
+    let alice = make_keyhive_with_signer(alice_signer.dupe()).await;
 
     // The second instance keeps a Log listener, which is how a sync protocol collects
     // what an instance produced.
     let worker_log = Log::<[u8; 32]>::new();
     let alice_worker = Keyhive::<Local, _, _, _, _, _, _, _>::generate(
-        alice_signer.clone(),
+        alice_signer.dupe(),
         MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new(),
-        worker_log.clone(),
+        worker_log.dupe(),
         MemoryKeyline::new(),
         rand::rng(),
     )

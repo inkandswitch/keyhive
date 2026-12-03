@@ -81,7 +81,7 @@ impl JsPrincipal {
         let map = js_sys::Map::new();
         if let Some(individual) = self.inner.as_individual().await {
             for key_op in individual.prekey_ops().await.values() {
-                let event: Event<JsChangeId> = Event::from(key_op.as_ref().clone());
+                let event: Event<JsChangeId> = Event::from(key_op.as_ref().dupe());
                 let hash = js_sys::Uint8Array::from(event.digest().as_slice());
                 let bytes = StaticEvent::from(event).encode().into_bytes();
                 map.set(
@@ -104,7 +104,7 @@ impl JsPrincipal {
             .await
             .values()
             .map(|key_op| {
-                let event: Event<JsChangeId> = Event::from(key_op.as_ref().clone());
+                let event: Event<JsChangeId> = Event::from(key_op.as_ref().dupe());
                 event.digest().as_slice().into()
             })
             .collect()

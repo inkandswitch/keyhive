@@ -142,7 +142,7 @@ fn an_individual_decodes_only_from_one_issuers_operations() -> TestResult {
         let ops: BTreeMap<_, _> = state
             .ops()
             .values()
-            .map(|op| (op.digest(), SignedKeyOp::from(op.as_ref().clone())))
+            .map(|op| (op.digest(), SignedKeyOp::from(op.as_ref().dupe())))
             .collect();
         let mut bytes = Vec::new();
         encode_list(ops.values(), &mut bytes);

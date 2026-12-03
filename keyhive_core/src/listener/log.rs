@@ -123,7 +123,7 @@ mod tests {
         Keyhive::generate(
             MemorySigner::generate(&mut UnwrapErr(SysRng)),
             Arc::new(Mutex::new(store)),
-            log.clone(),
+            log.dupe(),
             MemoryKeyline::new(),
             UnwrapErr(SysRng),
         )

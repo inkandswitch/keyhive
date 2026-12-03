@@ -35,7 +35,7 @@ impl Membership {
 impl Membership {
     #[wasm_bindgen(getter)]
     pub fn who(&self) -> JsPrincipal {
-        self.who.clone()
+        self.who.dupe()
     }
 
     #[wasm_bindgen(getter)]

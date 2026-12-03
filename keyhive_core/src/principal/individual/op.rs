@@ -112,7 +112,7 @@ impl ContentAddressed for KeyOp {
 
 impl Dupe for KeyOp {
     fn dupe(&self) -> Self {
-        self.clone()
+        self.dupe()
     }
 }
 
@@ -448,7 +448,7 @@ mod tests {
     fn a_key_op_round_trips_through_its_frame_only_if_it_verifies() {
         let (signer, add, _) = fixtures();
         let op = KeyOp::Add(Verified::sign_sync(&add, &signer).expect("signs"));
-        let bytes = SignedKeyOp::from(op.clone()).encode();
+        let bytes = SignedKeyOp::from(op.dupe()).encode();
         let decoded = SignedKeyOp::decode(bytes.as_bytes()).expect("decodes");
         assert_eq!(decoded.verify().expect("verifies"), op);
 
