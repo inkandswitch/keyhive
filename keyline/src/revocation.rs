@@ -266,7 +266,7 @@ mod tests {
         );
     }
 
-    const KNOWN_DIGEST: &str = "4e7519406514d7a8dbf6de53102e0b2fe98c3dd44c16ecb0f53a9babfae4e54c";
+    const KNOWN_DIGEST: &str = "d10364d737b60a4534c4b1e51a4703c4f842dab7851ae5e18e95822f22ff9761";
 
     #[test]
     fn rejects_wrong_lengths() {

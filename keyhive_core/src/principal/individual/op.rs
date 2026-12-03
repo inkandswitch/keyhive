@@ -364,13 +364,13 @@ mod tests {
                 add.signed().encode().into_bytes(),
                 b'P',
                 32,
-                "2b606f397e90756f560b48e69a6107bcd6fe0a34695fc19691ce29913628a302",
+                "40bc0d46ca39834c3b2ad4e54aa37e10363175b5040d793c7fd94dc381b8fd06",
             ),
             (
                 rotate.signed().encode().into_bytes(),
                 b'T',
                 64,
-                "be78e5332a50ff71601374b91bbdbfb0627faf12f74e02e02689b1e5a2d355c7",
+                "1171524efb80e431af7f1bedefe9119a5fec15af572c5863a2ff6cab36cacab7",
             ),
         ] {
             let (head, rest) = frame.split_at(4);

@@ -6,7 +6,7 @@ _Keyline_ is the design, `keyline` is the crate, and `Keyline` is the trait.
 
 ## Scope
 
-`keyline` is a flat namespace of ML-DSA-44 verifying keys and a set of signed certificates over them. It answers one family of questions: given this set, what power does key _A_ hold over key _S_, and which certificates are live.
+`keyline` is a flat namespace of ML-DSA-65 verifying keys and a set of signed certificates over them. It answers one family of questions: given this set, what power does key _A_ hold over key _S_, and which certificates are live.
 
 | `keyline` knows                    | `keyline` does not know                        |
 |------------------------------------|------------------------------------------------|
@@ -26,9 +26,9 @@ Field names follow one rule. Participants and references are nouns: `issuer`, `a
 
 ### `Identifier`
 
-`keyhive_crypto::identifier::Identifier`: a newtype over the 1312-byte encoding of an ML-DSA-44 verifying key, behind an `Arc` so that a clone is a reference count, with a canonical codec (`Encode`, `Decode`, `StreamDecode`). It started in `keyline` and moved down so that Beekem and `keyhive_core` can use the same validated key on the wire. Every principal, role, document, and group is an `Identifier`. `keyline` attaches no meaning to which is which.
+`keyhive_crypto::identifier::Identifier`: a newtype over the 1952-byte encoding of an ML-DSA-65 verifying key, behind an `Arc` so that a clone is a reference count, with a canonical codec (`Encode`, `Decode`, `StreamDecode`). It started in `keyline` and moved down so that Beekem and `keyhive_core` can use the same validated key on the wire. Every principal, role, document, and group is an `Identifier`. `keyline` attaches no meaning to which is which.
 
-Every 1312-byte string is the encoding of exactly one ML-DSA-44 verifying key (`pkDecode` is total and `pkEncode` inverts it), so `Identifier::from_bytes` cannot fail and each key has one `Identifier`. `Identifier::ml_dsa_key` expands the key for verification.
+Every 1952-byte string is the encoding of exactly one ML-DSA-65 verifying key (`pkDecode` is total and `pkEncode` inverts it), so `Identifier::from_bytes` cannot fail and each key has one `Identifier`. `Identifier::ml_dsa_key` expands the key for verification.
 
 `keyhive_core`'s typed identifiers (`IndividualId`, `GroupId`, `DocumentId`) and Beekem's `MemberId` and `TreeId` wrap `Identifier`, so converting between them cannot fail; a key is validated once, where it enters.
 
@@ -175,7 +175,7 @@ A type with a kind implements `keyhive_crypto::signable::Kinded` (`KIND`, `VERSI
 pub struct Signed<T> {
     issuer:    Identifier,                 // who signed
     encoded:   Encoded<T>,
-    signature: Signature,                  // ML-DSA-44, over message::<T>(&issuer, encoded.as_bytes())
+    signature: Signature,                  // ML-DSA-65, over message::<T>(&issuer, encoded.as_bytes())
 }
 
 pub struct Verified<T> {
@@ -426,9 +426,9 @@ Certificate: "KH" ‖ kind:u8 ‖ version:u8 ‖ issuer:32 ‖ payload_len:bijou
              kind is D (delegation) or R (revocation)
 ```
 
-In `Delegation`, `citation_tag` is `0` with no following bytes when `citation` is absent, and `1` followed by 32 bytes when present. `power` is one of the four ASCII tags. Fixed-width layouts are canonical by construction, so `decode` only has to check length and tag membership: every 1312-byte `Identifier` is a valid key. `0x00` is not a valid `power`, so a zeroed buffer fails to decode.
+In `Delegation`, `citation_tag` is `0` with no following bytes when `citation` is absent, and `1` followed by 32 bytes when present. `power` is one of the four ASCII tags. Fixed-width layouts are canonical by construction, so `decode` only has to check length and tag membership: every 1952-byte `Identifier` is a valid key. `0x00` is not a valid `power`, so a zeroed buffer fails to decode.
 
-`Delegation` and `Revocation` encodings are the payloads of their frames. `Certificate` is the wire form of a signed statement: its `Signed<T>` frame. The payload length makes frames self-delimiting, so certificates can be written back to back and read with `StreamDecode`. `Certificate::decode` checks the framing only (`NotKeyhive`, `UnexpectedKind` and `UnsupportedVersion` come from the header, and a short issuer from the next 1312 bytes, all before the payload is read) and keeps the payload as received; `Certificate::verify` decodes the payload, checks that it is canonical, and checks the signature. Encodings need not be self-delimiting, so any composite must frame its variable-length fields, as `Revocation` does. The `serde` feature also derives `Serialize`/`Deserialize` on the public types, for a caller that wants a format of its own; that is not Keyline's wire format.
+`Delegation` and `Revocation` encodings are the payloads of their frames. `Certificate` is the wire form of a signed statement: its `Signed<T>` frame. The payload length makes frames self-delimiting, so certificates can be written back to back and read with `StreamDecode`. `Certificate::decode` checks the framing only (`NotKeyhive`, `UnexpectedKind` and `UnsupportedVersion` come from the header, and a short issuer from the next 1952 bytes, all before the payload is read) and keeps the payload as received; `Certificate::verify` decodes the payload, checks that it is canonical, and checks the signature. Encodings need not be self-delimiting, so any composite must frame its variable-length fields, as `Revocation` does. The `serde` feature also derives `Serialize`/`Deserialize` on the public types, for a caller that wants a format of its own; that is not Keyline's wire format.
 
 `retain` is the only variable-length field, so it is the only place where canonicality is not free. `decode` enforces it with four rules:
 

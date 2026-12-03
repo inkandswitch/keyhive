@@ -16,7 +16,7 @@ use zeroize::Zeroizing;
 
 /// An in-memory signer.
 ///
-/// This signer is backed by an in-memory ML-DSA-44 signing key, made from a
+/// This signer is backed by an in-memory ML-DSA-65 signing key, made from a
 /// 32-byte seed and wiped on drop.
 ///
 /// <div class="warning">
@@ -30,7 +30,7 @@ use zeroize::Zeroizing;
 /// [`AsyncSigner`]: crate::signer::async_signer::AsyncSigner
 #[derive(Debug, Clone)]
 pub struct MemorySigner(
-    /// Raw underlying ML-DSA-44 signing key.
+    /// Raw underlying ML-DSA-65 signing key.
     pub SigningKey,
 );
 

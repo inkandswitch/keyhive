@@ -53,7 +53,7 @@ test.describe("Signer", async () => {
 
       test("has a verifying key", async ({ page }) => {
         const out = await page.evaluate(scenario, { toSign });
-        expect(Object.keys(out.vKey)).toHaveLength(1312);
+        expect(Object.keys(out.vKey)).toHaveLength(1952);
       });
     });
 
@@ -115,9 +115,9 @@ test.describe("Signer", async () => {
         return { length: key.verifyingKey.length };
       };
 
-      test("is an ML-DSA-44 verifying key", async ({ page }) => {
+      test("is an ML-DSA-65 verifying key", async ({ page }) => {
         const out = await page.evaluate(scenario);
-        expect(out.length).toBe(1312);
+        expect(out.length).toBe(1952);
       });
     });
 
@@ -132,9 +132,9 @@ test.describe("Signer", async () => {
         };
       };
 
-      test("has an ML-DSA-44 signature", async ({ page }) => {
+      test("has an ML-DSA-65 signature", async ({ page }) => {
         const out = await page.evaluate(scenario, { toSign });
-        expect(out.signatureLength).toBe(2420);
+        expect(out.signatureLength).toBe(3309);
       });
 
       test("embeds the payload unchanged", async ({ page }) => {

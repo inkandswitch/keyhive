@@ -14,7 +14,7 @@ pub struct JsDocumentId(pub(crate) keyhive_core::principal::document::id::Docume
 #[wasm_refgen(js_ref = JsDocumentIdRef)]
 #[wasm_bindgen(js_class = DocumentId)]
 impl JsDocumentId {
-    /// Build a document id from its encoded key (1312 bytes).
+    /// Build a document id from its encoded key (1952 bytes).
     #[wasm_bindgen(constructor)]
     pub fn new(bytes: Vec<u8>) -> Result<Self, JsParseDocIdError> {
         let id = parse_identifier(&bytes).map_err(|_| JsParseDocIdError)?;

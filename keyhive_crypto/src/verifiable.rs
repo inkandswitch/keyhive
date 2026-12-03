@@ -23,7 +23,7 @@ pub trait Verifiable {
     ///
     /// let mut csprng = UnwrapErr(SysRng);
     ///
-    /// // ML-DSA-44 signing key
+    /// // ML-DSA-65 signing key
     /// let sk = SigningKey::from_seed(&[7; 32].into());
     /// assert_eq!(sk.verifying_key().as_bytes().len(), Identifier::LEN);
     ///

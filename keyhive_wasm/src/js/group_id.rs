@@ -15,7 +15,7 @@ pub struct JsGroupId(pub(crate) keyhive_core::principal::group::id::GroupId);
 
 #[wasm_bindgen(js_class = GroupId)]
 impl JsGroupId {
-    /// Build a group id from its encoded key (1312 bytes).
+    /// Build a group id from its encoded key (1952 bytes).
     #[wasm_bindgen(constructor)]
     pub fn new(bytes: Vec<u8>) -> Result<Self, JsParseGroupIdError> {
         let id = parse_identifier(&bytes).map_err(|_| JsParseGroupIdError)?;

@@ -10,7 +10,7 @@ pub struct JsIdentifier(pub(crate) Identifier);
 #[wasm_refgen(js_ref = JsIdentifierRef)]
 #[wasm_bindgen(js_class = Identifier)]
 impl JsIdentifier {
-    /// Build an identifier from an encoded ML-DSA-44 verifying key (1312
+    /// Build an identifier from an encoded ML-DSA-65 verifying key (1952
     /// bytes).
     #[wasm_bindgen(constructor)]
     pub fn new(bytes: Vec<u8>) -> Result<Self, CannotParseIdentifier> {

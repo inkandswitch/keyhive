@@ -1,4 +1,4 @@
-//! Identity: an ML-DSA-44 verifying key, with a canonical codec.
+//! Identity: an ML-DSA-65 verifying key, with a canonical codec.
 
 use crate::{signature::Signature, signer::SigningKey, verifiable::Verifiable};
 use alloc::{sync::Arc, vec::Vec};
@@ -9,21 +9,21 @@ use keyhive_codec::{
     error::DecodeError,
     traits::{decode_exact, Decode, Encode, StreamDecode},
 };
-use ml_dsa::{EncodedVerifyingKey, MlDsa44, VerifyingKey};
+use ml_dsa::{EncodedVerifyingKey, MlDsa65, VerifyingKey};
 
-/// An ML-DSA-44 ([FIPS 204]) verifying key that names a principal.
+/// An ML-DSA-65 ([FIPS 204]) verifying key that names a principal.
 ///
 /// Every principal, document, and group is an `Identifier`; so is every node of
 /// Keyline's authority graph. The type attaches no meaning to which is which.
 ///
-/// Stored as the 1312-byte encoded key (`pkEncode`), not as
+/// Stored as the 1952-byte encoded key (`pkEncode`), not as
 /// [`ml_dsa::VerifyingKey`], which caches the expanded public matrix (about
-/// 16 KB). Every 1312-byte string is the encoding of exactly one key
+/// 16 KB). Every 1952-byte string is the encoding of exactly one key
 /// (`pkDecode` is total and `pkEncode` inverts it), so construction cannot fail
 /// and each key has exactly one `Identifier`.
 ///
 /// Shared behind an [`Arc`], so a clone is a reference count. Inline
-/// 1312-byte keys, copied into every async future that held one, overflowed
+/// 1952-byte keys, copied into every async future that held one, overflowed
 /// a 2 MB stack in debug builds. Equal keys decoded from different frames
 /// are separate allocations; interning them is left until profiling asks.
 ///
@@ -36,8 +36,8 @@ use ml_dsa::{EncodedVerifyingKey, MlDsa44, VerifyingKey};
 pub struct Identifier(Arc<[u8; Self::LEN]>);
 
 impl Identifier {
-    /// Length of an encoded ML-DSA-44 verifying key, in bytes.
-    pub const LEN: usize = 1312;
+    /// Length of an encoded ML-DSA-65 verifying key, in bytes.
+    pub const LEN: usize = 1952;
 
     /// Bytes shown by [`Debug`](fmt::Debug): enough that two keys in one test
     /// almost never share them.
@@ -66,8 +66,8 @@ impl Identifier {
     ///
     /// Expands the public matrix from its seed, so this costs about as much
     /// as a verification. Decode once per batch of signatures from one key.
-    pub fn ml_dsa_key(&self) -> VerifyingKey<MlDsa44> {
-        VerifyingKey::decode(<&EncodedVerifyingKey<MlDsa44>>::from(&*self.0))
+    pub fn ml_dsa_key(&self) -> VerifyingKey<MlDsa65> {
+        VerifyingKey::decode(<&EncodedVerifyingKey<MlDsa65>>::from(&*self.0))
     }
 
     /// Check `signature` over `message` against this key (FIPS 204
@@ -107,18 +107,18 @@ impl Identifier {
 /// A signing key's verifying key.
 impl From<&SigningKey> for Identifier {
     fn from(key: &SigningKey) -> Self {
-        let key: &VerifyingKey<MlDsa44> = key.as_ref();
+        let key: &VerifyingKey<MlDsa65> = key.as_ref();
         Identifier::from(key)
     }
 }
 
-impl From<&VerifyingKey<MlDsa44>> for Identifier {
-    fn from(key: &VerifyingKey<MlDsa44>) -> Self {
+impl From<&VerifyingKey<MlDsa65>> for Identifier {
+    fn from(key: &VerifyingKey<MlDsa65>) -> Self {
         Identifier::from_ref(key.encode().as_ref())
     }
 }
 
-impl From<Identifier> for VerifyingKey<MlDsa44> {
+impl From<Identifier> for VerifyingKey<MlDsa65> {
     fn from(id: Identifier) -> Self {
         id.ml_dsa_key()
     }
@@ -183,7 +183,7 @@ impl StreamDecode for Identifier {
     }
 }
 
-/// Any bytes: every 1312-byte string is a key. Use a signer's key where the
+/// Any bytes: every 1952-byte string is a key. Use a signer's key where the
 /// test needs signatures that verify.
 #[cfg(feature = "arbitrary")]
 impl<'a> arbitrary::Arbitrary<'a> for Identifier {

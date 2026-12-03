@@ -24,7 +24,7 @@ import {
   Signer,
 } from "@keyhive/keyhive";
 
-// A Signer holds the local ML-DSA-44 key. WebCrypto has no ML-DSA, so
+// A Signer holds the local ML-DSA-65 key. WebCrypto has no ML-DSA, so
 // signing happens in Wasm. `Signer.generate()` prefers a wrapped signer,
 // whose 32-byte seed is encrypted under a non-extractable WebCrypto
 // AES-256-GCM key and decrypted only while it signs, and falls back to

@@ -770,7 +770,7 @@ mod tests {
         let content = encrypt(b"keyhive");
         assert_eq!(
             blake3::hash(content.encode().as_bytes()).to_hex().as_str(),
-            "bd937597e37a6a854c40a1eb7d2c0e917d548a698c47f36bdd9312140d117a5a"
+            "054e99001849d532c5220940f50fee3b9f764c817c45c82418e2a7bd75b83db0"
         );
         assert_eq!(
             PredecessorRefs::digest(&[[3u8; 32]]).raw.to_hex().as_str(),

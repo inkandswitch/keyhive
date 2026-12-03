@@ -1,4 +1,4 @@
-//! An ML-DSA-44 signer whose seed is kept encrypted under a non-extractable
+//! An ML-DSA-65 signer whose seed is kept encrypted under a non-extractable
 //! WebCrypto AES-256-GCM key, and decrypted only for the length of one
 //! signature.
 //!

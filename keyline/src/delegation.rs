@@ -252,12 +252,12 @@ mod tests {
         );
         assert_eq!(
             hex(&id(2).as_bytes()[..32]),
-            "c95b0e20064e7dae9788b62cfd14619bdad987a08046bab6d4c83739965cf53b",
-            "ML-DSA-44 key generation from the seed [2; 32]"
+            "0a41f2500f7e596301af6e292029162b68ac35e5d53073e2ef90a055d4c7f92c",
+            "ML-DSA-65 key generation from the seed [2; 32]"
         );
         assert_eq!(
             hex(Digest::of(&id(1), &d.encode()).as_slice()),
-            "e7db6c03c74cdf9cf9a213ca8b1d0da1a1a120014f1d57cf5fbc360a5acc1136"
+            "9fd5ffe26689d1c96629fcb61c9c7223eb990cec37b3659a50009cbf03c8c636"
         );
     }
 }

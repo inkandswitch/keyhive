@@ -1,4 +1,4 @@
-//! The JS `Signer`: ML-DSA-44, held in memory or with its seed wrapped under
+//! The JS `Signer`: ML-DSA-65, held in memory or with its seed wrapped under
 //! a non-extractable WebCrypto key.
 
 #[cfg(feature = "web-sys")]
@@ -89,7 +89,7 @@ impl JsSigner {
         ))
     }
 
-    /// The in-memory signer for a 32-byte ML-DSA-44 seed (FIPS 204
+    /// The in-memory signer for a 32-byte ML-DSA-65 seed (FIPS 204
     /// `ML-DSA.KeyGen_internal`): the same seed always gives the same key.
     #[wasm_bindgen(js_name = memorySignerFromBytes)]
     pub fn memory_signer_from_bytes(bytes: &[u8]) -> Result<Self, CannotParseSigningKey> {
@@ -119,7 +119,7 @@ impl JsSigner {
         Ok(JsSignedBytes(verified.signed().clone()))
     }
 
-    /// The encoded ML-DSA-44 verifying key (1312 bytes).
+    /// The encoded ML-DSA-65 verifying key (1952 bytes).
     #[wasm_bindgen(getter, js_name = verifyingKey)]
     pub fn verifying_key(&self) -> Box<[u8]> {
         self.0.verifying_key().as_bytes().as_slice().into()
@@ -185,7 +185,7 @@ impl AsyncSigner<Local> for JsSignerOptions {
 
 #[wasm_bindgen]
 #[derive(Debug, Clone, Copy, Error)]
-#[error("Cannot parse ML-DSA-44 signing key seed")]
+#[error("Cannot parse ML-DSA-65 signing key seed")]
 pub struct CannotParseSigningKey;
 
 /// A wrapped signer's stored form: the non-extractable key and the encrypted

@@ -1,6 +1,6 @@
 //! Identity newtypes for BeeKEM tree members and documents.
 //!
-//! Both wrap an [`Identifier`]: an ML-DSA-44 verifying key.
+//! Both wrap an [`Identifier`]: an ML-DSA-65 verifying key.
 
 use core::fmt;
 use keyhive_codec::{

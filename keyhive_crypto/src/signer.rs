@@ -5,14 +5,14 @@ pub mod ephemeral;
 pub mod memory;
 pub mod sync_signer;
 
-use ml_dsa::MlDsa44;
+use ml_dsa::MlDsa65;
 use zeroize::Zeroizing;
 
-/// An in-memory ML-DSA-44 signing key.
+/// An in-memory ML-DSA-65 signing key.
 ///
 /// Built from its 32-byte seed ([`SigningKey::from_seed`]), the form FIPS 204
 /// recommends storing. Wiped on drop.
-pub type SigningKey = ml_dsa::SigningKey<MlDsa44>;
+pub type SigningKey = ml_dsa::SigningKey<MlDsa65>;
 
 /// A fresh [`SigningKey`] from a random 32-byte seed. The seed is wiped once
 /// the key is built.

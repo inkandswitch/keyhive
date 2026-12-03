@@ -3,14 +3,14 @@
 | Feature            | Algorithm                                                  | Where                                              |
 |--------------------|------------------------------------------------------------|----------------------------------------------------|
 | Hash / KDF         | [BLAKE3] (plain hash, XOF, and `derive_key` modes)         | `keyhive_crypto::digest`, `siv`, `separable`, `beekem::pcs_key`, `keyhive_content::application_secret` |
-| Signatures         | [ML-DSA-44] (FIPS 204, deterministic, empty context; via `ml-dsa`) | `keyhive_crypto::identifier`, `signature`, `signer`, `verified` |
+| Signatures         | [ML-DSA-65] (FIPS 204, deterministic, empty context; via `ml-dsa`) | `keyhive_crypto::identifier`, `signature`, `signer`, `verified` |
 | Key exchange       | [X25519] (RFC 7748, via `x25519-dalek`)                    | `keyhive_crypto::share_key`, BeeKEM path secrets   |
 | Symmetric AEAD     | [XChaCha20-Poly1305] with a BLAKE3-derived synthetic nonce | `keyhive_crypto::symmetric_key`, `siv`; `keyhive_content::encrypted` (content) |
 | Content addressing | BLAKE3, 32-byte output, typed as `Digest<T>`               | `keyhive_crypto::digest`                           |
 
-All identifiers in Keyhive (individuals, groups, documents) are ML-DSA-44 verifying keys (1312 bytes); a signature is 2420 bytes. A signing key is held as its 32-byte seed and expanded when it signs; seeds and expanded keys are wiped on drop. Read access comes from X25519 "share keys" (prekeys and BeeKEM leaf/inner-node keys). Content, BeeKEM node secrets, and the earlier root secrets an update wraps are encrypted with XChaCha20-Poly1305. The key is derived from an X25519 exchange (BeeKEM node secrets), from a BeeKEM root secret (wrapped root secrets), or from a BeeKEM application secret (document content).
+All identifiers in Keyhive (individuals, groups, documents) are ML-DSA-65 verifying keys (1952 bytes); a signature is 3309 bytes. A signing key is held as its 32-byte seed and expanded when it signs; seeds and expanded keys are wiped on drop. Read access comes from X25519 "share keys" (prekeys and BeeKEM leaf/inner-node keys). Content, BeeKEM node secrets, and the earlier root secrets an update wraps are encrypted with XChaCha20-Poly1305. The key is derived from an X25519 exchange (BeeKEM node secrets), from a BeeKEM root secret (wrapped root secrets), or from a BeeKEM application secret (document content).
 
-Keys read from the canonical codec are validated on decode. Every 1312-byte string is the encoding of exactly one ML-DSA-44 verifying key (`pkDecode` is total and `pkEncode` inverts it), so an `Identifier` needs only the right length. A signature is decoded when it is checked: a malformed hint or an out-of-range response is a signature that does not verify. A `ShareKey` (X25519) must be a canonical u-coordinate (below p, top bit clear) of large order, since a Diffie-Hellman exchange with a small-order point gives a shared secret anyone can compute. So one key has one encoding, and neither kind of key can be degenerate. Keys still read through serde are not checked this way.
+Keys read from the canonical codec are validated on decode. Every 1952-byte string is the encoding of exactly one ML-DSA-65 verifying key (`pkDecode` is total and `pkEncode` inverts it), so an `Identifier` needs only the right length. A signature is decoded when it is checked: a malformed hint or an out-of-range response is a signature that does not verify. A `ShareKey` (X25519) must be a canonical u-coordinate (below p, top bit clear) of large order, since a Diffie-Hellman exchange with a small-order point gives a shared secret anyone can compute. So one key has one encoding, and neither kind of key can be degenerate. Keys still read through serde are not checked this way.
 
 ## Domain Separation
 
@@ -142,13 +142,26 @@ key = derive_key("/keyhive/cgka/predecessor-secrets-key/v1/2026-10-31", root_sec
 | Granular edit access     | Partition-tolerant object capabilities                                                |
 | Edit revocation          | Causal locking, back-dating detection, default to "whiteout" (skip materialisation)   |
 
+## Parameter Choices
+
+Signatures use ML-DSA-65, NIST category 3 (at least as hard to break as AES-192 key search). The margin is chosen for how Keyhive uses signatures:
+
+- _Signatures must hold as long as the data does._ Document, group and role keys sign once at creation and are destroyed, so they cannot be rotated. Certificates are kept for good, and with no wall clock a forged certificate can be placed concurrent with existing history.
+- _A forged signature yields read access, not just a forgery._ Replicas add whoever the certificates admit to the CGKA, and each content block carries its ancestors' keys, so a forged membership opens past content as well as future content.
+- _It matches the KEM's category._ ML-KEM-768 is category 3, so neither half is the thinner margin by design.
+- _It is the designers' recommended set_ ([Dilithium3][dilithium], now ML-DSA-65), and the smallest set [Apple CryptoKit][apple-pq] offers.
+
+ML-DSA-44 (category 2) would be the thinnest margin. ML-DSA-87 (category 5, required by CNSA 2.0 for national security systems) is about twice ML-DSA-44's size; it adds margin, not independence, since a structural break of module lattices defeats every parameter set. Signatures are pure ML-DSA, not a composite with a classical scheme: one parameter set and one fixed-size `Identifier` keep the model simple, and a classical half is worth only as much as 256-bit elliptic curves are.
+
 ## Agility
 
-Nothing in the design is specific to these primitives. ML-DSA-44 can be replaced by another signature scheme and X25519 by any key exchange or KEM, including post-quantum ones. BeeKEM requires only a key-exchange or KEM primitive.
+Nothing in the design is specific to these primitives. ML-DSA-65 can be replaced by another signature scheme and X25519 by any key exchange or KEM, including post-quantum ones. BeeKEM requires only a key-exchange or KEM primitive.
 
 <!-- External Links -->
 [BLAKE3]: https://github.com/BLAKE3-team/BLAKE3-specs/blob/master/blake3.pdf
-[ML-DSA-44]: https://csrc.nist.gov/pubs/fips/204/final
+[ML-DSA-65]: https://csrc.nist.gov/pubs/fips/204/final
 [X25519]: https://www.rfc-editor.org/rfc/rfc7748
 [XChaCha20-Poly1305]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha
+[apple-pq]: https://support.apple.com/guide/security/quantum-secure-cryptography-apple-devices-secc7c82e533/web
+[dilithium]: https://pq-crystals.org/dilithium/index.shtml
 [encryptment]: https://eprint.iacr.org/2019/016.pdf

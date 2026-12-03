@@ -6,7 +6,7 @@ Terms used across the Keyhive design documents and code. Where the design docume
 
 | Term | Meaning | In code |
 |------|---------|---------|
-| _Principal_ | Anything that can hold, delegate, or exercise authority. Identified by an ML-DSA-44 verifying key. | `keyhive_crypto::identifier::Identifier`; a transient `Principal` handle |
+| _Principal_ | Anything that can hold, delegate, or exercise authority. Identified by an ML-DSA-65 verifying key. | `keyhive_crypto::identifier::Identifier`; a transient `Principal` handle |
 | _Individual_ | A bare key pair with no membership state: a device, WebCrypto context, passkey, or hardware key. Publishes X25519 prekeys so it can be added to BeeKEM trees. | `Individual`, `IndividualState`, `IndividualId` |
 | _Group_ | A key that stands for a set of members: a Keyline subject other keys hold delegations about. Keyline's _role_. | `Group`, `GroupId` |
 | _Document_ | A subject that also owns encrypted content and a BeeKEM tree. A replica knows a document from its authorized CGKA operations. | `Document`, `DocumentState`, `DocumentId` |
@@ -67,7 +67,7 @@ Keyhive's authority model is [Keyline]; its [glossary][keyline glossary] defines
 |------|---------|---------|
 | _Content reference_ | An application-defined identifier for a chunk of encrypted content, typically its BLAKE3 hash. | `ContentRef` (32-byte array by default) |
 | _Digest_ | A typed BLAKE3 hash. `Digest<T>` for different `T` are distinct types. | `Digest<T>` |
-| _Signed_ | A payload with its ML-DSA-44 signature and the signer's verifying key. | `Signed<T>` |
+| _Signed_ | A payload with its ML-DSA-65 signature and the signer's verifying key. | `Signed<T>` |
 | _Event_ / _Static event_ | The replication unit: a certificate, prekey operation, or CGKA operation, in a form that can be serialised without live references. | `Event`, `StaticEvent` |
 | _Archive_ | A serialisable snapshot of a whole `Keyhive` for persistence. | `Archive` |
 | _Contact card_ | The minimal out-of-band bundle (verifying key + a prekey) needed to add someone. | `ContactCard` |

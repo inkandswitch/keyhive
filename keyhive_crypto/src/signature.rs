@@ -1,12 +1,12 @@
-//! ML-DSA-44 signatures, as their encoded bytes.
+//! ML-DSA-65 signatures, as their encoded bytes.
 
 use alloc::sync::Arc;
 use core::fmt;
 #[cfg(feature = "std")]
 use dupe::Dupe;
-use ml_dsa::{EncodedSignature, MlDsa44};
+use ml_dsa::{EncodedSignature, MlDsa65};
 
-/// An ML-DSA-44 ([FIPS 204]) signature: its 2420 encoded bytes (`sigEncode`).
+/// An ML-DSA-65 ([FIPS 204]) signature: its 3309 encoded bytes (`sigEncode`).
 ///
 /// Holds the bytes as received. They are decoded (`sigDecode`, which rejects a
 /// malformed hint or an out-of-range response) only when checked, by
@@ -15,15 +15,15 @@ use ml_dsa::{EncodedSignature, MlDsa44};
 ///
 /// Shared behind an [`Arc`]: signed statements are cloned out of their own
 /// `Arc`s on the event and archive paths, and a clone is then a reference
-/// count rather than 2420 bytes.
+/// count rather than 3309 bytes.
 ///
 /// [FIPS 204]: https://csrc.nist.gov/pubs/fips/204/final
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Signature(Arc<[u8; Self::LEN]>);
 
 impl Signature {
-    /// Length of an encoded ML-DSA-44 signature, in bytes.
-    pub const LEN: usize = 2420;
+    /// Length of an encoded ML-DSA-65 signature, in bytes.
+    pub const LEN: usize = 3309;
 
     /// Bytes shown by [`Debug`](fmt::Debug).
     const DEBUG_PREFIX: usize = 8;
@@ -55,13 +55,13 @@ impl Signature {
 
     /// Decode for verification; `None` if the bytes are not a well-formed
     /// signature.
-    pub(crate) fn to_ml_dsa(&self) -> Option<ml_dsa::Signature<MlDsa44>> {
-        ml_dsa::Signature::decode(<&EncodedSignature<MlDsa44>>::from(&*self.0))
+    pub(crate) fn to_ml_dsa(&self) -> Option<ml_dsa::Signature<MlDsa65>> {
+        ml_dsa::Signature::decode(<&EncodedSignature<MlDsa65>>::from(&*self.0))
     }
 }
 
-impl From<&ml_dsa::Signature<MlDsa44>> for Signature {
-    fn from(signature: &ml_dsa::Signature<MlDsa44>) -> Self {
+impl From<&ml_dsa::Signature<MlDsa65>> for Signature {
+    fn from(signature: &ml_dsa::Signature<MlDsa65>) -> Self {
         Signature::from_ref(signature.encode().as_ref())
     }
 }

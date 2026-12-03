@@ -10,7 +10,7 @@ pub struct JsIndividualId(pub(crate) IndividualId);
 
 #[wasm_bindgen(js_class = IndividualId)]
 impl JsIndividualId {
-    /// Build an individual id from its encoded key (1312 bytes).
+    /// Build an individual id from its encoded key (1952 bytes).
     #[wasm_bindgen(constructor)]
     pub fn new(bytes: Vec<u8>) -> Result<Self, CannotParseIdentifier> {
         let id = parse_identifier(&bytes)?;

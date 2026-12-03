@@ -22,7 +22,7 @@ flowchart TB
         causal[Causal Encryption]
     end
 
-    ed[ML-DSA-44]
+    ed[ML-DSA-65]
     x[X25519]
     chacha[XChaCha20-Poly1305]
 
@@ -57,7 +57,7 @@ The capability graph decides _who_ may read or edit; BeeKEM turns that membershi
 | [Threat Model](./threat_model.md)                       | Adversaries, mitigations, and explicit non-goals                                 |
 | [Glossary](./glossary.md)                               | Vocabulary, with the mapping from design terms to code                           |
 
-Automerge was designed for the local-first use case. This precludes network-based auth protocols like [OPAQUE], which is a network-based authentication (authN) protocol and thus depends on the encapsulation provided by the network to keep the information on the client and server separate. Crucially, local-first apps require [partition tolerance], so the entire application runs at every replica based on their [eventually-consistent][EC] view of the data, and thus we cannot rely on a network boundary like in OPAQUE (in addition to being authZ not authN). Our authorization needs are very simple: signing and verifying data with public key crypto (in our case: [ML-DSA-44]).
+Automerge was designed for the local-first use case. This precludes network-based auth protocols like [OPAQUE], which is a network-based authentication (authN) protocol and thus depends on the encapsulation provided by the network to keep the information on the client and server separate. Crucially, local-first apps require [partition tolerance], so the entire application runs at every replica based on their [eventually-consistent][EC] view of the data, and thus we cannot rely on a network boundary like in OPAQUE (in addition to being authZ not authN). Our authorization needs are very simple: signing and verifying data with public key crypto (in our case: [ML-DSA-65]).
 
 This project uses similar techniques to E2EE messaging, but collaborative documents have different constraints which require different solutions. By way of a single example: in messaging, delivery matters most and messages rarely depend on one another. Dropped messages or gaps in history are often acceptable (e.g. adding someone to a chat and not seeing the prior group's message history). In an op-based [CRDT] like Automerge, any gap in history prevents the application from applying future messages; omitting old history is not possible.
 
@@ -101,7 +101,7 @@ The underlying data and auth layers are CRDTs, so they don't depend on sessions 
 [KERI]: https://keri.one/
 [Keyoxide]: https://keyoxide.org/
 [LoFi]: https://www.inkandswitch.com/local-first/
-[ML-DSA-44]: https://csrc.nist.gov/pubs/fips/204/final
+[ML-DSA-65]: https://csrc.nist.gov/pubs/fips/204/final
 [MLS]: https://messaginglayersecurity.rocks/
 [OPAQUE]: https://opaque-auth.com/
 [OpenPGP]: https://www.openpgp.org/

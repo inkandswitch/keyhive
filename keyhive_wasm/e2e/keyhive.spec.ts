@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => !!window.keyhive);
 });
 
-// The contact card of another identity (ML-DSA-44 seed [7; 32]), as bytes.
+// The contact card of another identity (ML-DSA-65 seed [7; 32]), as bytes.
 const contactCardOf = async (page) =>
   page.evaluate(async () => {
     const { Keyhive, Signer, CiphertextStore } = window.keyhive;
@@ -48,7 +48,7 @@ test.describe("Keyhive", async () => {
     expect(out.id).toStrictEqual(out.vk);
   });
 
-  test("idString is 0x followed by the whole ML-DSA-44 key in hex", async ({ page }) => {
+  test("idString is 0x followed by the whole ML-DSA-65 key in hex", async ({ page }) => {
     const out = await page.evaluate(async () => {
       const { Keyhive, Signer, CiphertextStore } = window.keyhive;
       const key = await Signer.generate();
@@ -57,7 +57,7 @@ test.describe("Keyhive", async () => {
       return { idString: keyhive.idString };
     });
 
-    expect(out.idString).toMatch(/^0x[0-9a-f]{2624}$/);
+    expect(out.idString).toMatch(/^0x[0-9a-f]{3904}$/);
   });
 
   test("a principal's string is its whole identifier", async ({ page }) => {
@@ -76,7 +76,7 @@ test.describe("Keyhive", async () => {
       };
     });
 
-    expect(out.principal).toMatch(/^0x[0-9a-f]{2624}$/);
+    expect(out.principal).toMatch(/^0x[0-9a-f]{3904}$/);
     expect(out.principal).toBe(out.identifier);
   });
 
@@ -168,9 +168,9 @@ test.describe("Keyhive", async () => {
   });
 
   test("a contact card whose signature does not verify is refused", async ({ page }) => {
-    // Flip a byte of the 2420-byte ML-DSA-44 signature at the frame's end.
+    // Flip a byte of the 3309-byte ML-DSA-65 signature at the frame's end.
     const forged = await contactCardOf(page);
-    forged[forged.length - 2420] ^= 1;
+    forged[forged.length - 3309] ^= 1;
     const out = await page.evaluate(async (bytes) => {
       const { ContactCard } = window.keyhive;
       try {
@@ -463,7 +463,7 @@ test.describe("Keyhive", async () => {
       return { idString: keyhive.idString };
     });
 
-    expect(out.idString).toMatch(/^0x[0-9a-f]{2624}$/);
+    expect(out.idString).toMatch(/^0x[0-9a-f]{3904}$/);
   });
 
   test.describe("archive ingestion across keyhives", async () => {
