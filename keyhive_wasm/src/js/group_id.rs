@@ -1,6 +1,7 @@
 use crate::js::identifier::JsIdentifier;
-use keyhive_core::principal::group::id::GroupId;
-use keyhive_crypto::identifier::Identifier;
+use ::keyhive::{
+    keyhive_core::principal::group::id::GroupId, keyhive_crypto::identifier::Identifier,
+};
 use std::{
     fmt,
     fmt::{Display, Formatter},
@@ -10,7 +11,7 @@ use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = GroupId)]
 #[derive(Debug)]
-pub struct JsGroupId(pub(crate) keyhive_core::principal::group::id::GroupId);
+pub struct JsGroupId(pub(crate) ::keyhive::keyhive_core::principal::group::id::GroupId);
 
 #[wasm_bindgen(js_class = GroupId)]
 impl JsGroupId {

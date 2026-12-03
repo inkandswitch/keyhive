@@ -4,9 +4,11 @@ use super::{
     capability::Capability, keyhive::InnerKeyhiveCore,
     keyline_storage_error::JsKeylineStorageError, signed_delegation::JsSignedDelegation,
 };
-use keyhive_core::{certificate::decode_stored, principal::membered::id::MemberedId};
-use keyhive_crypto::identifier::Identifier;
-use keyline::delegation::Delegation;
+use ::keyhive::{
+    keyhive_core::{certificate::decode_stored, principal::membered::id::MemberedId},
+    keyhive_crypto::identifier::Identifier,
+    keyline::delegation::Delegation,
+};
 use std::collections::BTreeMap;
 
 /// Each direct member of `subject`, at the best power a live delegation

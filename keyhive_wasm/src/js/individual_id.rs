@@ -1,6 +1,7 @@
 use crate::js::identifier::{CannotParseIdentifier, JsIdentifier};
-use keyhive_core::principal::individual::id::IndividualId;
-use keyhive_crypto::identifier::Identifier;
+use ::keyhive::{
+    keyhive_core::principal::individual::id::IndividualId, keyhive_crypto::identifier::Identifier,
+};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = IndividualId)]

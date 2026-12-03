@@ -1,7 +1,8 @@
 use super::{keyhive::InnerKeyhiveCore, power::JsPower, principal::JsPrincipal};
-use keyhive_core::principal::individual::id::IndividualId;
-use keyhive_crypto::identifier::Identifier;
-use keyline::power::Power;
+use ::keyhive::{
+    keyhive_core::principal::individual::id::IndividualId, keyhive_crypto::identifier::Identifier,
+    keyline::power::Power,
+};
 use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
 

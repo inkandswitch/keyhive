@@ -1,8 +1,9 @@
 use super::{change_id::JsChangeId, revocation::JsRevocation};
+use ::keyhive::{
+    keyhive_core::content::heads::ContentHeads, keyhive_crypto::verified::Signed,
+    keyline::revocation::Revocation,
+};
 use dupe::Dupe;
-use keyhive_core::content::heads::ContentHeads;
-use keyhive_crypto::verified::Signed;
-use keyline::revocation::Revocation;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 

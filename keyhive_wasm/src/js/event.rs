@@ -2,9 +2,11 @@ use super::{
     change_id::JsChangeId, signed_delegation::JsSignedDelegation,
     signed_revocation::JsSignedRevocation,
 };
+use ::keyhive::{
+    keyhive_codec::traits::Encode,
+    keyhive_core::event::{static_event::StaticEvent, Event},
+};
 use dupe::Dupe;
-use keyhive_codec::traits::Encode;
-use keyhive_core::event::{static_event::StaticEvent, Event};
 use std::fmt;
 use wasm_bindgen::prelude::*;
 

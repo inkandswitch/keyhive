@@ -2,7 +2,7 @@ use super::{
     document_id::JsDocumentId, identifier::JsIdentifier, individual_id::JsIndividualId,
     keyhive::InnerKeyhiveCore, principal::JsPrincipal, share_key::JsShareKey,
 };
-use keyhive_core::principal::individual::Individual;
+use ::keyhive::keyhive_core::principal::individual::Individual;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = Individual)]

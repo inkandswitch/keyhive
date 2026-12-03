@@ -1,7 +1,9 @@
 use super::cgka_operation::JsCgkaOperation;
-use beekem::operation::CgkaOperation;
-use keyhive_codec::traits::Encode;
-use keyhive_crypto::{verifiable::Verifiable, verified::Verified};
+use ::keyhive::{
+    beekem::operation::CgkaOperation,
+    keyhive_codec::traits::Encode,
+    keyhive_crypto::{verifiable::Verifiable, verified::Verified},
+};
 use wasm_bindgen::prelude::*;
 
 /// A CGKA operation and its signature, verified when it was made or

@@ -1,4 +1,4 @@
-use keyhive_core::principal::document::AddMemberError;
+use ::keyhive::keyhive_core::principal::document::AddMemberError;
 use std::convert::Infallible;
 use thiserror::Error;
 use wasm_bindgen::JsValue;

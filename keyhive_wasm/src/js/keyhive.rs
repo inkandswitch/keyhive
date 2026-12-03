@@ -1,11 +1,10 @@
-use keyhive_crypto::identifier::Identifier;
+use ::keyhive::keyhive_crypto::identifier::Identifier;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     convert::Infallible,
 };
 
-use keyhive_core::content::heads::ContentHeads;
-use keyline_memory::MemoryKeyline;
+use ::keyhive::{keyhive_core::content::heads::ContentHeads, keyline_memory::MemoryKeyline};
 
 use crate::{
     js::{
@@ -51,18 +50,21 @@ use super::{
     signing_error::JsSigningError,
     summary::Summary,
 };
+use ::keyhive::{
+    keyhive_codec::traits::{Decode, Encode},
+    keyhive_core::{
+        all_agent_events::EventDigest,
+        event::{static_event::StaticEvent, Event},
+        keyhive::{EncryptContentError, KeyhiveCore, ReceiveStaticEventError},
+        principal::{
+            active::archive::encode_key_pairs, document::DecryptError,
+            individual::ReceivePrekeyOpError,
+        },
+    },
+};
 use dupe::Dupe;
 use from_js_ref::FromJsRef;
 use future_form::Local;
-use keyhive_codec::traits::{Decode, Encode};
-use keyhive_core::{
-    all_agent_events::EventDigest,
-    event::{static_event::StaticEvent, Event},
-    keyhive::{EncryptContentError, KeyhiveCore, ReceiveStaticEventError},
-    principal::{
-        active::archive::encode_key_pairs, document::DecryptError, individual::ReceivePrekeyOpError,
-    },
-};
 use nonempty::NonEmpty;
 use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use thiserror::Error;
@@ -914,8 +916,10 @@ mod tests {
     mod members {
         use super::*;
         use crate::js::membership_list::direct_members;
-        use keyhive_core::principal::individual::{op::KeyOp, IndividualState};
-        use keyline::power::Power;
+        use ::keyhive::{
+            keyhive_core::principal::individual::{op::KeyOp, IndividualState},
+            keyline::power::Power,
+        };
 
         async fn introduce(observer: &JsKeyhive, who: &JsKeyhive) -> Identifier {
             let op = who.0.expand_prekeys().await.expect("prekeys expand");

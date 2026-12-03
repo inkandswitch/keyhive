@@ -1,4 +1,4 @@
-use keyhive_crypto::{signer::SigningError, verified::SignError};
+use ::keyhive::keyhive_crypto::{signer::SigningError, verified::SignError};
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
 

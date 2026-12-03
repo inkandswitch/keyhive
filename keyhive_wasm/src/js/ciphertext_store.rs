@@ -2,19 +2,21 @@ use dupe::Dupe;
 use std::sync::Arc;
 
 use super::{base64::Base64, change_id::JsChangeId};
-use future_form::{FutureForm, Local};
-use keyhive_codec::error::DecodeError;
-use keyhive_content::{
-    application_secret::GroupSecretOrigin,
-    encrypted::EncryptedContent,
-    store::{memory::MemoryCiphertextStore, CiphertextStore},
+use ::keyhive::{
+    keyhive_codec::error::DecodeError,
+    keyhive_content::{
+        application_secret::GroupSecretOrigin,
+        encrypted::EncryptedContent,
+        store::{memory::MemoryCiphertextStore, CiphertextStore},
+    },
+    keyhive_core::crypto::digest::Digest,
 };
-use keyhive_core::crypto::digest::Digest;
+use future_form::{FutureForm, Local};
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
 
 #[cfg(feature = "web-sys")]
-use keyhive_codec::traits::Decode;
+use ::keyhive::keyhive_codec::traits::Decode;
 
 #[wasm_bindgen(js_name = CiphertextStore)]
 #[derive(Debug, Clone)]

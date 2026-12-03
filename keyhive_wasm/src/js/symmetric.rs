@@ -1,4 +1,4 @@
-use keyhive_crypto::symmetric_key::SymmetricKey;
+use ::keyhive::keyhive_crypto::symmetric_key::SymmetricKey;
 use wasm_bindgen::prelude::*;
 
 pub(crate) fn key_from_bytes(key: &[u8]) -> Result<SymmetricKey, JsValue> {

@@ -3,7 +3,7 @@ use super::{
     keyhive::InnerKeyhiveCore, keyline_storage_error::JsKeylineStorageError,
     membership::Membership, membership_list::direct_members, principal::JsPrincipal,
 };
-use keyhive_core::principal::group::Group;
+use ::keyhive::keyhive_core::principal::group::Group;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = Group)]

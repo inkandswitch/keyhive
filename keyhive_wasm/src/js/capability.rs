@@ -1,7 +1,6 @@
 use super::{identifier::JsIdentifier, power::JsPower, signed_delegation::JsSignedDelegation};
+use ::keyhive::{keyhive_crypto::identifier::Identifier, keyline::power::Power};
 use dupe::Dupe;
-use keyhive_crypto::identifier::Identifier;
-use keyline::power::Power;
 use wasm_bindgen::prelude::*;
 
 /// A direct member of a group or document: who, at what power, and the live

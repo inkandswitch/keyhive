@@ -1,4 +1,4 @@
-use beekem::operation::{CgkaChange, CgkaOperation};
+use ::keyhive::beekem::operation::{CgkaChange, CgkaOperation};
 use std::fmt;
 use wasm_bindgen::prelude::*;
 

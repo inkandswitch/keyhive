@@ -1,4 +1,4 @@
-use keyhive_crypto::identifier::Identifier;
+use ::keyhive::keyhive_crypto::identifier::Identifier;
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
 use wasm_refgen::wasm_refgen;

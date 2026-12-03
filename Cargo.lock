@@ -1112,7 +1112,6 @@ name = "keyhive_wasm"
 version = "0.9.0"
 dependencies = [
  "base64-simd",
- "beekem",
  "blake3",
  "console_error_panic_hook",
  "dupe",
@@ -1123,12 +1122,6 @@ dependencies = [
  "getrandom 0.4.3",
  "js-sys",
  "keyhive",
- "keyhive_codec",
- "keyhive_content",
- "keyhive_core",
- "keyhive_crypto",
- "keyline",
- "keyline_memory",
  "nonempty",
  "rand 0.10.4",
  "thiserror 2.0.21",

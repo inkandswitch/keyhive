@@ -1,4 +1,4 @@
-use keyline::power::Power;
+use ::keyhive::keyline::power::Power;
 use std::{cmp::Ordering, fmt};
 use wasm_bindgen::prelude::*;
 

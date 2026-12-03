@@ -1,4 +1,4 @@
-use keyhive_crypto::symmetric_key::SymmetricKey;
+use ::keyhive::keyhive_crypto::symmetric_key::SymmetricKey;
 use wasm_bindgen::prelude::*;
 
 /// The payload of decrypted content, with the application secret key that

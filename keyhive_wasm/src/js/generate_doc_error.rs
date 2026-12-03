@@ -1,4 +1,4 @@
-use keyhive_core::principal::document::GenerateDocError;
+use ::keyhive::keyhive_core::principal::document::GenerateDocError;
 use std::convert::Infallible;
 use thiserror::Error;
 use wasm_bindgen::prelude::*;

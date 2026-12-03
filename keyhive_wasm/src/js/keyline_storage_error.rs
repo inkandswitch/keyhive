@@ -1,4 +1,4 @@
-use keyhive_core::certificate::KeylineStorageError;
+use ::keyhive::keyhive_core::certificate::KeylineStorageError;
 use std::convert::Infallible;
 use thiserror::Error;
 use wasm_bindgen::JsValue;

@@ -1,6 +1,5 @@
 use super::{identifier::JsIdentifier, power::JsPower};
-use keyhive_crypto::identifier::Identifier;
-use keyline::delegation::Delegation;
+use ::keyhive::{keyhive_crypto::identifier::Identifier, keyline::delegation::Delegation};
 use wasm_bindgen::prelude::*;
 
 /// A Keyline delegation: `issuer` asserts that `delegate` may exercise `can`

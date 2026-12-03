@@ -2,10 +2,12 @@ use super::{
     archive::JsSerializationError, change_id::JsChangeId, identifier::JsIdentifier,
     keyhive::InnerKeyhiveCore,
 };
-use keyhive_codec::traits::Encode;
-use keyhive_core::{
-    event::{static_event::StaticEvent, Event},
-    principal::Principal,
+use ::keyhive::{
+    keyhive_codec::traits::Encode,
+    keyhive_core::{
+        event::{static_event::StaticEvent, Event},
+        principal::Principal,
+    },
 };
 use wasm_bindgen::prelude::*;
 
