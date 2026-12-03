@@ -63,8 +63,8 @@ impl Wrapped {
         fill(&mut rand::rng(), seed.as_mut_slice());
         let verifying_key = MemorySigner::from_seed(&seed).verifying_key();
 
-        let mut nonce = [0u8; NONCE_LEN];
-        fill(&mut rand::rng(), &mut nonce);
+        // Random, and used once: each wrapping key encrypts one seed.
+        let nonce: [u8; NONCE_LEN] = rand::random();
         // WebCrypto copies the plaintext when `encrypt` is called, so the
         // seed can be wiped before the promise settles.
         let promise = subtle.encrypt_with_object_and_u8_array(
