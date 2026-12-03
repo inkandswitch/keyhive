@@ -62,7 +62,7 @@ async fn a_member_added_concurrently_with_its_adders_revocation_is_removed_and_e
         .await;
     group.deliver(&remove_m, &[b]);
     // `m` has not seen its removal, so these are concurrent with it.
-    let add_fresh = group.add(m, fresh.id.clone(), fresh.pk).await;
+    let add_fresh = group.add(m, fresh.id.clone(), fresh.pk.clone()).await;
     let rotation_by_m = group.rotate(m, &mut rng).await;
     for op in [&add_fresh, &rotation_by_m] {
         group.deliver(op, &[a, b]);
@@ -237,12 +237,13 @@ async fn run(
             StepOp::Add { joiner } => {
                 let joiner = &joiners[joiner as usize % JOINERS];
                 group.replicas[author]
-                    .add::<Local, _>(
+                    .add::<Local, _, _>(
                         joiner.id.clone(),
-                        joiner.pk,
+                        joiner.pk.clone(),
                         None,
                         BTreeSet::from([grant]),
                         &group.members[author].signer,
+                        &mut rand::rng(),
                     )
                     .await
                     .expect("creating the add succeeds")
@@ -337,7 +338,7 @@ fn revoked_members_learn_nothing_of_a_rotation_after_their_removal() {
             }
         }
         for joiner in joiners.iter().filter(|j| revoked.contains(&j.id)) {
-            known.insert(joiner.pk, joiner.sk.clone());
+            known.insert(joiner.pk.clone(), joiner.sk.clone());
         }
         let paths: Vec<&PathChange> = replica
             .ops_graph

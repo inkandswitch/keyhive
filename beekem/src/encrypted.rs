@@ -1,5 +1,6 @@
-//! Secrets sealed to a share key, with their public metadata: BeeKEM node
-//! secrets and the root secrets wrapped by an invitation.
+//! Secrets sealed for their readers: BeeKEM node secrets, sealed to the keys
+//! of a sibling's resolution by encapsulation or to their own child's
+//! subtree, and the root secrets wrapped by an invitation.
 
 use crate::{error::CgkaError, id::TreeId, pcs_key::PcsKey};
 use alloc::vec::Vec;
@@ -11,8 +12,8 @@ use keyhive_codec::{
 };
 use keyhive_crypto::{
     context::Context,
-    identifier::Identifier,
-    share_key::{ShareKey, ShareSecretKey},
+    digest::Digest,
+    share_key::{KemCiphertext, ShareKey, ShareSecretKey},
     symmetric_key::SymmetricKey,
 };
 use tracing::instrument;
@@ -25,11 +26,11 @@ const AEAD_TAG_LEN: usize = 16;
 /// AEAD tag.
 const SEAL_OVERHEAD: usize = NONCE_LEN + AEAD_TAG_LEN;
 
-/// A secret that is sealed to a share key. Its type picks the key derivation,
+/// A secret that is sealed for a reader. Its type picks the key derivation,
 /// so a sealed node secret never opens as an invitation's root secret, or the
 /// reverse.
 pub trait Sealable {
-    /// The context its key is derived under, from the X25519 exchange.
+    /// The context its key is derived under, from an encapsulation.
     const CONTEXT: Context;
 
     /// The secret's bytes, as sealed. Borrowed: a copy would not be wiped.
@@ -55,41 +56,222 @@ impl Sealable for PcsKey {
     }
 }
 
-/// A `T` sealed for the holder of `paired_pk`'s secret, under the key a
-/// Diffie-Hellman exchange between that holder and the encrypter gives for
-/// `T` ([`Sealable::CONTEXT`]).
-///
-/// The seal's associated data is the tree and both public keys of the
-/// exchange (`tree_id ‖ encrypter_pk ‖ paired_pk`), and opening checks the
-/// synthetic nonce ([`SymmetricKey::try_open`]). A ciphertext therefore opens
-/// only as a `T`, only in the tree, and between the two keys, it was sealed
-/// for, and under only one key.
-pub struct EncryptedSecret<T> {
-    /// `nonce ‖ ciphertext ‖ tag`, from [`SymmetricKey::try_seal`].
+/// A `T` sealed under a key its readers already hold: `nonce ‖ ciphertext ‖
+/// tag`, from [`SymmetricKey::try_seal`]. Opening checks the synthetic nonce,
+/// so a seal opens under only one key and associated data.
+pub struct SealedSecret<T> {
     sealed: Vec<u8>,
-
-    /// The [`ShareKey`] used as a Diffie Hellman partner when encrypting.
-    pub paired_pk: ShareKey,
-
-    /// The type of the data that was encrypted.
     _plaintext_tag: PhantomData<T>,
 }
 
-// By hand: `#[derive]` would also require `T: Ord + Hash`, but `T` only names
-// the secret type sealed inside, and secret keys implement neither.
+impl<T> SealedSecret<T> {
+    /// Seal `secret` under `key`, bound to `aad`.
+    fn seal(key: &SymmetricKey, secret: &[u8], aad: &[u8]) -> Result<Self, CgkaError> {
+        let sealed = key.try_seal(secret, aad).map_err(CgkaError::Encryption)?;
+        Ok(SealedSecret {
+            sealed,
+            _plaintext_tag: PhantomData,
+        })
+    }
+
+    /// Open under `key` with `aad`.
+    fn open(
+        &self,
+        key: &SymmetricKey,
+        aad: &[u8],
+    ) -> Result<Zeroizing<Vec<u8>>, chacha20poly1305::Error> {
+        key.try_open(&self.sealed, aad)
+    }
+}
+
+impl SealedSecret<ShareSecretKey> {
+    /// Seal a parent's new secret for its child's subtree: under a key every
+    /// holder of `child_sk` derives, bound to the tree, the child's key and the
+    /// parent's new key.
+    #[instrument(skip_all)]
+    pub fn seal_for_child(
+        doc_id: &TreeId,
+        secret: &ShareSecretKey,
+        child_sk: &ShareSecretKey,
+        parent_pk: &ShareKey,
+    ) -> Result<Self, CgkaError> {
+        let aad = node_aad(doc_id, &child_sk.share_key().digest(), &parent_pk.digest());
+        Self::seal(
+            &child_sk.derive_key(Context::CGKA_CHILD_SECRET_KEY),
+            secret.secret_bytes(),
+            &aad,
+        )
+    }
+
+    /// Open with `child_sk`, the secret of the child that sealed this parent
+    /// secret, which has key `parent_pk`.
+    #[instrument(skip_all)]
+    pub fn open_as_child(
+        &self,
+        doc_id: &TreeId,
+        child_sk: &ShareSecretKey,
+        parent_pk: &ShareKey,
+    ) -> Result<Zeroizing<Vec<u8>>, chacha20poly1305::Error> {
+        let aad = node_aad(doc_id, &child_sk.share_key().digest(), &parent_pk.digest());
+        self.open(&child_sk.derive_key(Context::CGKA_CHILD_SECRET_KEY), &aad)
+    }
+}
+
+impl SealedSecret<PcsKey> {
+    /// Seal a root secret for an invitee, under the key an encapsulation to
+    /// its prekey gave, bound to the tree, the prekey and the update the
+    /// secret is from.
+    pub fn seal_invited(
+        key: &SymmetricKey,
+        doc_id: &TreeId,
+        invitee: &Digest<ShareKey>,
+        update_op_hash: &[u8],
+        secret: &PcsKey,
+    ) -> Result<Self, CgkaError> {
+        Self::seal(
+            key,
+            secret.secret_bytes(),
+            &invitation_aad(doc_id, invitee, update_op_hash),
+        )
+    }
+
+    /// Open a root secret sealed by [`Self::seal_invited`].
+    pub fn open_invited(
+        &self,
+        key: &SymmetricKey,
+        doc_id: &TreeId,
+        invitee: &Digest<ShareKey>,
+        update_op_hash: &[u8],
+    ) -> Result<Zeroizing<Vec<u8>>, chacha20poly1305::Error> {
+        self.open(key, &invitation_aad(doc_id, invitee, update_op_hash))
+    }
+}
+
+/// A `T` sealed for the holder of one share key's secret: an encapsulation
+/// to that key ([`Sealable::CONTEXT`] names the derivation), the seal, and
+/// the key's digest, so its holder finds which of its keys opens it.
+///
+/// The seal's associated data is the tree and the digests of the encrypter's
+/// and the recipient's keys (`tree_id ‖ H(encrypter) ‖ H(paired)`). A
+/// ciphertext therefore opens only as a `T`, only in its tree, and only
+/// between the two keys it was sealed for.
+pub struct EncryptedSecret<T> {
+    /// The encapsulation to the paired key.
+    pub ct: KemCiphertext,
+
+    /// The secret, sealed under the key the encapsulation gives.
+    sealed: SealedSecret<T>,
+
+    /// The digest of the share key the secret is sealed to.
+    pub paired: Digest<ShareKey>,
+}
+
+impl<T: Sealable> EncryptedSecret<T> {
+    /// Seal `secret` for the holder of `paired_pk`'s secret. `encrypter_pk`
+    /// is the key of the node that encrypts, bound into the seal.
+    #[instrument(skip_all)]
+    pub fn encrypt<R: rand::CryptoRng>(
+        doc_id: &TreeId,
+        secret: &T,
+        encrypter_pk: &ShareKey,
+        paired_pk: &ShareKey,
+        csprng: &mut R,
+    ) -> Result<Self, CgkaError> {
+        let (ct, key) = paired_pk.encapsulate_key(T::CONTEXT, csprng);
+        let paired = paired_pk.digest();
+        let aad = node_aad(doc_id, &encrypter_pk.digest(), &paired);
+        Ok(EncryptedSecret {
+            ct,
+            sealed: SealedSecret::seal(&key, secret.secret_bytes(), &aad)?,
+            paired,
+        })
+    }
+
+    /// Open with `paired_sk`, the secret of the key this is sealed to, given
+    /// the encrypter's key.
+    #[instrument(skip_all)]
+    pub fn try_paired_decrypt(
+        &self,
+        doc_id: &TreeId,
+        paired_sk: &ShareSecretKey,
+        encrypter_pk: &ShareKey,
+    ) -> Result<Zeroizing<Vec<u8>>, chacha20poly1305::Error> {
+        let key = paired_sk.decapsulate_key(&self.ct, T::CONTEXT);
+        let aad = node_aad(doc_id, &encrypter_pk.digest(), &self.paired);
+        self.sealed.open(&key, &aad)
+    }
+}
+
+/// `tree_id ‖ encrypter ‖ paired`: the associated data of a node secret's
+/// seals, with both keys by digest.
+fn node_aad(doc_id: &TreeId, encrypter: &Digest<ShareKey>, paired: &Digest<ShareKey>) -> Vec<u8> {
+    [doc_id.as_slice(), encrypter.as_slice(), paired.as_slice()].concat()
+}
+
+/// `tree_id ‖ invitee ‖ update_op_hash`: the associated data of a root
+/// secret an invitation wraps.
+fn invitation_aad(doc_id: &TreeId, invitee: &Digest<ShareKey>, update_op_hash: &[u8]) -> Vec<u8> {
+    [doc_id.as_slice(), invitee.as_slice(), update_op_hash].concat()
+}
+
+// By hand: `#[derive]` would also require `T: Clone + Ord + Hash`, but `T`
+// only names the secret type sealed inside, and secret keys implement neither.
+impl<T> Clone for SealedSecret<T> {
+    fn clone(&self) -> Self {
+        SealedSecret {
+            sealed: self.sealed.clone(),
+            _plaintext_tag: PhantomData,
+        }
+    }
+}
+
+impl<T> PartialEq for SealedSecret<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.sealed == other.sealed
+    }
+}
+
+impl<T> Eq for SealedSecret<T> {}
+
+impl<T> PartialOrd for SealedSecret<T> {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl<T> Ord for SealedSecret<T> {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        self.sealed.cmp(&other.sealed)
+    }
+}
+
+impl<T> core::hash::Hash for SealedSecret<T> {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.sealed.hash(state);
+    }
+}
+
+impl<T> core::fmt::Debug for SealedSecret<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("SealedSecret")
+            .field("sealed", &self.sealed)
+            .finish()
+    }
+}
+
 impl<T> Clone for EncryptedSecret<T> {
     fn clone(&self) -> Self {
         EncryptedSecret {
+            ct: self.ct.clone(),
             sealed: self.sealed.clone(),
-            paired_pk: self.paired_pk,
-            _plaintext_tag: PhantomData,
+            paired: self.paired,
         }
     }
 }
 
 impl<T> PartialEq for EncryptedSecret<T> {
     fn eq(&self, other: &Self) -> bool {
-        self.sealed == other.sealed && self.paired_pk == other.paired_pk
+        self.ct == other.ct && self.sealed == other.sealed && self.paired == other.paired
     }
 }
 
@@ -103,120 +285,88 @@ impl<T> PartialOrd for EncryptedSecret<T> {
 
 impl<T> Ord for EncryptedSecret<T> {
     fn cmp(&self, other: &Self) -> core::cmp::Ordering {
-        (&self.sealed, &self.paired_pk).cmp(&(&other.sealed, &other.paired_pk))
+        (&self.ct, &self.sealed, &self.paired).cmp(&(&other.ct, &other.sealed, &other.paired))
     }
 }
 
 impl<T> core::hash::Hash for EncryptedSecret<T> {
     fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.ct.hash(state);
         self.sealed.hash(state);
-        self.paired_pk.hash(state);
+        self.paired.hash(state);
     }
 }
 
 impl<T> core::fmt::Debug for EncryptedSecret<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("EncryptedSecret")
+            .field("ct", &self.ct)
             .field("sealed", &self.sealed)
-            .field("paired_pk", &self.paired_pk)
+            .field("paired", &self.paired)
             .finish()
     }
 }
 
-impl<T: Sealable> EncryptedSecret<T> {
-    /// Open with the encrypter's secret key.
-    #[instrument(skip_all)]
-    pub fn try_encrypter_decrypt(
-        &self,
-        doc_id: TreeId,
-        encrypter_sk: &ShareSecretKey,
-    ) -> Result<Zeroizing<Vec<u8>>, chacha20poly1305::Error> {
-        encrypter_sk
-            .derive_symmetric_key(&self.paired_pk, T::CONTEXT)
-            .try_open(
-                &self.sealed,
-                &node_secret_aad(doc_id, &encrypter_sk.share_key(), &self.paired_pk),
-            )
-    }
-
-    /// Open with `paired_sk`, the secret of [`Self::paired_pk`], given the
-    /// encrypter's public key.
-    #[instrument(skip_all)]
-    pub fn try_paired_decrypt(
-        &self,
-        doc_id: TreeId,
-        paired_sk: &ShareSecretKey,
-        encrypter_pk: &ShareKey,
-    ) -> Result<Zeroizing<Vec<u8>>, chacha20poly1305::Error> {
-        paired_sk
-            .derive_symmetric_key(encrypter_pk, T::CONTEXT)
-            .try_open(
-                &self.sealed,
-                &node_secret_aad(doc_id, encrypter_pk, &self.paired_pk),
-            )
-    }
-}
-
-/// The key a Diffie-Hellman exchange gives for sealing a `T`, with the
-/// public keys of both sides.
-pub struct PairedKey<T> {
-    key: SymmetricKey,
-    encrypter_pk: ShareKey,
-    paired_pk: ShareKey,
-    _plaintext_tag: PhantomData<T>,
-}
-
-impl<T: Sealable> PairedKey<T> {
-    /// Derive the key `paired_pk`'s holder needs to open the `T`s `sk` seals.
-    pub fn new(sk: &ShareSecretKey, paired_pk: &ShareKey) -> Self {
-        PairedKey {
-            key: sk.derive_symmetric_key(paired_pk, T::CONTEXT),
-            encrypter_pk: sk.share_key(),
-            paired_pk: *paired_pk,
-            _plaintext_tag: PhantomData,
-        }
-    }
-}
-
-/// `tree_id ‖ encrypter_pk ‖ paired_pk`, the associated data a node secret is
-/// sealed under.
-fn node_secret_aad(
-    doc_id: TreeId,
-    encrypter_pk: &ShareKey,
-    paired_pk: &ShareKey,
-) -> [u8; NODE_SECRET_AAD_LEN] {
-    const PK: usize = ShareKey::LEN;
-    let mut aad = [0; NODE_SECRET_AAD_LEN];
-    let (tree, keys) = aad.split_at_mut(Identifier::LEN);
-    tree.copy_from_slice(doc_id.as_bytes());
-    keys[..PK].copy_from_slice(encrypter_pk.as_bytes());
-    keys[PK..].copy_from_slice(paired_pk.as_bytes());
-    aad
-}
-
-/// [`node_secret_aad`]'s length: a tree id and two share keys.
-const NODE_SECRET_AAD_LEN: usize = Identifier::LEN + 2 * ShareKey::LEN;
-
 /// Up to a few blocks of arbitrary sealed bytes, never shorter than a nonce
 /// and a tag, so that every value has an encoding that decodes.
 #[cfg(any(test, feature = "arbitrary"))]
-impl<'a, T> arbitrary::Arbitrary<'a> for EncryptedSecret<T> {
+impl<'a, T> arbitrary::Arbitrary<'a> for SealedSecret<T> {
     fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
         let mut sealed = <[u8; SEAL_OVERHEAD]>::arbitrary(u)?.to_vec();
         sealed.extend(Vec::<u8>::arbitrary(u)?);
-        Ok(EncryptedSecret {
+        Ok(SealedSecret {
             sealed,
-            paired_pk: ShareKey::arbitrary(u)?,
             _plaintext_tag: PhantomData,
         })
     }
 }
 
-/// `sealed_len:bijou32 ‖ sealed ‖ paired_pk`.
-impl<T> Encode for EncryptedSecret<T> {
+#[cfg(any(test, feature = "arbitrary"))]
+impl<'a, T> arbitrary::Arbitrary<'a> for EncryptedSecret<T> {
+    fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
+        Ok(EncryptedSecret {
+            ct: KemCiphertext::arbitrary(u)?,
+            sealed: SealedSecret::arbitrary(u)?,
+            paired: Digest::arbitrary(u)?,
+        })
+    }
+}
+
+/// `sealed_len:bijou32 ‖ sealed`.
+impl<T> Encode for SealedSecret<T> {
     fn encode_into(&self, out: &mut Vec<u8>) {
         encode_bytes(&self.sealed, out);
-        self.paired_pk.encode_into(out);
+    }
+}
+
+impl<T> Decode for SealedSecret<T> {
+    fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
+        decode_exact(bytes)
+    }
+}
+
+impl<T> StreamDecode for SealedSecret<T> {
+    fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), DecodeError> {
+        let (sealed, rest) = decode_bytes(bytes)?;
+        if sealed.len() < SEAL_OVERHEAD {
+            return Err(DecodeError::InvalidField("sealed"));
+        }
+        Ok((
+            SealedSecret {
+                sealed: sealed.to_vec(),
+                _plaintext_tag: PhantomData,
+            },
+            rest,
+        ))
+    }
+}
+
+/// `ct ‖ sealed ‖ paired`.
+impl<T> Encode for EncryptedSecret<T> {
+    fn encode_into(&self, out: &mut Vec<u8>) {
+        self.ct.encode_into(out);
+        self.sealed.encode_into(out);
+        self.paired.encode_into(out);
     }
 }
 
@@ -228,65 +378,17 @@ impl<T> Decode for EncryptedSecret<T> {
 
 impl<T> StreamDecode for EncryptedSecret<T> {
     fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), DecodeError> {
-        let (sealed, rest) = decode_bytes(bytes)?;
-        if sealed.len() < SEAL_OVERHEAD {
-            return Err(DecodeError::InvalidField("sealed"));
-        }
-        let (paired_pk, rest) = ShareKey::decode_next(rest)?;
-        Ok((
-            EncryptedSecret {
-                sealed: sealed.to_vec(),
-                paired_pk,
-                _plaintext_tag: PhantomData,
-            },
-            rest,
-        ))
+        let (ct, rest) = KemCiphertext::decode_next(bytes)?;
+        let (sealed, rest) = SealedSecret::decode_next(rest)?;
+        let (paired, rest) = Digest::decode_next(rest)?;
+        Ok((EncryptedSecret { ct, sealed, paired }, rest))
     }
-}
-
-/// Seal `secret` for the holder of `paired_pk`'s secret.
-pub fn encrypt_secret<T: Sealable>(
-    doc_id: TreeId,
-    secret: &T,
-    sk: &ShareSecretKey,
-    paired_pk: &ShareKey,
-) -> Result<EncryptedSecret<T>, CgkaError> {
-    encrypt_secret_with(&PairedKey::new(sk, paired_pk), doc_id, secret)
-}
-
-/// Seal `secret` under an already derived [`PairedKey`].
-pub fn encrypt_secret_with<T: Sealable>(
-    paired: &PairedKey<T>,
-    doc_id: TreeId,
-    secret: &T,
-) -> Result<EncryptedSecret<T>, CgkaError> {
-    let PairedKey {
-        key,
-        encrypter_pk,
-        paired_pk,
-        ..
-    } = paired;
-    let sealed = key
-        .try_seal(
-            secret.secret_bytes(),
-            &node_secret_aad(doc_id, encrypter_pk, paired_pk),
-        )
-        .map_err(CgkaError::Encryption)?;
-    Ok(EncryptedSecret {
-        sealed,
-        paired_pk: *paired_pk,
-        _plaintext_tag: PhantomData,
-    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(feature = "std")]
-    use core::hash::{Hash, Hasher};
     use keyhive_crypto::signer::SigningKey;
-    #[cfg(feature = "std")]
-    use std::collections::hash_map::DefaultHasher;
 
     fn doc(n: u8) -> TreeId {
         TreeId::from(&SigningKey::from_seed(&[n; 32].into()))
@@ -296,114 +398,116 @@ mod tests {
         ShareSecretKey::force_from_bytes([n; 32])
     }
 
-    fn sealed_to(sealed: &[u8], pk_seed: u8) -> EncryptedSecret<ShareSecretKey> {
-        EncryptedSecret {
-            sealed: sealed.to_vec(),
-            paired_pk: share_sk(pk_seed).share_key(),
-            _plaintext_tag: PhantomData,
-        }
-    }
-
-    #[cfg(feature = "std")]
-    fn hash_of(secret: &EncryptedSecret<ShareSecretKey>) -> u64 {
-        let mut hasher = DefaultHasher::new();
-        secret.hash(&mut hasher);
-        hasher.finish()
-    }
-
-    /// The hand-written `PartialEq`, `Ord` and `Hash` (`T` has no `Ord` or
-    /// `Hash` to derive them from) agree with the fields: equal exactly when
-    /// both fields are, ordered by `sealed` then `paired_pk`, and hashed from
-    /// both, so equal values hash alike and values differing in either field
-    /// hash apart.
-    #[cfg(feature = "std")]
     #[test]
-    fn equality_order_and_hash_follow_both_fields() {
-        bolero::check!()
-            .with_type::<(Vec<u8>, u8, Vec<u8>, u8)>()
-            .for_each(|(sealed_a, pk_a, sealed_b, pk_b)| {
-                let (a, b) = (sealed_to(sealed_a, *pk_a), sealed_to(sealed_b, *pk_b));
-                let same_fields = sealed_a == sealed_b && pk_a == pk_b;
-                assert_eq!(a == b, same_fields);
-
-                // Differing in one field alone is enough to differ.
-                let other_pk = sealed_to(sealed_a, pk_a.wrapping_add(1));
-                let other_sealed = sealed_to(&[sealed_a.as_slice(), &[0]].concat(), *pk_a);
-                assert_ne!(a, other_pk);
-                assert_ne!(a, other_sealed);
-                assert_ne!(hash_of(&a), hash_of(&other_pk));
-                assert_ne!(hash_of(&a), hash_of(&other_sealed));
-                assert_eq!(
-                    a.cmp(&b),
-                    (sealed_a, a.paired_pk).cmp(&(sealed_b, b.paired_pk))
-                );
-                assert_eq!(a.partial_cmp(&b), Some(a.cmp(&b)));
-                assert_eq!(hash_of(&a) == hash_of(&b), same_fields);
-            });
+    fn codec_laws() {
+        keyhive_codec::laws::round_trip::<SealedSecret<ShareSecretKey>>();
+        keyhive_codec::laws::stream::<SealedSecret<ShareSecretKey>>();
+        keyhive_codec::laws::round_trip::<EncryptedSecret<ShareSecretKey>>();
+        keyhive_codec::laws::stream::<EncryptedSecret<ShareSecretKey>>();
     }
 
-    /// Node secrets and invitations' root secrets are sealed under keys from
-    /// different contexts, so one exchange's node secret does not open as an
-    /// invitation secret, nor the reverse, though their bytes decode as either.
+    /// The paired key's holder opens a node secret in the tree it was sealed
+    /// in, between the keys it was sealed for, and in no other tree.
     #[test]
-    fn a_node_secret_and_an_invitation_secret_do_not_open_as_each_other() {
-        let (encrypter, paired) = (share_sk(2), share_sk(3));
-        let as_other = |bytes: &[u8]| -> EncryptedSecret<PcsKey> {
-            EncryptedSecret::decode(bytes).expect("the layouts are the same")
-        };
-
-        let node_secret =
-            encrypt_secret(doc(1), &share_sk(1), &encrypter, &paired.share_key()).expect("seals");
-        assert!(node_secret
-            .try_paired_decrypt(doc(1), &paired, &encrypter.share_key())
-            .is_ok());
-        assert_eq!(
-            as_other(node_secret.encode().as_bytes()).try_paired_decrypt(
-                doc(1),
-                &paired,
-                &encrypter.share_key()
-            ),
-            Err(chacha20poly1305::Error)
-        );
-
-        let invitation = encrypt_secret(
-            doc(1),
-            &PcsKey::new(share_sk(1)),
-            &encrypter,
+    fn a_node_secret_opens_only_in_its_tree_and_for_its_keys() {
+        let (secret, encrypter, paired) = (share_sk(1), share_sk(2), share_sk(3));
+        let sealed = EncryptedSecret::encrypt(
+            &doc(1),
+            &secret,
+            &encrypter.share_key(),
             &paired.share_key(),
+            &mut rand::rng(),
         )
         .expect("seals");
-        assert!(invitation
-            .try_paired_decrypt(doc(1), &paired, &encrypter.share_key())
-            .is_ok());
-        let as_node_secret: EncryptedSecret<ShareSecretKey> =
-            EncryptedSecret::decode(invitation.encode().as_bytes()).expect("same layout");
+        assert_eq!(sealed.paired, paired.share_key().digest());
         assert_eq!(
-            as_node_secret.try_paired_decrypt(doc(1), &paired, &encrypter.share_key()),
+            sealed.try_paired_decrypt(&doc(1), &paired, &encrypter.share_key()),
+            Ok(Zeroizing::new(secret.as_slice().to_vec()))
+        );
+        for (tree, sk, encrypter_pk) in [
+            (doc(2), &paired, encrypter.share_key()),
+            (doc(1), &share_sk(4), encrypter.share_key()),
+            (doc(1), &paired, share_sk(5).share_key()),
+        ] {
+            assert_eq!(
+                sealed.try_paired_decrypt(&tree, sk, &encrypter_pk),
+                Err(chacha20poly1305::Error)
+            );
+        }
+    }
+
+    /// Node secrets and invitations' root secrets derive their keys under
+    /// different contexts, so one does not open as the other, though their
+    /// bytes decode as either.
+    #[test]
+    fn a_node_secret_does_not_open_as_an_invitation_secret() {
+        let (encrypter, paired) = (share_sk(2), share_sk(3));
+        let node_secret = EncryptedSecret::encrypt(
+            &doc(1),
+            &share_sk(1),
+            &encrypter.share_key(),
+            &paired.share_key(),
+            &mut rand::rng(),
+        )
+        .expect("seals");
+        let as_invitation: EncryptedSecret<PcsKey> =
+            EncryptedSecret::decode(node_secret.encode().as_bytes()).expect("same layout");
+        assert_eq!(
+            as_invitation.try_paired_decrypt(&doc(1), &paired, &encrypter.share_key()),
             Err(chacha20poly1305::Error)
         );
     }
 
-    /// The encrypter and the paired key's holder both open a node secret in
-    /// the tree it was sealed in, and neither opens it in another.
+    /// The child's subtree opens its parent's secret with the child's secret,
+    /// and only for that parent key and tree.
     #[test]
-    fn a_node_secret_opens_only_in_its_tree() {
-        let (secret, encrypter, paired) = (share_sk(1), share_sk(2), share_sk(3));
+    fn a_child_seal_opens_with_the_child_secret_only() {
+        let (secret, child, parent_pk) = (share_sk(1), share_sk(2), share_sk(1).share_key());
         let sealed =
-            encrypt_secret(doc(1), &secret, &encrypter, &paired.share_key()).expect("seals");
-        let plaintext = Zeroizing::new(secret.as_slice().to_vec());
-        for (tree, expected) in [
-            (doc(1), Ok(plaintext)),
-            (doc(2), Err(chacha20poly1305::Error)),
+            SealedSecret::seal_for_child(&doc(1), &secret, &child, &parent_pk).expect("seals");
+        assert_eq!(
+            sealed.open_as_child(&doc(1), &child, &parent_pk),
+            Ok(Zeroizing::new(secret.as_slice().to_vec()))
+        );
+        for (tree, sk, pk) in [
+            (doc(2), &child, parent_pk.clone()),
+            (doc(1), &share_sk(3), parent_pk.clone()),
+            (doc(1), &child, share_sk(4).share_key()),
         ] {
             assert_eq!(
-                sealed.try_encrypter_decrypt(tree.clone(), &encrypter),
-                expected
-            );
-            assert_eq!(
-                sealed.try_paired_decrypt(tree, &paired, &encrypter.share_key()),
-                expected
+                sealed.open_as_child(&tree, sk, &pk),
+                Err(chacha20poly1305::Error)
             );
         }
+    }
+
+    /// An invited root secret opens under the invitation's key only for its
+    /// own invitee and update.
+    #[test]
+    fn an_invited_secret_opens_only_for_its_invitee_and_update() {
+        let invitee = share_sk(5);
+        let (ct, key) = invitee
+            .share_key()
+            .encapsulate_key(PcsKey::CONTEXT, &mut rand::rng());
+        let secret = PcsKey::new(share_sk(1));
+        let digest = invitee.share_key().digest();
+        let sealed =
+            SealedSecret::seal_invited(&key, &doc(1), &digest, b"op1", &secret).expect("seals");
+        let opened_key = invitee.decapsulate_key(&ct, PcsKey::CONTEXT);
+        assert_eq!(
+            sealed.open_invited(&opened_key, &doc(1), &digest, b"op1"),
+            Ok(Zeroizing::new(secret.0.as_slice().to_vec()))
+        );
+        assert!(sealed
+            .open_invited(&opened_key, &doc(1), &digest, b"op2")
+            .is_err());
+        assert!(sealed
+            .open_invited(
+                &opened_key,
+                &doc(1),
+                &share_sk(6).share_key().digest(),
+                b"op1"
+            )
+            .is_err());
     }
 }

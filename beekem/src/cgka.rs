@@ -11,7 +11,7 @@
 
 use crate::{
     collections::Set,
-    encrypted::{encrypt_secret_with, PairedKey},
+    encrypted::{Sealable, SealedSecret},
     error::CgkaError,
     id::{MemberId, TreeId},
     keys::{LeafKeyPair, ShareKeyMap},
@@ -372,48 +372,51 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
     /// `key_proof` is the add's evidence that `id` published `pk`, for the
     /// layer that authorizes operations. BeeKEM does not read it.
     #[instrument(skip_all)]
-    pub async fn add<F: FutureForm, S: AsyncSigner<F>>(
+    pub async fn add<F: FutureForm, S: AsyncSigner<F>, R: rand::CryptoRng>(
         &mut self,
         id: MemberId,
         pk: ShareKey,
         key_proof: Option<Vec<u8>>,
         citations: BTreeSet<CitationId>,
         signer: &S,
+        csprng: &mut R,
     ) -> Result<Option<Verified<CgkaOperation>>, CgkaError> {
         self.replay_if_pending()?;
-        let ancestors = if self.inviter_key_pair().is_some() {
+        let ancestors = if self.can_invite() {
             self.reachable_ancestor_secrets()
         } else {
             Vec::new()
         };
-        self.add_with_ancestors::<F, S>(id, pk, key_proof, citations, &ancestors, signer)
+        self.add_with_ancestors::<F, S, R>(id, pk, key_proof, citations, &ancestors, signer, csprng)
             .await
     }
 
     /// Add multiple members to group, each with its key proof.
     #[allow(clippy::type_complexity)]
-    pub async fn add_multiple<F: FutureForm, S: AsyncSigner<F>>(
+    pub async fn add_multiple<F: FutureForm, S: AsyncSigner<F>, R: rand::CryptoRng>(
         &mut self,
         members: NonEmpty<(MemberId, ShareKey, Option<Vec<u8>>, BTreeSet<CitationId>)>,
         signer: &S,
+        csprng: &mut R,
     ) -> Result<Vec<Verified<CgkaOperation>>, CgkaError> {
         self.replay_if_pending()?;
         let mut ancestors = None;
         let mut ops = Vec::new();
         for (id, pk, key_proof, citations) in members {
-            let ancestor_secrets: &[_] = if self.inviter_key_pair().is_some() {
+            let ancestor_secrets: &[_] = if self.can_invite() {
                 ancestors.get_or_insert_with(|| self.reachable_ancestor_secrets())
             } else {
                 &[]
             };
             ops.extend(
-                self.add_with_ancestors::<F, S>(
+                self.add_with_ancestors::<F, S, R>(
                     id,
                     pk,
                     key_proof,
                     citations,
                     ancestor_secrets,
                     signer,
+                    csprng,
                 )
                 .await?,
             );
@@ -423,7 +426,8 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
 
     /// Add a member whose invitation wraps `ancestor_secrets`. Call only once
     /// any pending replay is done.
-    async fn add_with_ancestors<F: FutureForm, S: AsyncSigner<F>>(
+    #[allow(clippy::too_many_arguments)]
+    async fn add_with_ancestors<F: FutureForm, S: AsyncSigner<F>, R: rand::CryptoRng>(
         &mut self,
         id: MemberId,
         pk: ShareKey,
@@ -431,11 +435,12 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
         citations: BTreeSet<CitationId>,
         ancestor_secrets: &[(Digest<CgkaOperation>, PcsKey)],
         signer: &S,
+        csprng: &mut R,
     ) -> Result<Option<Verified<CgkaOperation>>, CgkaError> {
         if self.tree.contains_id(&id) {
             return Ok(None);
         }
-        let invitation = self.invitation_for(pk, ancestor_secrets);
+        let invitation = self.invitation_for(&pk, ancestor_secrets, csprng);
         if invitation.is_none() {
             debug!(
                 "no invitation root secret derived for {:?}, so it cannot read content encrypted before this add until a later update wraps those secrets",
@@ -447,7 +452,7 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
             predecessors: Predecessors::heads_of(&self.ops_graph),
             change: CgkaChange::Add {
                 added_id: id.clone(),
-                pk,
+                pk: pk.clone(),
                 invitation: invitation.map(Box::new),
                 key_proof,
                 citations: citations.into_iter().collect(),
@@ -459,22 +464,31 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
         Ok(Some(signed_op))
     }
 
-    /// Build an invitation for a member we are adding, wrapping each of
-    /// `ancestor_secrets` for it. Returns `None` if [`Self::inviter_key_pair`]
-    /// finds no key pair or if none of `ancestor_secrets` could be encrypted to
-    /// the invitee.
+    /// Build an invitation for a member we are adding: one encapsulation to
+    /// `invitee_pk`, and each of `ancestor_secrets` sealed under its key.
+    /// Returns `None` if none of `ancestor_secrets` could be sealed.
     #[instrument(skip_all)]
-    fn invitation_for(
+    fn invitation_for<R: rand::CryptoRng>(
         &self,
-        invitee_pk: ShareKey,
+        invitee_pk: &ShareKey,
         ancestor_secrets: &[(Digest<CgkaOperation>, PcsKey)],
+        csprng: &mut R,
     ) -> Option<Invitation> {
-        let (inviter_pk, inviter_sk) = self.inviter_key_pair()?;
-        let key = PairedKey::new(&inviter_sk, &invitee_pk);
+        if ancestor_secrets.is_empty() {
+            return None;
+        }
+        let (ct, key) = invitee_pk.encapsulate_key(<PcsKey as Sealable>::CONTEXT, csprng);
+        let invitee = invitee_pk.digest();
         let invitation_secrets: Vec<InvitationSecret> = ancestor_secrets
             .iter()
             .filter_map(|(update_op_hash, secret)| {
-                match encrypt_secret_with(&key, self.doc_id.clone(), secret) {
+                match SealedSecret::seal_invited(
+                    &key,
+                    &self.doc_id,
+                    &invitee,
+                    update_op_hash.as_slice(),
+                    secret,
+                ) {
                     Ok(encrypted_root_secret) => Some(InvitationSecret {
                         update_op_hash: *update_op_hash,
                         encrypted_root_secret,
@@ -494,29 +508,22 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
             return None;
         }
         Some(Invitation {
-            inviter_pk,
+            ct,
             ancestor_secrets: invitation_secrets,
         })
     }
 
-    /// A key pair at our own leaf, for the Diffie-Hellman exchange that
-    /// encrypts an invitation.
-    fn inviter_key_pair(&self) -> Option<(ShareKey, ShareSecretKey)> {
-        if !self.tree.contains_id(&self.owner_id) {
-            return None;
-        }
-        self.tree
-            .node_keys_for_id(self.owner_id.clone())
-            .ok()?
-            .keys()
-            .into_iter()
-            .find_map(|pk| self.owner_sks.get(&pk).map(|sk| (pk, sk.clone())))
+    /// Whether we are in the tree, and so may hold root secrets to pass on
+    /// in an invitation.
+    fn can_invite(&self) -> bool {
+        self.tree.contains_id(&self.owner_id)
     }
 
     /// Record the root secrets of `op`'s invitation if it is addressed to us.
     pub(crate) fn record_secrets_from_invitation(&mut self, op: &Verified<CgkaOperation>) {
         let CgkaChange::Add {
             added_id,
+            pk,
             invitation: Some(invitation),
             ..
         } = &op.payload().change
@@ -526,12 +533,26 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
         if *added_id != self.owner_id {
             return;
         }
+        let Some(sk) = self.owner_sks.get(pk) else {
+            return;
+        };
+        let key = sk.decapsulate_key(&invitation.ct, <PcsKey as Sealable>::CONTEXT);
+        let invitee = pk.digest();
 
         for invited in &invitation.ancestor_secrets {
             if self.root_secrets.contains(&invited.update_op_hash) {
                 continue;
             }
-            if let Some(pcs_key) = self.decrypt_invitation_secret(invitation.inviter_pk, invited) {
+            let opened = invited.encrypted_root_secret.open_invited(
+                &key,
+                &self.doc_id,
+                &invitee,
+                invited.update_op_hash.as_slice(),
+            );
+            if let Some(pcs_key) = opened
+                .ok()
+                .and_then(|plaintext| PcsKey::from_decrypted_secret(&plaintext))
+            {
                 self.record_root_secret_for(pcs_key, invited.update_op_hash);
             }
         }
@@ -579,23 +600,6 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
         for op in invited {
             self.record_secrets_from_invitation(&op);
         }
-    }
-
-    /// Decrypt one invited root secret if we have the key it was encrypted to.
-    fn decrypt_invitation_secret(
-        &self,
-        inviter_pk: ShareKey,
-        invitation_secret: &InvitationSecret,
-    ) -> Option<PcsKey> {
-        let plaintext = self
-            .owner_sks
-            .try_decrypt_encryption(
-                self.doc_id.clone(),
-                inviter_pk,
-                &invitation_secret.encrypted_root_secret,
-            )
-            .ok()?;
-        PcsKey::from_decrypted_secret(&plaintext)
     }
 
     /// Remove member from group.
@@ -697,7 +701,7 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
             };
 
             let signed_op = self.sign_and_record::<F, S>(op, signer).await?;
-            self.owner_sks.insert(new_pk, new_sk.clone());
+            self.owner_sks.insert(new_pk.clone(), new_sk.clone());
             self.owner_sks.extend(&path_sks);
             // The update follows every head. The origin of every version at
             // its nodes is in its past.
@@ -850,7 +854,8 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
             CgkaChange::Add { added_id, pk, .. } => {
                 // A concurrent history might have added the same member.
                 if !self.tree.contains_id(added_id) {
-                    self.tree.add_leaf(added_id.clone(), *pk, op.digest());
+                    self.tree
+                        .add_leaf(added_id.clone(), pk.clone(), op.digest());
                 }
             }
             CgkaChange::Remove { removed, .. } => {

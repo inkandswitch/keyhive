@@ -56,8 +56,12 @@ impl Kind {
     /// A change to a BeeKEM tree: an add, a remove or an update.
     pub const CGKA_OPERATION: Kind = Kind(b'C');
 
+    /// A share key (`X` for key exchange): hashed to name the key a secret
+    /// is sealed to, never signed or sent on its own.
+    pub const SHARE_KEY: Kind = Kind(b'X');
+
     /// Every kind in the registry.
-    pub const ALL: [Kind; 9] = [
+    pub const ALL: [Kind; 10] = [
         Kind::DELEGATION,
         Kind::REVOCATION,
         Kind::CERTIFICATE_SET,
@@ -67,6 +71,7 @@ impl Kind {
         Kind::PCS_KEY,
         Kind::PREDECESSOR_REFS,
         Kind::CGKA_OPERATION,
+        Kind::SHARE_KEY,
     ];
 
     /// The registered kind with byte `b`, if any.

@@ -2,12 +2,13 @@
 
 use crate::{
     cgka::{Cgka, NoImplicitRemoves},
-    encrypted::{encrypt_secret, EncryptedSecret},
+    encrypted::{EncryptedSecret, SealedSecret},
     id::{MemberId, TreeId},
     keys::ShareKeyMap,
     operation::{CgkaChange, CgkaOperation},
+    secret_store::PathNode,
     test_utils::{causal_past, for_each_seed, Group},
-    tree::PathChange,
+    tree::{BeeKem, PathChange},
     treemath::{InnerNodeIndex, LeafNodeIndex, TreeNodeIndex},
 };
 use alloc::{collections::BTreeSet, sync::Arc, vec, vec::Vec};
@@ -200,12 +201,14 @@ fn reseal(sealed: &mut EncryptedSecret<ShareSecretKey>) {
 
 /// Give the node at position `at` on `new_path` the existing key `pk`, and
 /// encrypt it and the node above it again so the path stays well formed.
-/// `secrets` has the secrets of `pk` and of every key on the path.
+/// `secrets` has the secrets of `pk` and of every key on the path, and
+/// `tree` is the tree the path was made in.
 fn reuse_key(
     new_path: &mut PathChange,
     at: usize,
     pk: ShareKey,
     secrets: &ShareKeyMap,
+    tree: &BeeKem,
     doc_id: TreeId,
 ) {
     let secret = |key: &ShareKey| {
@@ -216,27 +219,30 @@ fn reuse_key(
     };
     // A node's encrypter is the previous key down the path.
     let encrypter_pk = match at.checked_sub(1) {
-        Some(below) => new_path.path[below].1.pk,
-        None => new_path.leaf_pk,
+        Some(below) => new_path.path[below].1.pk.clone(),
+        None => new_path.leaf_pk.clone(),
     };
     let encrypter_sk = secret(&encrypter_pk);
+    // Seal `secret` for the sibling entries and the child below `node`.
+    let reseal_node = |node: &mut PathNode,
+                       sk: &ShareSecretKey,
+                       encrypter: (&ShareKey, &ShareSecretKey)| {
+        for (idx, sealed) in node.sk.iter_mut() {
+            let paired_pk = tree.resolution_key(*idx).expect("a key in the resolution");
+            *sealed =
+                EncryptedSecret::encrypt(&doc_id, sk, encrypter.0, &paired_pk, &mut rand::rng())
+                    .expect("encryption succeeds");
+        }
+        node.child_seal = SealedSecret::seal_for_child(&doc_id, sk, encrypter.1, &node.pk)
+            .expect("encryption succeeds");
+    };
+    let pk_sk = secret(&pk);
     let node = &mut new_path.path[at].1;
-    node.pk = pk;
-    for sealed in node.sk.values_mut() {
-        *sealed = encrypt_secret(
-            doc_id.clone(),
-            &secret(&pk),
-            &encrypter_sk,
-            &sealed.paired_pk,
-        )
-        .expect("encryption succeeds");
-    }
+    node.pk = pk.clone();
+    reseal_node(node, &pk_sk, (&encrypter_pk, &encrypter_sk));
     if let Some((_, above)) = new_path.path.get_mut(at + 1) {
         let above_sk = secret(&above.pk);
-        for sealed in above.sk.values_mut() {
-            *sealed = encrypt_secret(doc_id.clone(), &above_sk, &secret(&pk), &sealed.paired_pk)
-                .expect("encryption succeeds");
-        }
+        reseal_node(above, &above_sk, (&pk, &pk_sk));
     }
     debug_assert!(new_path.is_well_formed());
 }
@@ -256,7 +262,7 @@ async fn replicas_converge_when_an_update_reuses_a_key_a_causally_unrelated_upda
     else {
         unreachable!("a rotation is an update")
     };
-    let a_key = a_path.path[0].1.pk;
+    let a_key = a_path.path[0].1.pk.clone();
     let above = TreeNodeIndex::Inner(InnerNodeIndex::new(a_path.path[0].0));
     // `b` can decrypt that key's secret from `a`'s update, being its sibling.
     let a_sk = group.replicas[0]
@@ -268,12 +274,19 @@ async fn replicas_converge_when_an_update_reuses_a_key_a_causally_unrelated_upda
     let mut b_copy = group.replicas[1].clone();
     let b_leaf = ShareSecretKey::generate(&mut rng);
     let by_b = rotate_to(&mut b_copy, &signer, b_leaf, &mut rng).await;
-    b_copy.owner_sks.insert(a_key, a_sk);
+    b_copy.owner_sks.insert(a_key.clone(), a_sk);
     let by_b = resigned(&by_b, &signer, |change| {
         let CgkaChange::Update { new_path, .. } = change else {
             unreachable!("a rotation is an update")
         };
-        reuse_key(new_path, 0, a_key, &b_copy.owner_sks, b_copy.doc_id);
+        reuse_key(
+            new_path,
+            0,
+            a_key.clone(),
+            &b_copy.owner_sks,
+            &b_copy.tree,
+            b_copy.doc_id.clone(),
+        );
     })
     .await;
     group.deliver(&by_b, &[1]);
@@ -321,7 +334,7 @@ async fn an_update_and_its_resealed_twin(
                 .1
                 .sk
                 .get_mut(&entry)
-                .expect("the path's first node seals a secret to that child"),
+                .expect("the path's first node seals a secret to that sibling"),
         );
     })
     .await;
@@ -337,7 +350,7 @@ async fn a_resealed_twin_arriving_after_a_covering_update_leaves_replicas_matchi
     let (update, twin) = an_update_and_its_resealed_twin(
         &mut group,
         1,
-        TreeNodeIndex::Leaf(LeafNodeIndex::new(1)),
+        TreeNodeIndex::Leaf(LeafNodeIndex::new(0)),
         &mut rng,
     )
     .await;
@@ -523,12 +536,19 @@ async fn a_rotation_that_may_misbehave(
                         path.path
                             .iter()
                             .filter(move |(other_idx, _)| other_idx == idx)
-                            .map(move |(_, node)| (i, node.pk))
+                            .map(move |(_, node)| (i, node.pk.clone()))
                     })
                 })
                 .collect();
             if let Some((i, pk)) = shared.choose(rng) {
-                reuse_key(new_path, *i, *pk, secrets, copy.doc_id);
+                reuse_key(
+                    new_path,
+                    *i,
+                    pk.clone(),
+                    secrets,
+                    &copy.tree,
+                    copy.doc_id.clone(),
+                );
             }
         }
     })

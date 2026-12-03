@@ -51,9 +51,16 @@ async fn a_group_can_be_emptied_and_refilled() {
     );
 
     let rejoin_pk = ShareSecretKey::generate(&mut rng).share_key();
-    cgka.add::<Local, _>(owner, rejoin_pk, None, NO_CITATIONS, &signer)
-        .await
-        .expect("the owner can rejoin an empty group");
+    cgka.add::<Local, _, _>(
+        owner,
+        rejoin_pk,
+        None,
+        NO_CITATIONS,
+        &signer,
+        &mut rand::rng(),
+    )
+    .await
+    .expect("the owner can rejoin an empty group");
     let rotate = ShareSecretKey::generate(&mut rng);
     cgka.update::<Local, _, _>(rotate.share_key(), rotate, &signer, &mut rng)
         .await
@@ -97,12 +104,13 @@ async fn an_operation_for_another_document_is_refused() {
     let mut here = tree_for(&mut rng);
     let mut elsewhere = tree_for(&mut rng);
     let founding_add = elsewhere
-        .add::<Local, _>(
+        .add::<Local, _, _>(
             owner.id.clone(),
             owner.pk,
             None,
             NO_CITATIONS,
             &owner.signer,
+            &mut rand::rng(),
         )
         .await
         .expect("creating the add succeeds")
@@ -138,12 +146,13 @@ async fn add_multiple_adds_each_member() {
     let signer = group.members[0].signer.clone();
     let cgka = &mut group.replicas[0];
 
-    cgka.add_multiple::<Local, _>(
+    cgka.add_multiple::<Local, _, _>(
         nonempty![
             (d.id.clone(), d.pk, None, NO_CITATIONS),
             (e.id.clone(), e.pk, None, NO_CITATIONS)
         ],
         &signer,
+        &mut rand::rng(),
     )
     .await
     .expect("adding new members succeeds");
@@ -163,7 +172,7 @@ async fn the_last_operation_issued_is_the_head_and_is_found_by_its_digest() {
     let cgka = &mut group.replicas[0];
 
     let add = cgka
-        .add::<Local, _>(d.id, d.pk, None, NO_CITATIONS, &signer)
+        .add::<Local, _, _>(d.id, d.pk, None, NO_CITATIONS, &signer, &mut rand::rng())
         .await
         .expect("adding a new member succeeds")
         .expect("d is not yet a member");
@@ -201,9 +210,16 @@ async fn a_cgka_merges_forks_before_and_after_its_first_operation() {
     cgka.merge(fork);
 
     let mut fork = cgka.fork();
-    fork.add::<Local, _>(owner.id, owner.pk, None, NO_CITATIONS, &owner.signer)
-        .await
-        .expect("the owner can add itself to an empty group");
+    fork.add::<Local, _, _>(
+        owner.id,
+        owner.pk,
+        None,
+        NO_CITATIONS,
+        &owner.signer,
+        &mut rand::rng(),
+    )
+    .await
+    .expect("the owner can add itself to an empty group");
     cgka.merge(fork);
     assert_eq!(
         cgka.group_size(),
@@ -404,7 +420,14 @@ async fn an_add_whose_signing_fails_does_not_change_the_tree() {
     let (mut group, failing, mut rng) = group_with_a_failing_signer(0x5167_0001).await;
     let fresh = member(&mut rng);
     let result = group.replicas[0]
-        .add::<Local, _>(fresh.id, fresh.pk, None, NO_CITATIONS, &failing)
+        .add::<Local, _, _>(
+            fresh.id,
+            fresh.pk,
+            None,
+            NO_CITATIONS,
+            &failing,
+            &mut rand::rng(),
+        )
         .await;
     assert!(
         matches!(result, Err(CgkaError::SigningError(_))),
@@ -453,19 +476,27 @@ async fn a_first_add_whose_signing_fails_can_be_retried() {
     let mut cgka = cgka_with_no_operations(&owner);
     let failing = FailingSigner(owner.signer.clone());
     let result = cgka
-        .add::<Local, _>(owner.id.clone(), owner.pk, None, NO_CITATIONS, &failing)
+        .add::<Local, _, _>(
+            owner.id.clone(),
+            owner.pk.clone(),
+            None,
+            NO_CITATIONS,
+            &failing,
+            &mut rand::rng(),
+        )
         .await;
     assert!(
         matches!(result, Err(CgkaError::SigningError(_))),
         "{result:?}"
     );
     let retried = cgka
-        .add::<Local, _>(
+        .add::<Local, _, _>(
             owner.id.clone(),
             owner.pk,
             None,
             NO_CITATIONS,
             &owner.signer,
+            &mut rand::rng(),
         )
         .await
         .expect("the add succeeds");

@@ -3,7 +3,7 @@
 use crate::{
     collections::{Map, Set},
     content_addressed_map::CaMap,
-    encrypted::EncryptedSecret,
+    encrypted::SealedSecret,
     error::CgkaError,
     id::{MemberId, TreeId},
     pcs_key::PcsKey,
@@ -29,7 +29,7 @@ use keyhive_codec::{
 };
 use keyhive_crypto::{
     digest::Digest,
-    share_key::ShareKey,
+    share_key::{KemCiphertext, ShareKey},
     signable::{Kind, Kinded},
     verified::Verified,
 };
@@ -98,9 +98,9 @@ pub struct InvitationSecret {
     /// [`InvitationSecret::encrypted_root_secret`].
     pub update_op_hash: Digest<CgkaOperation>,
 
-    /// The root secret, encrypted to the `pk` of the [`CgkaChange::Add`]
-    /// wrapping this invitation.
-    pub encrypted_root_secret: EncryptedSecret<PcsKey>,
+    /// The root secret, sealed under the key of the invitation's
+    /// encapsulation to the `pk` of the [`CgkaChange::Add`] wrapping it.
+    pub encrypted_root_secret: SealedSecret<PcsKey>,
 }
 
 /// `update_op_hash ‖ encrypted_root_secret`.
@@ -120,7 +120,7 @@ impl Decode for InvitationSecret {
 impl StreamDecode for InvitationSecret {
     fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), DecodeError> {
         let (update_op_hash, rest) = Digest::decode_next(bytes)?;
-        let (encrypted_root_secret, rest) = EncryptedSecret::decode_next(rest)?;
+        let (encrypted_root_secret, rest) = SealedSecret::decode_next(rest)?;
         Ok((
             InvitationSecret {
                 update_op_hash,
@@ -137,9 +137,9 @@ impl StreamDecode for InvitationSecret {
 #[derive(Debug, Clone, Hash, Eq, PartialEq)]
 #[cfg_attr(any(test, feature = "arbitrary"), derive(arbitrary::Arbitrary))]
 pub struct Invitation {
-    /// The inviter's share key corresponding to the secret key it used to encrypt
-    /// each secret via Diffie-Hellman.
-    pub inviter_pk: ShareKey,
+    /// An encapsulation to the added member's `pk`. Its key seals each of
+    /// [`Invitation::ancestor_secrets`].
+    pub ct: KemCiphertext,
 
     /// The root secrets the inviter could derive when it built this invitation,
     /// for this add's nearest update ancestors and for every chainable update
@@ -147,10 +147,10 @@ pub struct Invitation {
     pub ancestor_secrets: Vec<InvitationSecret>,
 }
 
-/// `inviter_pk ‖ count:bijou32 ‖ ancestor_secrets`, in order.
+/// `ct ‖ count:bijou32 ‖ ancestor_secrets`, in order.
 impl Encode for Invitation {
     fn encode_into(&self, out: &mut Vec<u8>) {
-        self.inviter_pk.encode_into(out);
+        self.ct.encode_into(out);
         encode_list(&self.ancestor_secrets, out);
     }
 }
@@ -163,11 +163,11 @@ impl Decode for Invitation {
 
 impl StreamDecode for Invitation {
     fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), DecodeError> {
-        let (inviter_pk, rest) = ShareKey::decode_next(bytes)?;
+        let (ct, rest) = KemCiphertext::decode_next(bytes)?;
         let (ancestor_secrets, rest) = decode_list(rest)?;
         Ok((
             Invitation {
-                inviter_pk,
+                ct,
                 ancestor_secrets,
             },
             rest,
@@ -604,7 +604,7 @@ impl CgkaOperationGraph {
             return None;
         };
         let (_, root_node) = new_path.path.last()?;
-        Some(root_node.pk)
+        Some(root_node.pk.clone())
     }
 
     /// Whether every one of `op_hashes` is in the graph.

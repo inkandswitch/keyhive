@@ -2,7 +2,6 @@
 
 use crate::{
     cgka::NoImplicitRemoves,
-    encrypted::EncryptedSecret,
     id::{MemberId, TreeId},
     keys::{NodeKeys, ShareKeyMap},
     operation::{CgkaChange, CgkaOperation},
@@ -81,7 +80,11 @@ async fn concurrently_added_members_are_placed_in_id_order() {
 
     let mut adds = Vec::new();
     for (author, joiner) in joiners.iter().enumerate() {
-        adds.push(group.add(author, joiner.id.clone(), joiner.pk).await);
+        adds.push(
+            group
+                .add(author, joiner.id.clone(), joiner.pk.clone())
+                .await,
+        );
     }
     for add in &adds {
         group.broadcast(add);
@@ -130,17 +133,18 @@ async fn local_add_sees_a_pending_concurrent_add() {
     group.names.insert(d.id.clone(), "d".to_string());
 
     // `a` rotates first, so `b`'s add reaches it as concurrent and is pending.
-    let add_by_b = group.add(1, d.id.clone(), d.pk).await;
+    let add_by_b = group.add(1, d.id.clone(), d.pk.clone()).await;
     let rotation = group.rotate(0, &mut rng).await;
     group.deliver(&add_by_b, &[0]);
 
     let local = group.replicas[0]
-        .add::<Local, _>(
+        .add::<Local, _, _>(
             d.id.clone(),
             d.pk,
             None,
             NO_CITATIONS,
             &group.members[0].signer,
+            &mut rand::rng(),
         )
         .await
         .expect("creating the add succeeds");
@@ -265,8 +269,8 @@ async fn rotation_before_merge_scenario(seed: u64) -> bool {
     let sk_from_b = ShareSecretKey::generate(&mut rng);
     let pk_from_b = sk_from_b.share_key();
 
-    let add_by_a = group.add(0, d.id.clone(), pk_from_a).await;
-    let add_by_b = group.add(1, d.id.clone(), pk_from_b).await;
+    let add_by_a = group.add(0, d.id.clone(), pk_from_a.clone()).await;
+    let add_by_b = group.add(1, d.id.clone(), pk_from_b.clone()).await;
     let rot_a = group.rotate(0, &mut rng).await;
 
     // Replica 0 applies its own add and rotation before `b`'s add reaches it, so
@@ -289,7 +293,7 @@ async fn rotation_before_merge_scenario(seed: u64) -> bool {
 
     let d_leaf_key = group.replicas[0].tree.node_keys_for_id(d.id.clone());
     let (winning_pk, winning_sk) = match d_leaf_key {
-        Ok(NodeKeys::ShareKey(k)) if k == pk_from_a => (pk_from_a, d.sk),
+        Ok(NodeKeys::ShareKey(k)) if k == pk_from_a => (pk_from_a.clone(), d.sk),
         Ok(NodeKeys::ShareKey(k)) if k == pk_from_b => (pk_from_b, sk_from_b),
         other => panic!("{merged}: `d`'s leaf holds {other:?}, not one of its two added prekeys"),
     };
@@ -423,7 +427,7 @@ async fn run(scenario: &Scenario) -> ScenarioOutcome {
         let op = match step.op {
             CgkaOp::Add { joiner } => {
                 let joiner = &joiners[joiner as usize % JOINERS];
-                let (id, pk) = (joiner.id.clone(), joiner.pk);
+                let (id, pk) = (joiner.id.clone(), joiner.pk.clone());
                 expected.insert(id.clone());
                 group.try_add(author, id, pk).await
             }
@@ -500,22 +504,6 @@ fn replicas_converge_over_random_concurrent_operations() {
     });
 }
 
-/// Decrypt `encrypted`, from tree `doc_id`, with a key from `known`.
-pub(super) fn try_decrypt(
-    doc_id: TreeId,
-    known: &ShareKeyMap,
-    encrypter_pk: ShareKey,
-    encrypted: &EncryptedSecret<ShareSecretKey>,
-) -> Option<ShareSecretKey> {
-    let bytes = match known.get(&encrypter_pk) {
-        Some(encrypter_sk) => encrypted.try_encrypter_decrypt(doc_id, encrypter_sk).ok()?,
-        None => known
-            .try_decrypt_encryption(doc_id, encrypter_pk, encrypted)
-            .ok()?,
-    };
-    ShareSecretKey::try_from_slice(&bytes)
-}
-
 /// Extend `known` with every node secret it can be used to decrypt from
 /// `paths`, in tree `doc_id`. Repeat until nothing else is learned.
 pub(super) fn learn_from(
@@ -530,11 +518,12 @@ pub(super) fn learn_from(
                 if known.contains_key(&version.pk) {
                     continue;
                 }
-                let secret = version.sk.values().find_map(|encrypted| {
-                    try_decrypt(doc_id.clone(), &known, version.encrypter_pk, encrypted)
-                });
+                let secret = match known.get(&version.encrypter_pk) {
+                    Some(child_sk) => version.decrypt_with_child_secret(&doc_id, child_sk),
+                    None => version.decrypt_with_sibling_secret(&doc_id, &known),
+                };
                 if let Some(sk) = secret {
-                    known.insert(version.pk, sk);
+                    known.insert(version.pk.clone(), sk);
                 }
             }
         }
@@ -620,7 +609,7 @@ async fn a_removal_beats_a_concurrent_add_of_the_same_member() {
     let d = member(&mut rng);
     group.names.insert(d.id.clone(), "d".to_string());
 
-    let add_by_a = group.add(0, d.id.clone(), d.pk).await;
+    let add_by_a = group.add(0, d.id.clone(), d.pk.clone()).await;
     group.deliver(&add_by_a, &[2]);
     let remove_by_c = group.remove(2, d.id.clone()).await;
     group.deliver(&remove_by_c, &[0]);
@@ -630,7 +619,7 @@ async fn a_removal_beats_a_concurrent_add_of_the_same_member() {
         group.rotate(1, &mut rng).await,
         group.rotate(1, &mut rng).await,
     ];
-    let add_by_b = group.add(1, d.id.clone(), d.pk).await;
+    let add_by_b = group.add(1, d.id.clone(), d.pk.clone()).await;
     assert!(
         group.replicas[1].tree.contains_id(&d.id),
         "b's add did not place d in b's tree"
@@ -662,11 +651,11 @@ async fn a_removal_beats_a_concurrent_add_of_the_same_member() {
     let doc_id = group.replicas[0].doc_id.clone();
     let learned_by_d = learn_from(doc_id.clone(), leaf_key(d.pk, d.sk), &paths);
     let c = &group.members[2];
-    let learned_by_c = learn_from(doc_id, leaf_key(c.pk, c.sk.clone()), &paths);
+    let learned_by_c = learn_from(doc_id, leaf_key(c.pk.clone(), c.sk.clone()), &paths);
     let next_keys: Vec<ShareKey> = new_path(&next)
         .path
         .iter()
-        .map(|(_, node)| node.pk)
+        .map(|(_, node)| node.pk.clone())
         .collect();
     assert!(
         next_keys.iter().any(|pk| learned_by_c.contains_key(pk)),
@@ -774,6 +763,6 @@ async fn concurrent_removals_of_one_member_leave_a_usable_tree() {
     let probe = member(&mut rng);
     // Usable means a replica can still add someone.
     for replica in 0..group.replicas.len() {
-        group.add(replica, probe.id.clone(), probe.pk).await;
+        group.add(replica, probe.id.clone(), probe.pk.clone()).await;
     }
 }

@@ -2,7 +2,7 @@
 //! the rejections that keep each value to one encoding.
 
 use crate::{
-    encrypted::{encrypt_secret, EncryptedSecret},
+    encrypted::{EncryptedSecret, SealedSecret},
     id::TreeId,
     operation::{
         CgkaChange, CgkaOperation, CitationId, Invitation, InvitationSecret, PredecessorSecret,
@@ -34,13 +34,21 @@ fn key(n: u8) -> ShareKey {
 /// A secret from seed `n`, sealed to [`key`]`(n)`.
 fn sealed(n: u8) -> EncryptedSecret<ShareSecretKey> {
     let mut rng = StdRng::seed_from_u64(u64::from(n) + 1000);
-    encrypt_secret(
-        TreeId::from(&SigningKey::from_seed(&[n; 32].into())),
-        &ShareSecretKey::generate(&mut rng),
-        &ShareSecretKey::generate(&mut rng),
+    let secret = ShareSecretKey::generate(&mut rng);
+    let encrypter_pk = ShareKey::generate(&mut rng);
+    EncryptedSecret::encrypt(
+        &TreeId::from(&SigningKey::from_seed(&[n; 32].into())),
+        &secret,
+        &encrypter_pk,
         &key(n),
+        &mut rng,
     )
     .expect("a fresh secret seals")
+}
+
+/// A child seal of 40 bytes of `n`: the least a seal can be.
+fn child_seal(n: u8) -> SealedSecret<ShareSecretKey> {
+    SealedSecret::decode(&[&[40][..], &[n; 40]].concat()).expect("40 bytes is a seal")
 }
 
 fn laws<T>()
@@ -111,6 +119,7 @@ fn path_node(seed: u8) -> PathNode {
             TreeNodeIndex::decode(&[seed]).expect("one byte"),
             sealed(seed),
         )]),
+        child_seal: child_seal(seed),
     }
 }
 
@@ -135,23 +144,11 @@ fn a_sealed_secret_holds_at_least_a_nonce_and_tag() {
     let decode = |len| {
         let mut bytes = Vec::new();
         encode_bytes(&alloc::vec![0; len], &mut bytes);
-        key(1).encode_into(&mut bytes);
-        EncryptedSecret::<ShareSecretKey>::decode(&bytes)
+        SealedSecret::<ShareSecretKey>::decode(&bytes)
     };
     assert_eq!(decode(0), Err(DecodeError::InvalidField("sealed")));
     assert_eq!(decode(39), Err(DecodeError::InvalidField("sealed")));
     assert!(decode(40).is_ok());
-}
-
-#[test]
-fn a_small_order_paired_key_is_rejected() {
-    let mut bytes = sealed(9).encode().into_bytes();
-    let at = bytes.len() - 32;
-    bytes[at..].copy_from_slice(&[0; 32]);
-    assert!(matches!(
-        EncryptedSecret::<ShareSecretKey>::decode(&bytes),
-        Err(DecodeError::InvalidField(_))
-    ));
 }
 
 /// Fixed values for the operation layouts below.
@@ -250,6 +247,7 @@ fn an_update_encodes_in_its_documented_layout() {
     let node = PathNode {
         pk: share_key(6),
         sk: BTreeMap::new(),
+        child_seal: child_seal(7),
     };
     let op = CgkaOperation {
         doc_id: doc(),
@@ -273,6 +271,8 @@ fn an_update_encodes_in_its_documented_layout() {
         &[1, 1],
         share_key(6).as_bytes(),
         &[0],
+        &[40],
+        &[7; 40],
         &[1],
         &[4; 32],
         &[3, 6, 6, 6],

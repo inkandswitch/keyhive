@@ -52,7 +52,7 @@ fn added_to_chain(op: &Verified<CgkaOperation>, hash: &Digest<CgkaOperation>) ->
 /// `member`'s [`Cgka`] built by applying every operation in `source`.
 fn view_of(source: &Cgka<NoImplicitRemoves>, member: &Member) -> Cgka<NoImplicitRemoves> {
     let mut sks = ShareKeyMap::new();
-    sks.insert(member.pk, member.sk.clone());
+    sks.insert(member.pk.clone(), member.sk.clone());
     let mut view = Cgka::new(
         source.doc_id.clone(),
         member.id.clone(),
@@ -98,7 +98,7 @@ async fn carol_updates_without_bobs_secret(
     let mut group = Group::new(2, rng).await;
     let alice_op1_hash = group.rotate(0, rng).await.digest();
     let carol = member(rng);
-    group.add(0, carol.id.clone(), carol.pk).await;
+    group.add(0, carol.id.clone(), carol.pk.clone()).await;
     let bob_op = group.rotate(1, rng).await;
     group.deliver(&bob_op, &[0]);
 
@@ -159,7 +159,7 @@ fn the_traversal_ignores_an_entry_whose_secret_is_not_its_updates() {
         let doc_id = group.replicas[0].doc_id.clone();
         let alice_signer = group.members[0].signer.clone();
         let bob_id = group.members[1].id.clone();
-        let bob_pk = group.members[1].pk;
+        let bob_pk = group.members[1].pk.clone();
         let bob_sk = group.members[1].sk.clone();
         let alice = &mut group.replicas[0];
 
@@ -313,7 +313,7 @@ async fn carol_added_after_three_updates(
         updates.push((op_hash, secret));
     }
     let carol = member(rng);
-    group.add(0, carol.id.clone(), carol.pk).await;
+    group.add(0, carol.id.clone(), carol.pk.clone()).await;
     let carol_cgka = view_of(&group.replicas[0], &carol);
     (carol, carol_cgka, updates)
 }

@@ -70,7 +70,7 @@ impl Group<NoImplicitRemoves> {
             .iter()
             .map(|m| {
                 let mut sks = ShareKeyMap::new();
-                sks.insert(m.pk, m.sk.clone());
+                sks.insert(m.pk.clone(), m.sk.clone());
                 Cgka::new(doc_id.clone(), m.id.clone(), sks, NoImplicitRemoves)
             })
             .collect();
@@ -92,7 +92,7 @@ impl Group<NoImplicitRemoves> {
         // Every tree starts empty, so member 0 places itself before the rest.
         for i in 0..n {
             let op = group
-                .add(0, group.members[i].id.clone(), group.members[i].pk)
+                .add(0, group.members[i].id.clone(), group.members[i].pk.clone())
                 .await;
             group.broadcast(&op);
         }
@@ -167,7 +167,7 @@ impl<M: ImplicitRemovesProtocol> Group<M> {
     ) -> Option<Arc<Verified<CgkaOperation>>> {
         let signer = &self.members[author].signer;
         self.replicas[author]
-            .add::<Local, _>(id, pk, None, NO_CITATIONS, signer)
+            .add::<Local, _, _>(id, pk, None, NO_CITATIONS, signer, &mut rand::rng())
             .await
             .expect("creating the add succeeds")
             .map(Arc::new)

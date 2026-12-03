@@ -62,6 +62,8 @@ lazy_static = "1.5"
 # `zeroize` wipes seeds and expanded signing keys on drop (and reaches
 # `hybrid-array`, `module-lattice` and `shake`).
 ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc", "zeroize"] }
+# `zeroize` wipes decapsulation keys on drop (and reaches `module-lattice`).
+ml-kem = { version = "0.3.4", default-features = false, features = ["alloc", "zeroize"] }
 nonempty = { version = "0.12.0", default-features = false }
 nu-ansi-term = "0.50.1"
 num = { version = "0.4.3", features = ["num-bigint"] }
