@@ -1,4 +1,5 @@
 use crate::js::identifier::{parse_identifier, JsIdentifier};
+use dupe::Dupe;
 use keyhive_core::principal::document::id::DocumentId;
 use keyhive_crypto::identifier::Identifier;
 use std::fmt;

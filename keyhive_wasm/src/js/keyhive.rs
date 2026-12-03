@@ -108,9 +108,9 @@ impl JsKeyhive {
         tracing::info!("JsKeyhive::init");
         Ok(JsKeyhive(
             Keyhive::generate(
-                signer.dupe(),
+                signer.clone(),
                 ciphertext_store.dupe(),
-                JsEventHandler(event_handler.dupe()),
+                JsEventHandler(event_handler.clone()),
                 MemoryKeyline::new(),
                 UnwrapErr(SysRng),
             )
@@ -184,7 +184,7 @@ impl JsKeyhive {
                     .map(|r| JsIdentifier::from_js_ref(r).0)
                     .collect::<Vec<_>>(),
                 NonEmpty {
-                    head: initial_content_ref_head.dupe(),
+                    head: initial_content_ref_head.clone(),
                     tail: more_initial_content_refs
                         .into_iter()
                         .map(|r| JsChangeId::from_js_ref(&r))
@@ -342,7 +342,7 @@ impl JsKeyhive {
         decryption.complete.insert(
             0,
             JsDecryptedContent {
-                content_ref: encrypted.0.content_ref.dupe(),
+                content_ref: encrypted.0.content_ref.clone(),
                 content: envelope.plaintext.into(),
                 key,
             },
@@ -788,7 +788,7 @@ impl JsKeyhive {
     ) -> Result<(), JsReceiveStaticEventError> {
         init_span!("JsKeyhive::ingest_archive");
         tracing::debug!("JsKeyhive::ingest_archive");
-        self.0.ingest_archive(archive.dupe().0).await?;
+        self.0.ingest_archive(archive.clone().0).await?;
         Ok(())
     }
 

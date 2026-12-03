@@ -19,7 +19,7 @@ impl JsSignedCgkaOperation {
 
     #[wasm_bindgen(getter)]
     pub fn delegation(&self) -> JsCgkaOperation {
-        self.0.payload().dupe().into()
+        self.0.payload().clone().into()
     }
 
     #[wasm_bindgen(getter, js_name = verifyingKey)]

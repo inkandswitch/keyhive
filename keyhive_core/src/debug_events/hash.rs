@@ -1,4 +1,3 @@
-use dupe::Dupe;
 use std::fmt;
 
 /// A wrapper around a byte array representing a hash

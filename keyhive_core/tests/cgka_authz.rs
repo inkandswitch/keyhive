@@ -397,7 +397,7 @@ async fn an_add_whose_key_its_member_did_not_publish_is_denied() -> TestResult {
         .windows(alices_key.len())
         .position(|w| w == alices_key)
         .ok_or("the proof contains its issuer")?;
-    let mut forged_proof = alices_proof.dupe();
+    let mut forged_proof = alices_proof.clone();
     forged_proof[at..at + carols_key.len()].copy_from_slice(&carols_key);
     for (case, key) in [
         ("no proof", (carols_pk, None)),
@@ -510,7 +510,7 @@ async fn an_operation_citing_a_certificate_not_yet_received_waits_for_it() -> Te
     let op = proven_add(&alice, doc_id.dupe(), &carol, cites(&[&grant])).await;
     let op = alice.sign_cgka_op(op).await?;
 
-    let result = alice.receive_cgka_op(op.dupe()).await;
+    let result = alice.receive_cgka_op(op.clone()).await;
     assert!(is_pending(&result), "{result:?}");
 
     receive(&alice, &grant).await;
@@ -660,7 +660,7 @@ async fn only_a_root_edges_audience_can_start_a_documents_history() -> TestResul
         cited.insert(CitationId(bobs_grant.into()));
     }
     let signed = bob.sign_cgka_op(reissued).await?;
-    let result = alice.receive_cgka_op(signed.dupe()).await;
+    let result = alice.receive_cgka_op(signed.clone()).await;
 
     assert!(is_denied(&result), "{result:?}");
     assert!(!contains_op(&alice, doc_id, signed.digest()).await);
@@ -968,7 +968,7 @@ async fn an_operation_built_on_a_denied_one_is_denied() -> TestResult {
     let mallory = make_simple_keyhive().await?;
     let denied = remove_op(&alice, doc_id.dupe(), BTreeSet::new()).await;
     let denied = mallory.sign_cgka_op(denied).await?;
-    let result = alice.receive_cgka_op(denied.dupe()).await;
+    let result = alice.receive_cgka_op(denied.clone()).await;
     assert!(is_denied(&result), "{result:?}");
 
     let child = CgkaOperation {
@@ -1025,7 +1025,7 @@ async fn an_authorized_op_the_cgka_refuses_reports_the_cgka_error() -> TestResul
 async fn an_operation_built_on_one_that_failed_to_merge_is_denied() -> TestResult {
     let (alice, bob, doc_id) = doc_with_alice_and_bob().await?;
     let refused = a_remove_the_cgka_refuses(&alice, doc_id.dupe()).await?;
-    let _ = alice.receive_cgka_op(refused.dupe()).await;
+    let _ = alice.receive_cgka_op(refused.clone()).await;
 
     let child = CgkaOperation {
         doc_id: TreeId::from(doc_id),
@@ -1202,7 +1202,7 @@ impl AsyncSigner<Sendable> for RationedSigner {
 async fn a_reader_whose_remove_failed_to_sign_is_removed_at_the_next_write() -> TestResult {
     let signer = RationedSigner::new();
     let alice = Keyhive::generate(
-        signer.dupe(),
+        signer.clone(),
         MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new(),
         NoListener,
         KeylineStore::new(),
@@ -1317,7 +1317,7 @@ async fn a_revoked_reader_cannot_sign_after_the_remove() -> TestResult {
     let from_alice = issue_grant(&alice, fresh.id(), doc_id.dupe(), Power::Read).await?;
     let op = proven_add(&alice, doc_id, &fresh, cites(&[&from_alice])).await;
     let result = alice
-        .receive_cgka_op(bob.sign_cgka_op(op.dupe()).await?)
+        .receive_cgka_op(bob.sign_cgka_op(op.clone()).await?)
         .await;
     assert!(is_denied(&result), "{result:?}");
     let result = alice.receive_cgka_op(alice.sign_cgka_op(op).await?).await;
@@ -1581,10 +1581,10 @@ async fn a_forged_copy_of_a_pending_event_never_displaces_it() -> TestResult {
         ),
     );
     let event = |op| StaticEvent::CgkaOperation(Box::new(op));
-    let expected = vec![Arc::new(event(genuine.dupe()))];
+    let expected = vec![Arc::new(event(genuine.clone()))];
 
     let pending = alice
-        .ingest_unsorted_static_events(vec![event(forged.dupe()), event(genuine)])
+        .ingest_unsorted_static_events(vec![event(forged.clone()), event(genuine)])
         .await;
     assert_eq!(pending, expected, "a forged copy ahead of it in one batch");
     let pending = alice

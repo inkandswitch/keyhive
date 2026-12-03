@@ -14,7 +14,6 @@
 pub mod fork;
 pub mod merge;
 
-use dupe::Dupe;
 use self::merge::{Merge, MergeAsync};
 use tracing::{info_span, instrument};
 

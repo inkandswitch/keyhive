@@ -26,7 +26,7 @@ pub struct JsCiphertextStore {
 // storage as a JS handle, but `web_sys::Storage` does not implement `Dupe`.
 impl Dupe for JsCiphertextStore {
     fn dupe(&self) -> Self {
-        self.dupe()
+        self.clone()
     }
 }
 

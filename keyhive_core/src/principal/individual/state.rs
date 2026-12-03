@@ -1,4 +1,3 @@
-use dupe::Dupe;
 use super::op::{add_key::AddKeyOp, KeyOp};
 use crate::{
     transact::{fork::Fork, merge::Merge},

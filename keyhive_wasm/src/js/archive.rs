@@ -46,9 +46,9 @@ impl JsArchive {
     ) -> Result<JsKeyhive, JsTryFromArchiveError> {
         Ok(Keyhive::try_from_archive(
             &self.0,
-            signer.dupe(),
-            ciphertext_store.dupe(),
-            event_handler.dupe().into(),
+            signer.clone(),
+            ciphertext_store.clone(),
+            event_handler.clone().into(),
             MemoryKeyline::new(),
             Arc::new(Mutex::new(UnwrapErr(SysRng))),
         )

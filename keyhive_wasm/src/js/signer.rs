@@ -57,7 +57,7 @@ impl JsSigner {
     #[wasm_bindgen(js_name = trySign)]
     pub async fn try_sign(&self, bytes: &[u8]) -> Result<JsSignedBytes, JsSigningError> {
         let verified = Verified::sign::<Local, _>(&Bytes::from(bytes), self).await?;
-        Ok(JsSignedBytes(verified.signed().dupe()))
+        Ok(JsSignedBytes(verified.signed().clone()))
     }
 
     /// The encoded ML-DSA-44 verifying key (1312 bytes).
@@ -68,7 +68,7 @@ impl JsSigner {
 
     #[wasm_bindgen(js_name = clone)]
     pub fn js_clone(&self) -> Self {
-        Self(self.0.dupe())
+        Self(self.0.clone())
     }
 }
 

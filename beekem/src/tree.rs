@@ -1011,6 +1011,7 @@ mod tests {
         // resolution runs depends on which change arrived first.
         let mut still_present = base.clone();
         still_present.add_leaf(joiner.clone(), joiner_pk, origin(0));
+        let joiner_idx = still_present.id_to_leaf_idx[&joiner].u32();
         let mut already_gone = base.clone();
         already_gone.add_leaf(joiner.clone(), joiner_pk, origin(0));
         already_gone
@@ -1019,12 +1020,12 @@ mod tests {
         resolve(
             &mut still_present,
             slice::from_ref(&joiner),
-            &[(joiner.clone(), 3)],
+            &[(joiner.clone(), joiner_idx)],
         );
         resolve(
             &mut already_gone,
             slice::from_ref(&joiner),
-            &[(joiner.clone(), 3)],
+            &[(joiner.clone(), joiner_idx)],
         );
         assert_eq!(
             still_present, already_gone,

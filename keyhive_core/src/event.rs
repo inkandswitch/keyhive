@@ -181,7 +181,7 @@ impl<T: ContentRef> From<&VerifiedEvent<T>> for StaticEvent<T> {
 
 impl<T: ContentRef> Dupe for Event<T> {
     fn dupe(&self) -> Self {
-        self.dupe()
+        self.clone()
     }
 }
 

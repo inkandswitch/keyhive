@@ -386,7 +386,7 @@ mod tests {
         let creators: Vec<Identifier> = [[2; 32], [3; 32]]
             .map(|seed| Identifier::from(&SigningKey::from_seed(&seed.into())))
             .into();
-        let edges = root_edges(&subject, Identifier::from(&subject), creators.dupe())
+        let edges = root_edges(&subject, Identifier::from(&subject), creators.clone())
             .expect("valid keys sign");
 
         let subject_id = Identifier::from(&subject);
@@ -398,7 +398,7 @@ mod tests {
                 (subject_id.dupe(), subject_id.dupe(), Power::Admin)
             );
             assert_eq!(d.audience, *creator);
-            let reverified = (**edge.signed()).dupe().verify().expect("verifies");
+            let reverified = (**edge.signed()).clone().verify().expect("verifies");
             assert_eq!(reverified.digest(), edge.digest());
         }
     }
@@ -452,7 +452,7 @@ mod tests {
                         keyline
                     };
                     let full = store(None).await;
-                    let without = store(Some(through.dupe())).await;
+                    let without = store(Some(through.clone())).await;
                     let with_d = Keyline::<Sendable>::positive_power(&full, doc.dupe(), who.dupe())
                         .await
                         .expect("the memory store does not fail")
@@ -518,7 +518,7 @@ mod tests {
             delegation(doc.dupe(), alice.dupe(), doc.dupe(), Power::Admin),
             delegation(readers.dupe(), alice.dupe(), readers, Power::Admin),
             delegation(outside.dupe(), alice.dupe(), outside.dupe(), Power::Admin),
-            grant.dupe(),
+            grant.clone(),
             delegation(alice.dupe(), doc.dupe(), outside.dupe(), Power::Read),
             delegation(alice, mallory.dupe(), outside, Power::Read),
         ];
@@ -570,7 +570,7 @@ mod tests {
         let certs = [
             delegation(doc.dupe(), alice, doc.dupe(), Power::Admin),
             delegation(group.dupe(), bob.dupe(), group, Power::Admin),
-            grant.dupe(),
+            grant.clone(),
             delegation(bob, carol.dupe(), doc.dupe(), Power::Read),
         ];
         let runtime = Builder::new_current_thread()
@@ -796,7 +796,7 @@ mod tests {
         let partial = memory_store(
             explained
                 .iter()
-                .map(|cert| verified[&cert.id()].dupe())
+                .map(|cert| verified[&cert.id()].clone())
                 .collect(),
         )
         .await;

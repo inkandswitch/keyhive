@@ -44,9 +44,7 @@ async fn a_revocation_issued_by_an_outsider_does_not_deadlock_the_receiver() -> 
     alice
         .receive_static_event(event(Certificate::Delegation(dlg.signed().dupe())))
         .await?;
-    check_deadlock(
-        alice.receive_static_event(event(Certificate::Revocation(rev.signed().dupe()))),
-    )
-    .await??;
+    check_deadlock(alice.receive_static_event(event(Certificate::Revocation(rev.signed().dupe()))))
+        .await??;
     Ok(())
 }

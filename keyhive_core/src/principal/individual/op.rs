@@ -112,7 +112,7 @@ impl ContentAddressed for KeyOp {
 
 impl Dupe for KeyOp {
     fn dupe(&self) -> Self {
-        self.dupe()
+        self.clone()
     }
 }
 

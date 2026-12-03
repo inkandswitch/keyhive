@@ -1038,7 +1038,7 @@ impl TestContext {
 
 impl Dupe for Instance {
     fn dupe(&self) -> Self {
-        self.dupe()
+        self.clone()
     }
 }
 

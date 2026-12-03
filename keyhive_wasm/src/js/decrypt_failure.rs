@@ -14,12 +14,12 @@ impl JsDecryptFailure {
     /// The `ChangeId` of the block that could not be read.
     #[wasm_bindgen(getter, js_name = contentRef)]
     pub fn content_ref(&self) -> JsChangeId {
-        self.content_ref.dupe()
+        self.content_ref.clone()
     }
 
     /// The reason for the failure.
     #[wasm_bindgen(getter)]
     pub fn reason(&self) -> String {
-        self.reason.dupe()
+        self.reason.clone()
     }
 }

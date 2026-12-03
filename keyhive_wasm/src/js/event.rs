@@ -59,7 +59,7 @@ impl JsEvent {
 
 impl Dupe for JsEvent {
     fn dupe(&self) -> Self {
-        self.dupe()
+        self.clone()
     }
 }
 

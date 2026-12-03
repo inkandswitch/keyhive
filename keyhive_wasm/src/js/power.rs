@@ -33,7 +33,7 @@ impl JsPower {
     /// Accepts "relay", "read", "edit", or "admin" (case-insensitive).
     #[wasm_bindgen(js_name = fromString)]
     pub fn from_string(s: String) -> Result<JsPower, JsError> {
-        JsPower::try_from_string(s.dupe()).ok_or_else(|| {
+        JsPower::try_from_string(s.clone()).ok_or_else(|| {
             JsError::new(&format!(
                 "invalid power level {s:?}: expected \"relay\", \"read\", \"edit\", or \"admin\""
             ))

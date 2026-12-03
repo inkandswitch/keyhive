@@ -19,12 +19,12 @@ pub struct JsEncryptedKeyed {
 impl JsEncryptedKeyed {
     #[wasm_bindgen(js_name = encryptedContent)]
     pub fn encrypted_content(&self) -> JsEncrypted {
-        self.inner.encrypted_content().dupe().into()
+        self.inner.encrypted_content().clone().into()
     }
 
     #[wasm_bindgen(js_name = updateOp)]
     pub fn update_op(&self) -> Option<JsSignedCgkaOperation> {
-        self.inner.update_op().map(|op| op.dupe().into())
+        self.inner.update_op().map(|op| op.clone().into())
     }
 
     /// The 32-byte application secret key used to encrypt this content.

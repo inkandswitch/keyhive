@@ -30,7 +30,7 @@ impl JsEventHandler {
 
 impl Dupe for JsEventHandler {
     fn dupe(&self) -> Self {
-        self.dupe()
+        self.clone()
     }
 }
 

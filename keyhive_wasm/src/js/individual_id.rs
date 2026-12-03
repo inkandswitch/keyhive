@@ -1,4 +1,5 @@
 use crate::js::identifier::{parse_identifier, CannotParseIdentifier, JsIdentifier};
+use dupe::Dupe;
 use keyhive_core::principal::individual::id::IndividualId;
 use keyhive_crypto::identifier::Identifier;
 use wasm_bindgen::prelude::*;

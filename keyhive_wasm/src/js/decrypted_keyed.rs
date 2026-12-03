@@ -13,7 +13,7 @@ pub struct JsDecryptedKeyed {
 impl JsDecryptedKeyed {
     /// Copies the payload out of wasm memory on every call.
     pub fn plaintext(&self) -> Vec<u8> {
-        self.plaintext.dupe()
+        self.plaintext.clone()
     }
 
     /// The 32-byte application secret key used to decrypt this content.

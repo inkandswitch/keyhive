@@ -20,7 +20,7 @@ impl JsAncestor {
     #[wasm_bindgen(constructor)]
     pub fn new(content_ref: &JsChangeId, key: &[u8]) -> Result<JsAncestor, JsValue> {
         Ok(JsAncestor {
-            content_ref: content_ref.dupe(),
+            content_ref: content_ref.clone(),
             key: key_from_bytes(key)?,
         })
     }
@@ -28,7 +28,7 @@ impl JsAncestor {
     /// The block's `ChangeId`.
     #[wasm_bindgen(getter, js_name = contentRef)]
     pub fn content_ref(&self) -> JsChangeId {
-        self.content_ref.dupe()
+        self.content_ref.clone()
     }
 
     /// Treat as secret: do not log or persist unencrypted. Each call copies it

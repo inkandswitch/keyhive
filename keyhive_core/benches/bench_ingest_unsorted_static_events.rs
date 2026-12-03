@@ -64,7 +64,7 @@ fn ingest_unsorted_static_events(bencher: Bencher, (n_peers, n_docs): (usize, us
 
     bencher
         .counter(ItemsCount::new(event_count))
-        .with_inputs(|| events.dupe())
+        .with_inputs(|| events.clone())
         .bench_local_values(|events| {
             rt.block_on(async {
                 let dest = make_simple_keyhive().await.unwrap();

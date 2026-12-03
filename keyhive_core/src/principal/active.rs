@@ -427,13 +427,13 @@ mod tests {
                 .unwrap();
 
         let original_pairs: BTreeMap<ShareKey, ShareSecretKey> =
-            active2.key_pairs.lock().await.dupe();
+            active2.key_pairs.lock().await.clone();
 
         active2.import_prekey_secrets(&exported).await.unwrap();
 
         let merged_pairs = active2.key_pairs.lock().await;
         let exported_pairs: BTreeMap<ShareKey, ShareSecretKey> =
-            active1.key_pairs.lock().await.dupe();
+            active1.key_pairs.lock().await.clone();
 
         // All original pairs should still be present
         for (k, v) in &original_pairs {
@@ -479,11 +479,11 @@ mod tests {
         )
         .await
         .expect("generates");
-        let before = active.key_pairs.lock().await.dupe();
+        let before = active.key_pairs.lock().await.clone();
 
         let real = ShareSecretKey::generate(csprng);
         let other = ShareSecretKey::generate(csprng);
-        let pairs = BTreeMap::from([(real.share_key(), real.dupe()), (other.share_key(), real)]);
+        let pairs = BTreeMap::from([(real.share_key(), real.clone()), (other.share_key(), real)]);
         let result = active
             .import_prekey_secrets(pairs.encode().as_bytes())
             .await;

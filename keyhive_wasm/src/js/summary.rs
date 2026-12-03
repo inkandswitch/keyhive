@@ -11,7 +11,7 @@ pub struct Summary {
 impl Summary {
     #[wasm_bindgen(getter)]
     pub fn doc(&self) -> JsDocument {
-        self.doc.dupe()
+        self.doc.clone()
     }
 
     #[wasm_bindgen(getter)]
