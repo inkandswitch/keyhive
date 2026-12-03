@@ -43,7 +43,6 @@ divan = "0.1.15"
 # std-only until `dupe` 0.9.2 (with `no_std` support) is released:
 # https://github.com/meta/buck2/pull/1664
 dupe = "0.9.1"
-ed25519-dalek = { version = "3.0", default-features = false }
 from_js_ref = "0.2.0"
 future_form = "0.3.1"
 # Defaults off so `no_std` crates can inherit it; crates that want the
@@ -136,9 +135,6 @@ opt-level = 3
 opt-level = 3
 
 [profile.wasm-release.package.curve25519-dalek]
-opt-level = 3
-
-[profile.wasm-release.package.ed25519-dalek]
 opt-level = 3
 
 [profile.wasm-release.package.keccak]

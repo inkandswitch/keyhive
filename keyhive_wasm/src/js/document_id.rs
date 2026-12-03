@@ -1,4 +1,4 @@
-use crate::js::identifier::JsIdentifier;
+use crate::js::identifier::{parse_identifier, JsIdentifier};
 use keyhive_core::principal::document::id::DocumentId;
 use keyhive_crypto::identifier::Identifier;
 use std::fmt;
@@ -7,16 +7,16 @@ use wasm_bindgen::prelude::*;
 use wasm_refgen::wasm_refgen;
 
 #[wasm_bindgen(js_name = DocumentId)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct JsDocumentId(pub(crate) keyhive_core::principal::document::id::DocumentId);
 
 #[wasm_refgen(js_ref = JsDocumentIdRef)]
 #[wasm_bindgen(js_class = DocumentId)]
 impl JsDocumentId {
+    /// Build a document id from its encoded key (1312 bytes).
     #[wasm_bindgen(constructor)]
     pub fn new(bytes: Vec<u8>) -> Result<Self, JsParseDocIdError> {
-        let vec: [u8; 32] = bytes.try_into().map_err(|_| JsParseDocIdError)?;
-        let id = Identifier::from_bytes(vec).map_err(|_| JsParseDocIdError)?;
+        let id = parse_identifier(&bytes).map_err(|_| JsParseDocIdError)?;
         Ok(JsDocumentId(DocumentId::from(id)))
     }
 
@@ -37,7 +37,7 @@ impl JsDocumentId {
 
     #[wasm_bindgen(js_name = toIdentifier)]
     pub fn to_identifier(&self) -> JsIdentifier {
-        JsIdentifier(Identifier::from(self.0))
+        JsIdentifier(Identifier::from(self.0.clone()))
     }
 }
 

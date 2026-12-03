@@ -2,6 +2,7 @@
 //! and the traversal behind `Keyhive.tryCausalDecrypt` and
 //! `Keyhive.tryCausalDecryptFrom`.
 
+use dupe::Dupe;
 use super::{
     ancestor::JsAncestor, causal_decryption::JsCausalDecryption, change_id::JsChangeId,
     decrypt_failure::JsDecryptFailure, decrypted_content::JsDecryptedContent,
@@ -35,7 +36,7 @@ pub(crate) async fn causal_decrypt(
     };
     let walked = keyhive
         .0
-        .try_causal_decrypt_from_keys::<Local, _, _>(doc_id.0, start, &store)
+        .try_causal_decrypt_from_keys::<Local, _, _>(doc_id.0.dupe(), start, &store)
         .await;
     let (state, cannot) = match walked {
         Ok(state) => (state, Default::default()),

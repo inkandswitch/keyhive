@@ -5,7 +5,6 @@ use wasm_bindgen::prelude::*;
 use crate::js::{event::JsEvent, identifier::JsIdentifier};
 
 use super::{individual_id::JsIndividualId, share_key::JsShareKey};
-use ed25519_dalek::VerifyingKey;
 
 #[wasm_bindgen(js_name = ContactCard)]
 #[derive(Debug, Clone)]
@@ -36,7 +35,7 @@ impl JsContactCard {
 
     #[wasm_bindgen(getter)]
     pub fn signature(&self) -> Vec<u8> {
-        self.0.signature().to_bytes().to_vec()
+        self.0.signature().as_bytes().to_vec()
     }
 
     /// Read a card from `toBytes`, checking its signature.
@@ -58,7 +57,7 @@ impl JsContactCard {
 }
 
 impl Verifiable for JsContactCard {
-    fn verifying_key(&self) -> VerifyingKey {
+    fn verifying_key(&self) -> Identifier {
         self.0.verifying_key()
     }
 }

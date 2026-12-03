@@ -29,7 +29,6 @@ base64-simd = { workspace = true }
 blake3 = { workspace = true }
 dupe = { workspace = true }
 future_form = { workspace = true }
-ed25519-dalek = { workspace = true, features = ["fast", "rand_core", "zeroize"] }
 futures = { workspace = true, features = ["async-await", "executor", "std"] }
 nonempty = { workspace = true }
 thiserror = { workspace = true }

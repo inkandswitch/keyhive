@@ -18,7 +18,7 @@ pub struct Capability {
 impl Capability {
     #[wasm_bindgen(getter)]
     pub fn who(&self) -> JsIdentifier {
-        JsIdentifier(self.who)
+        JsIdentifier(self.who.dupe())
     }
 
     #[wasm_bindgen(getter)]

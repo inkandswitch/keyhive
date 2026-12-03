@@ -29,7 +29,7 @@ impl JsSignedCgkaOperation {
 
     #[wasm_bindgen(getter)]
     pub fn signature(&self) -> Vec<u8> {
-        self.0.signed().signature().to_vec()
+        self.0.signed().signature().as_bytes().to_vec()
     }
 
     /// The signed operation as its `KH` frame, as peers exchange it.

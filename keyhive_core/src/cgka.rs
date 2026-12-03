@@ -16,7 +16,6 @@ use beekem::{
     operation::{CgkaBatch, CgkaChange, CgkaOperation, CitationId},
     pcs_key::PcsKey,
 };
-use dupe::Dupe;
 use future_form::FutureForm;
 use keyhive_content::{
     application_secret::{ApplicationSecret, GroupSecret},

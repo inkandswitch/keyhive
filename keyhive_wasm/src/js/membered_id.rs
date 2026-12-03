@@ -1,3 +1,4 @@
+use dupe::Dupe;
 use super::{document_id::JsDocumentId, group_id::JsGroupId};
 use crate::js::identifier::JsIdentifier;
 use keyhive_core::principal::membered::id::MemberedId;
@@ -7,7 +8,7 @@ use wasm_refgen::wasm_refgen;
 
 /// ID for a resource that can have members, which is either a group or a document.
 #[wasm_bindgen(js_name = MemberedId)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct JsMemberedId(pub(crate) MemberedId);
 
 #[wasm_refgen(js_ref = JsMemberedIdRef)]
@@ -15,12 +16,12 @@ pub struct JsMemberedId(pub(crate) MemberedId);
 impl JsMemberedId {
     #[wasm_bindgen]
     pub fn group(group_id: &JsGroupId) -> Self {
-        Self(MemberedId::GroupId(group_id.0))
+        Self(MemberedId::GroupId(group_id.0.dupe()))
     }
 
     #[wasm_bindgen]
     pub fn document(doc_id: &JsDocumentId) -> Self {
-        Self(MemberedId::DocumentId(doc_id.0))
+        Self(MemberedId::DocumentId(doc_id.0.dupe()))
     }
 
     #[wasm_bindgen(getter, js_name = isGroup)]
@@ -45,6 +46,6 @@ impl JsMemberedId {
 
     #[wasm_bindgen(js_name = toIdentifier)]
     pub fn to_identifier(&self) -> JsIdentifier {
-        JsIdentifier(Identifier::from(self.0))
+        JsIdentifier(Identifier::from(self.0.clone()))
     }
 }

@@ -1,16 +1,16 @@
 use super::{signed_bytes::JsSignedBytes, signing_error::JsSigningError};
-use ed25519_dalek::{Signature, SignatureError, SigningKey, VerifyingKey};
 use future_form::Local;
 use futures::future::LocalBoxFuture;
 use keyhive_crypto::{
     bytes::Bytes,
-    signer::{async_signer::AsyncSigner, SigningError},
+    identifier::Identifier,
+    signature::Signature,
+    signer::{async_signer::AsyncSigner, SigningError, SigningKey},
     verifiable::Verifiable,
     verified::Verified,
 };
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
-use wasm_bindgen_futures::JsFuture;
 
 #[derive(Debug, Clone)]
 #[wasm_bindgen(js_name = Signer)]
@@ -18,15 +18,9 @@ pub struct JsSigner(pub(crate) JsSignerOptions);
 
 #[wasm_bindgen(js_class = Signer)]
 impl JsSigner {
-    #[cfg(feature = "web-sys")]
-    #[wasm_bindgen]
-    pub async fn generate() -> Self {
-        Self::generate_web_crypto()
-            .await
-            .unwrap_or_else(|_| Self::generate_memory())
-    }
-
-    #[cfg(not(feature = "web-sys"))]
+    /// A fresh in-memory ML-DSA-44 signer.
+    ///
+    /// WebCrypto has no ML-DSA, so there is no non-extractable variant yet.
     #[wasm_bindgen]
     pub async fn generate() -> Self {
         Self::generate_memory()
@@ -34,101 +28,27 @@ impl JsSigner {
 
     #[wasm_bindgen(js_name = generateMemory)]
     pub fn generate_memory() -> Self {
-        JsSigner(JsSignerOptions::Memory(keyhive_crypto::signer::generate_signing_key(
-            &mut rand::rng(),
-        )))
+        JsSigner(JsSignerOptions::Memory(
+            keyhive_crypto::signer::generate_signing_key(&mut rand::rng()),
+        ))
     }
 
-    #[cfg(feature = "web-sys")]
-    #[wasm_bindgen(js_name = generateWebCrypto)]
-    pub async fn generate_web_crypto() -> Result<Self, JsGenerateWebCryptoError> {
-        use js_sys::Reflect;
-        use web_sys::Crypto;
-
-        let crypto_obj = Reflect::get(&js_sys::global(), &"crypto".into())
-            .map_err(|_| GenerateWebCryptoError::NoCrypto)?;
-        let crypto = crypto_obj
-            .dyn_into::<Crypto>()
-            .map_err(|_| GenerateWebCryptoError::CryptoNotCrypto)?;
-        let subtle = crypto.subtle();
-
-        let usages: Vec<js_sys::JsString> =
-            vec!["sign".to_string().into(), "verify".to_string().into()];
-
-        let fut: JsFuture = subtle
-            .generate_key_with_str("Ed25519", false, &usages.into())
-            .map_err(GenerateWebCryptoError::JsError)?
-            .into();
-
-        let keypair: web_sys::CryptoKeyPair =
-            fut.await.map_err(GenerateWebCryptoError::JsError)?.into();
-
-        let pk_buf_fut: JsFuture = subtle
-            .export_key("raw", &keypair.get_public_key())
-            .map_err(GenerateWebCryptoError::JsError)?
-            .into();
-        let pk_buf: js_sys::ArrayBuffer = pk_buf_fut
-            .await
-            .map_err(GenerateWebCryptoError::JsError)?
-            .into();
-        let pk_bytes: Vec<u8> = js_sys::Uint8Array::new(&pk_buf).to_vec();
-
-        Ok(JsSigner(JsSignerOptions::WebCrypto {
-            verifying_key: VerifyingKey::try_from(pk_bytes.as_slice())
-                .map_err(|_| GenerateWebCryptoError::ParseVerifyingKeyError)?,
-            signing_key: keypair.get_private_key(),
-        }))
-    }
-
+    /// The in-memory signer for a 32-byte ML-DSA-44 seed (FIPS 204
+    /// `ML-DSA.KeyGen_internal`): the same seed always gives the same key.
     #[wasm_bindgen(js_name = memorySignerFromBytes)]
-    pub fn memory_signer_from_bytes(bytes: &[u8]) -> Result<Self, CannotParseEd25519SigningKey> {
+    pub fn memory_signer_from_bytes(bytes: &[u8]) -> Result<Self, CannotParseSigningKey> {
         // Borrowed, not copied into a Vec or an array: neither copy would be
-        // wiped, and `from_bytes` takes a reference.
-        let bytes = <&[u8; 32]>::try_from(bytes).map_err(|_| CannotParseEd25519SigningKey)?;
-        Ok(JsSigner(JsSignerOptions::Memory(SigningKey::from_bytes(
-            bytes,
+        // wiped, and `from_seed` takes a reference.
+        let seed = <&[u8; 32]>::try_from(bytes).map_err(|_| CannotParseSigningKey)?;
+        Ok(JsSigner(JsSignerOptions::Memory(SigningKey::from_seed(
+            seed.into(),
         ))))
-    }
-
-    #[cfg(feature = "web-sys")]
-    #[wasm_bindgen(js_name = webCryptoSigner)]
-    pub async fn webcrypto_signer(
-        keypair: web_sys::CryptoKeyPair,
-    ) -> Result<Self, JsGenerateWebCryptoError> {
-        use js_sys::Reflect;
-        use web_sys::Crypto;
-
-        let crypto_obj = Reflect::get(&js_sys::global(), &"crypto".into())
-            .map_err(|_| GenerateWebCryptoError::NoCrypto)?;
-        let crypto = crypto_obj
-            .dyn_into::<Crypto>()
-            .map_err(|_| GenerateWebCryptoError::CryptoNotCrypto)?;
-        let subtle = crypto.subtle();
-
-        let pk_buf_fut: JsFuture = subtle
-            .export_key("raw", &keypair.get_public_key())
-            .map_err(GenerateWebCryptoError::JsError)?
-            .into();
-        let pk_buf: js_sys::ArrayBuffer = pk_buf_fut
-            .await
-            .map_err(GenerateWebCryptoError::JsError)?
-            .into();
-        let pk_bytes: Vec<u8> = js_sys::Uint8Array::new(&pk_buf).to_vec();
-
-        Ok(JsSigner(JsSignerOptions::WebCrypto {
-            verifying_key: VerifyingKey::try_from(pk_bytes.as_slice())
-                .map_err(|_| GenerateWebCryptoError::ParseVerifyingKeyError)?,
-            signing_key: keypair.get_private_key(),
-        }))
     }
 
     #[wasm_bindgen(getter, js_name = variant)]
     pub fn variant(&self) -> String {
         match &self.0 {
             JsSignerOptions::Memory(_) => "MEMORY".to_string(),
-
-            #[cfg(feature = "web-sys")]
-            JsSignerOptions::WebCrypto { .. } => "WEB_CRYPTO".to_string(),
         }
     }
 
@@ -140,9 +60,10 @@ impl JsSigner {
         Ok(JsSignedBytes(verified.signed().clone()))
     }
 
+    /// The encoded ML-DSA-44 verifying key (1312 bytes).
     #[wasm_bindgen(getter, js_name = verifyingKey)]
     pub fn verifying_key(&self) -> Box<[u8]> {
-        Box::new(self.0.verifying_key().to_bytes())
+        self.0.verifying_key().as_bytes().as_slice().into()
     }
 
     #[wasm_bindgen(js_name = clone)]
@@ -152,7 +73,7 @@ impl JsSigner {
 }
 
 impl Verifiable for JsSigner {
-    fn verifying_key(&self) -> VerifyingKey {
+    fn verifying_key(&self) -> Identifier {
         self.0.verifying_key()
     }
 }
@@ -169,21 +90,12 @@ impl AsyncSigner<Local> for JsSigner {
 #[derive(Debug, Clone)]
 pub enum JsSignerOptions {
     Memory(SigningKey),
-
-    #[cfg(feature = "web-sys")]
-    WebCrypto {
-        verifying_key: VerifyingKey,
-        signing_key: web_sys::CryptoKey,
-    },
 }
 
 impl Verifiable for JsSignerOptions {
-    fn verifying_key(&self) -> VerifyingKey {
+    fn verifying_key(&self) -> Identifier {
         match self {
-            JsSignerOptions::Memory(key) => key.verifying_key(),
-
-            #[cfg(feature = "web-sys")]
-            JsSignerOptions::WebCrypto { verifying_key, .. } => *verifying_key,
+            JsSignerOptions::Memory(key) => Identifier::from(key),
         }
     }
 }
@@ -198,36 +110,6 @@ impl AsyncSigner<Local> for JsSignerOptions {
                 JsSignerOptions::Memory(key) => {
                     AsyncSigner::<Local>::try_sign_bytes_async(key, payload_bytes).await
                 }
-
-                #[cfg(feature = "web-sys")]
-                JsSignerOptions::WebCrypto { signing_key, .. } => {
-                    use js_sys::Reflect;
-                    use web_sys::Crypto;
-
-                    let crypto_obj =
-                        Reflect::get(&js_sys::global(), &"crypto".into()).expect("crypto to exist");
-                    let crypto = crypto_obj
-                        .dyn_into::<Crypto>()
-                        .expect("crypto to be a Crypto object");
-                    let subtle = crypto.subtle();
-
-                    let signature_promise = subtle
-                        .sign_with_object_and_u8_array(
-                            &js_sys::JsString::from("Ed25519").into(),
-                            &signing_key.clone(),
-                            payload_bytes,
-                        )
-                        .map_err(|_| SigningError::SigningFailed(SignatureError::new()))?;
-
-                    let js_signature = JsFuture::from(signature_promise)
-                        .await
-                        .map_err(|_| SigningError::SigningFailed(SignatureError::new()))?;
-
-                    let signature_bytes = js_sys::Uint8Array::new(&js_signature).to_vec();
-
-                    Ok(Signature::from_slice(signature_bytes.as_slice())
-                        .map_err(|_| SigningError::SigningFailed(SignatureError::new()))?)
-                }
             }
         })
     }
@@ -235,37 +117,5 @@ impl AsyncSigner<Local> for JsSignerOptions {
 
 #[wasm_bindgen]
 #[derive(Debug, Clone, Copy, Error)]
-#[error("Cannot parse ed25519 signing key")]
-pub struct CannotParseEd25519SigningKey;
-
-#[cfg(feature = "web-sys")]
-#[wasm_bindgen(js_name = GenerateWebCryptoError)]
-#[derive(Debug, Clone, Error)]
-#[error(transparent)]
-pub struct JsGenerateWebCryptoError(#[from] GenerateWebCryptoError);
-
-#[wasm_bindgen(js_class = GenerateWebCryptoError)]
-impl JsGenerateWebCryptoError {
-    pub fn message(&self) -> String {
-        self.0.to_string()
-    }
-}
-
-#[cfg(feature = "web-sys")]
-#[derive(Debug, Clone, Error)]
-pub enum GenerateWebCryptoError {
-    #[error("No crypto object found")]
-    NoCrypto,
-
-    #[error("globalthis.crypto object wasn't an instance of Crypto")]
-    CryptoNotCrypto,
-
-    #[error("No web crypto object found")]
-    NoWebCrypto,
-
-    #[error("JsError: {0:?}")]
-    JsError(JsValue),
-
-    #[error("Cannot parse verifying key")]
-    ParseVerifyingKeyError,
-}
+#[error("Cannot parse ML-DSA-44 signing key seed")]
+pub struct CannotParseSigningKey;
