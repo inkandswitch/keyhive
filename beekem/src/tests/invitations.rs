@@ -152,7 +152,7 @@ async fn an_invitation_wraps_every_concurrent_update_head() {
     );
 
     let invitee = member(&mut rng);
-    let add = group.add(0, invitee.id.clone(), invitee.pk).await;
+    let add = group.add(0, invitee.id, invitee.pk).await;
     let CgkaChange::Add { invitation, .. } = &add.payload().change else {
         panic!("an add should be an Add op")
     };

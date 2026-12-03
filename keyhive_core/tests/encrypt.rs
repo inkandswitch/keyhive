@@ -67,7 +67,7 @@ async fn test_dual_instance_log_based_sync() -> TestResult {
     // what an instance produced.
     let worker_log = Log::<[u8; 32]>::new();
     let alice_worker = Keyhive::<Local, _, _, _, _, _, _, _>::generate(
-        alice_signer.dupe(),
+        alice_signer,
         MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new(),
         worker_log.dupe(),
         MemoryKeyline::new(),

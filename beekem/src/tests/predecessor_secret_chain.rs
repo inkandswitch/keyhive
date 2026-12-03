@@ -274,7 +274,7 @@ fn an_invitation_leaves_out_an_update_already_in_the_chain() {
         let op2_hash = group.rotate(0, &mut rng).await.digest();
 
         let invitee = member(&mut rng);
-        let add = group.add(0, invitee.id.clone(), invitee.pk).await;
+        let add = group.add(0, invitee.id, invitee.pk).await;
         let CgkaChange::Add { invitation, .. } = &add.payload().change else {
             panic!("an add should be an Add op")
         };

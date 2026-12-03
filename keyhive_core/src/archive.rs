@@ -234,7 +234,6 @@ fn decode_by_key<V: StreamDecode, K: Ord>(
 mod tests {
     use super::*;
     use crate::test_utils::{TestContext, TestResult};
-    use dupe::Dupe;
     use keyline::power::Power::Read;
 
     /// The sections written outside the wiped buffer hold no secret: no share

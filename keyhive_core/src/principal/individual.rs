@@ -407,7 +407,6 @@ fn uniform_index(seed: &[u8], len: usize) -> Option<usize> {
 mod tests {
     use super::*;
     use crate::principal::individual::op::{add_key::AddKeyOp, rotate_key::RotateKeyOp};
-    use dupe::Dupe;
     use keyhive_crypto::{
         share_key::ShareSecretKey, signer::memory::MemorySigner, verified::Verified,
     };

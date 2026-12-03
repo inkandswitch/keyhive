@@ -52,7 +52,7 @@ The model is [Keyline]; this is a summary. Terms are defined in its [glossary][k
 
 ### Principals
 
-Every principal is an Ed25519 verifying key. Individuals, groups, and documents are all principals and differ only in the state attached to the key. A group's or document's identifier is the verifying key of a fresh key pair: it signs the subject's root edges, which name its creators as `Admin`, and is then discarded. Authority over a subject is therefore verifiable from its identifier alone.
+Every principal is an ML-DSA-44 verifying key. Individuals, groups, and documents are all principals and differ only in the state attached to the key. A group's or document's identifier is the verifying key of a fresh key pair: it signs the subject's root edges, which name its creators as `Admin`, and is then discarded. Authority over a subject is therefore verifiable from its identifier alone.
 
 ### Certificates
 

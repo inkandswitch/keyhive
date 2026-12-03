@@ -7,20 +7,20 @@ This document describes who Keyhive defends against, what it defends, and what i
 
 ## Assets
 
-| Asset                                            | Protected by                                                                                   |
-|--------------------------------------------------|------------------------------------------------------------------------------------------------|
-| Document content (plaintext of CRDT operations)  | Causal encryption under BeeKEM application secrets                                             |
-| Membership (who may read, edit, administer)      | Signed delegation / revocation graph ([Keyline])                                               |
-| Integrity and authorship of membership certificates | Ed25519 signatures; certificates content-addressed by the digest of their issuer and payload  |
-| Signing keys and X25519 share keys               | Out of scope (see [Non-Goals](#non-goals)); `AsyncSigner` lets hosts keep keys in WebCrypto, hardware, or a KMS |
-| Existence of documents; shape of the graph       | Not protected from `Relay` holders (see [T8](#t8-metadata))                                    |
+| Asset                                               | Protected by                                                                                                    |
+|-----------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
+| Document content (plaintext of CRDT operations)     | Causal encryption under BeeKEM application secrets                                                              |
+| Membership (who may read, edit, administer)         | Signed delegation / revocation graph ([Keyline])                                                                |
+| Integrity and authorship of membership certificates | ML-DSA-44 signatures; certificates content-addressed by the digest of their issuer and payload                  |
+| Signing keys and X25519 share keys                  | Out of scope (see [Non-Goals](#non-goals)); `AsyncSigner` lets hosts keep keys in WebCrypto, hardware, or a KMS |
+| Existence of documents; shape of the graph          | Not protected from `Relay` holders (see [T8](#t8-metadata))                                                     |
 
 ## Trust Assumptions
 
-- Ed25519, X25519, XChaCha20-Poly1305, and BLAKE3 are secure. The synthetic-nonce construction in [`ciphersuite.md`](./ciphersuite.md) is assumed secure pending review.
+- ML-DSA-44, X25519, XChaCha20-Poly1305, and BLAKE3 are secure. The synthetic-nonce construction in [`ciphersuite.md`](./ciphersuite.md) is assumed secure pending review.
 - Each replica's CSPRNG is sound. BeeKEM samples every path secret from it.
 - A replica's local storage is as trustworthy as the replica. There is no defence against an adversary who controls the host.
-- An adversary does not read a replica's memory while it holds a key. Keys are wiped when dropped (`zeroize`), as defence in depth against memory read later (a core dump, a later disclosure bug). Wiping clears RAM only: a page swapped out while it held a live key keeps that key on disk, and Keyhive does not lock memory. Keyhive's own key types (share secret keys, symmetric keys, and PCS and group secrets) keep their bytes in their own allocation, and the encodings that store or export secrets (prekey exports and `encode_key_pairs`, archives through `Archive::encode_zeroizing`, block bodies with their ancestors' keys) are written into buffers that never grow, so neither a resize nor a reallocation leaves a copy. The `Encode` impls of types that hold secrets are not wiped: their output is an ordinary `Vec`. Signing keys are `ed25519-dalek`'s: wiped when dropped, but not boxed, so moving one can leave a copy. Only keys are protected: decrypted content is returned in ordinary buffers and is not wiped. This is best effort: temporaries on the stack and blake3's hasher state are not wiped, nothing is wiped when a panic aborts (as it does in Wasm), secrets passed in from JS are copied into Wasm memory unwiped, and Keyhive cannot wipe what it hands to JS. A secret export is the caller's to protect once it has it.
+- An adversary does not read a replica's memory while it holds a key. Keys are wiped when dropped (`zeroize`), as defence in depth against memory read later (a core dump, a later disclosure bug). Wiping clears RAM only: a page swapped out while it held a live key keeps that key on disk, and Keyhive does not lock memory. Keyhive's own key types (share secret keys, symmetric keys, and PCS and group secrets) keep their bytes in their own allocation, and the encodings that store or export secrets (prekey exports and `encode_key_pairs`, archives through `Archive::encode_zeroizing`, block bodies with their ancestors' keys) are written into buffers that never grow, so neither a resize nor a reallocation leaves a copy. The `Encode` impls of types that hold secrets are not wiped: their output is an ordinary `Vec`. Signing keys are `ml-dsa`'s: the seed and the expanded key are boxed and wiped when dropped. The browser's wrapped signer keeps its seed encrypted under a non-extractable WebCrypto key and decrypts it for each signature. Only keys are protected: decrypted content is returned in ordinary buffers and is not wiped. This is best effort: temporaries on the stack and blake3's hasher state are not wiped, nothing is wiped when a panic aborts (as it does in Wasm), secrets passed in from JS are copied into Wasm memory unwiped, and Keyhive cannot wipe what it hands to JS. A secret export is the caller's to protect once it has it.
 - Operations are delivered causally. The sync layer is responsible for this; Keyhive buffers operations whose predecessors are missing.
 - The genesis key of a group or document is honest at creation.
 

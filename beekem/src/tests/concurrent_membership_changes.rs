@@ -55,8 +55,8 @@ async fn every_replica_has_a_tree_root_secret_after_rotation_resolves_concurrent
     let d = member(&mut rng);
     let e = member(&mut rng);
 
-    let by_a = group.add(0, d.id.clone(), d.pk).await;
-    let by_b = group.add(1, e.id.clone(), e.pk).await;
+    let by_a = group.add(0, d.id, d.pk).await;
+    let by_b = group.add(1, e.id, e.pk).await;
     group.broadcast(&by_a);
     group.broadcast(&by_b);
     group.settle(0, &mut rng).await;
