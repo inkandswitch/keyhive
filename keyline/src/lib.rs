@@ -1,6 +1,6 @@
 //! Keyline: Keyhive's convergent authority graph.
 //!
-//! A flat namespace of Ed25519 verifying keys
+//! A flat namespace of ML-DSA-65 verifying keys
 //! ([`Identifier`](keyhive_crypto::identifier::Identifier)) and a set of signed
 //! certificates over them: [`delegation::Delegation`]s that grant a
 //! [`power::Power`] level over a subject, and [`revocation::Revocation`]s that

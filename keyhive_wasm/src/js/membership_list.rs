@@ -4,6 +4,7 @@ use super::{
     capability::Capability, keyhive::InnerKeyhive, keyline_storage_error::JsKeylineStorageError,
     signed_delegation::JsSignedDelegation,
 };
+use dupe::Dupe;
 use keyhive_core::{certificate::decode_stored, principal::membered::id::MemberedId};
 use keyhive_crypto::identifier::Identifier;
 use keyline::delegation::Delegation;
@@ -18,8 +19,8 @@ pub(crate) async fn direct_members(
     keyhive: &InnerKeyhive,
     subject: MemberedId,
 ) -> Result<Vec<Capability>, JsKeylineStorageError> {
-    let held = keyhive.reachable_members(subject).await?;
-    let subject_id = Identifier::from(subject);
+    let held = keyhive.reachable_members(subject.dupe()).await?;
+    let subject_id = Identifier::from(subject.dupe());
     let mut best: BTreeMap<Identifier, Capability> = BTreeMap::new();
     for signed in keyhive.delegations_about(subject).await? {
         let (issuer, d): (_, Delegation) = decode_stored(&signed)?;
@@ -36,7 +37,7 @@ pub(crate) async fn direct_members(
             Some(kept) if kept.can >= can => {}
             _ => {
                 best.insert(
-                    who,
+                    who.dupe(),
                     Capability {
                         who,
                         can,

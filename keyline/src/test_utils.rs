@@ -20,12 +20,13 @@ use crate::{
 };
 use alloc::collections::BTreeMap;
 use core::ops::Deref;
-use ed25519_dalek::{Signature, SigningKey};
 use keyhive_codec::traits::{Decode, Encode};
 use keyhive_crypto::{
     digest::Digest,
     identifier::Identifier,
     signable::{message, Signable},
+    signature::Signature,
+    signer::SigningKey,
     verified::{Signed, Verified},
 };
 
@@ -34,7 +35,7 @@ use keyhive_crypto::{
 ///
 /// Derefs to the payload, so fixtures and oracles read `d.audience` and
 /// `d.issuer` alike.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Issued<T> {
     pub issuer: Identifier,
     pub payload: T,
@@ -113,8 +114,8 @@ impl<W> Statement<W> {
     /// Who will sign it.
     pub fn issuer(&self) -> Identifier {
         match self {
-            Statement::Delegation(d) => d.issuer,
-            Statement::Revocation(r) => r.issuer,
+            Statement::Delegation(d) => d.issuer.clone(),
+            Statement::Revocation(r) => r.issuer.clone(),
         }
     }
 
@@ -149,7 +150,7 @@ impl<W> From<Issued<Revocation<W>>> for Statement<W> {
 
 /// A deterministic signing key derived from a small integer.
 pub fn signing_key(n: u8) -> SigningKey {
-    SigningKey::from([n; 32])
+    SigningKey::from_seed(&[n; 32].into())
 }
 
 /// The [`Identifier`] of [`signing_key`]`(n)`.
@@ -160,15 +161,15 @@ pub fn id(n: u8) -> Identifier {
 /// Wrap a statement as a [`VerifiedCertificate`] without signing it.
 ///
 /// The signature is all zeros and is never checked, so graph tests do not pay
-/// for Ed25519. Use [`signed`] where the production path matters.
+/// for ML-DSA. Use [`signed`] where the production path matters.
 pub fn assume_verified<W: Encode + Decode, X: Into<Statement<W>>>(
     statement: X,
 ) -> VerifiedCertificate<W> {
     fn assume<T: Signable>(issued: &Issued<T>) -> Verified<T> {
         Verified::assume(Signed::new(
-            issued.issuer,
+            issued.issuer.clone(),
             issued.payload.encode(),
-            Signature::from_bytes(&[0u8; 64]),
+            Signature::from_bytes([0u8; Signature::LEN]),
         ))
     }
     match statement.into() {
@@ -202,23 +203,24 @@ pub fn signed<W: Encode + Decode, X: Into<Statement<W>>>(statement: X) -> Verifi
 
 /// [`signed`], but with another valid signature over the same bytes.
 ///
-/// The nonce is derived from `salt` instead of the RFC 8032 derivation, as a
-/// hedged or randomized signer would choose it. The result has the same
-/// identity as [`signed`]'s, and a different signature.
+/// The per-signature randomness (FIPS 204's `rnd`) is `salt` repeated instead
+/// of the deterministic variant's zeros, as a hedged signer would choose it.
+/// The result has the same identity as [`signed`]'s, and a different
+/// signature.
 pub fn resigned<W: Encode + Decode, X: Into<Statement<W>>>(
     statement: X,
     salt: u8,
 ) -> VerifiedCertificate<W> {
     fn sign<T: Signable>(payload: &T, key: &SigningKey, salt: u8) -> Verified<T> {
-        use ed25519_dalek::hazmat::{raw_sign, ExpandedSecretKey};
-
-        let mut expanded = ExpandedSecretKey::from(key.as_bytes());
-        expanded.hash_prefix = [salt; 32];
         let issuer = Identifier::from(key);
         let encoded = payload.encode();
         let message = message::<T>(&issuer, encoded.as_bytes());
-        let signature = raw_sign::<sha2::Sha512>(&expanded, &message, &key.verifying_key());
-        Signed::new(issuer, encoded, signature)
+        // FIPS 204 `ML-DSA.Sign`'s M′ for an empty context: a zero domain
+        // byte, a zero context length, then the message.
+        let signature = key
+            .expanded_key()
+            .sign_internal(&[&[0, 0], &message], &[salt; 32].into());
+        Signed::new(issuer, encoded, Signature::from(&signature))
             .verify()
             .expect("a signature with any nonce verifies")
     }

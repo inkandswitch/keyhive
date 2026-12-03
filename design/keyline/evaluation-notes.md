@@ -20,7 +20,7 @@ Where this document and the conformance suite disagree, the suite wins. The SQL 
 
 ## Summary
 
-Keyline is a state-based CRDT: a flat set of signed delegations and revocations over Ed25519 keys, where authority is _derived_ (similar to SDSI) by evaluating the set. Evaluation is equivalent to stratified Datalog with a single negation boundary:
+Keyline is a state-based CRDT: a flat set of signed delegations and revocations over ML-DSA-65 keys, where authority is _derived_ (similar to SDSI) by evaluating the set. Evaluation is equivalent to stratified Datalog with a single negation boundary:
 
 1. _Positive pass:_ compute who has standing, ignoring all revocations.
 2. _Coverage:_ from that, compute per-certificate forbidden nodes (`covered`).

@@ -1,4 +1,5 @@
 use super::{change_id::JsChangeId, document_id::JsDocumentId};
+use dupe::Dupe;
 use keyhive_codec::traits::{Decode, Encode};
 use keyhive_content::{encrypted::EncryptedContent, envelope::Envelope};
 use keyhive_crypto::symmetric_key::SymmetricKey;
@@ -57,7 +58,7 @@ impl JsEncrypted {
     pub fn decrypt_with_key(&self, key: &[u8], doc_id: &JsDocumentId) -> Result<Vec<u8>, JsValue> {
         let key = SymmetricKey::try_from_slice(key)
             .ok_or_else(|| JsValue::from_str("application secret key must be 32 bytes"))?;
-        Envelope::<JsChangeId, Vec<u8>>::open(&self.0, &key, doc_id.0.into())
+        Envelope::<JsChangeId, Vec<u8>>::open(&self.0, &key, doc_id.0.dupe().into())
             .map(|(envelope, _)| envelope.plaintext)
             .map_err(|e| JsValue::from_str(&e.to_string()))
     }

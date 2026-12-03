@@ -1,5 +1,6 @@
 //! Expanding and rotating prekeys.
 
+use dupe::Dupe;
 use keyhive_core::test_utils::{PrekeyOp, TestContext, TestResult as Result};
 use keyline::power::Power::Read;
 
@@ -9,7 +10,7 @@ async fn expanding_prekeys_adds_a_distinct_key() -> Result<()> {
     let alice = ctx.individual("alice").await?;
 
     let before = ctx.prekey_ops_of(&alice, alice.id()).await?;
-    let added = alice.expand_prekeys().await?.payload().share_key;
+    let added = alice.expand_prekeys().await?.payload().share_key.dupe();
     let after = ctx.prekey_ops_of(&alice, alice.id()).await?;
 
     assert_eq!(after.len(), before.len() + 1, "exactly one op was recorded");
@@ -29,13 +30,16 @@ async fn rotating_a_prekey_records_what_it_replaced() -> Result<()> {
     let mut ctx = TestContext::new().await;
     let alice = ctx.individual("alice").await?;
 
-    let old = alice.expand_prekeys().await?.payload().share_key;
-    let new = alice.rotate_prekey(old).await?.payload().new;
+    let old = alice.expand_prekeys().await?.payload().share_key.dupe();
+    let new = alice.rotate_prekey(old.dupe()).await?.payload().new.dupe();
 
     assert_ne!(new, old, "a rotation produces a different key");
     let ops = ctx.prekey_ops_of(&alice, alice.id()).await?;
     assert!(
-        ops.contains(&PrekeyOp::Rotated { old, new }),
+        ops.contains(&PrekeyOp::Rotated {
+            old: old.dupe(),
+            new
+        }),
         "the rotation records the key it replaced and its replacement"
     );
     assert!(
@@ -54,12 +58,15 @@ async fn a_prekey_rotation_reaches_a_peer() -> Result<()> {
     alice.add_member(bob.id(), design_doc, Read).await?;
     ctx.sync_all_unsent().await?;
 
-    let old = alice.expand_prekeys().await?.payload().share_key;
-    let new = alice.rotate_prekey(old).await?.payload().new;
+    let old = alice.expand_prekeys().await?.payload().share_key.dupe();
+    let new = alice.rotate_prekey(old.dupe()).await?.payload().new.dupe();
     assert!(
         !ctx.prekey_ops_of(&bob, alice.id())
             .await?
-            .contains(&PrekeyOp::Rotated { old, new }),
+            .contains(&PrekeyOp::Rotated {
+                old: old.dupe(),
+                new: new.dupe()
+            }),
         "bob hasn't seen alice's rotation yet"
     );
 
@@ -79,10 +86,10 @@ async fn rotating_a_prekey_replaces_the_old_one() -> Result<()> {
     let mut ctx = TestContext::new().await;
     let alice = ctx.individual("alice").await?;
 
-    let old = alice.expand_prekeys().await?.payload().share_key;
+    let old = alice.expand_prekeys().await?.payload().share_key.dupe();
     assert!(ctx.prekeys_of(&alice, alice.id()).await?.contains(&old));
 
-    let new = alice.rotate_prekey(old).await?.payload().new;
+    let new = alice.rotate_prekey(old.dupe()).await?.payload().new.dupe();
     let live = ctx.prekeys_of(&alice, alice.id()).await?;
 
     assert!(live.contains(&new), "the replacement is live");
@@ -95,9 +102,9 @@ async fn a_rotated_away_intermediate_prekey_does_not_survive() -> Result<()> {
     let mut ctx = TestContext::new().await;
     let alice = ctx.individual("alice").await?;
 
-    let k1 = alice.expand_prekeys().await?.payload().share_key;
-    let k2 = alice.rotate_prekey(k1).await?.payload().new;
-    let k3 = alice.rotate_prekey(k2).await?.payload().new;
+    let k1 = alice.expand_prekeys().await?.payload().share_key.dupe();
+    let k2 = alice.rotate_prekey(k1.dupe()).await?.payload().new.dupe();
+    let k3 = alice.rotate_prekey(k2.dupe()).await?.payload().new.dupe();
 
     let live = ctx.prekeys_of(&alice, alice.id()).await?;
     assert!(live.contains(&k3), "the last key is live");
@@ -114,7 +121,7 @@ async fn two_concurrent_rotations_of_one_key_both_survive() -> Result<()> {
         .new_keyhive_instance_for(&alice, "alice-replica")
         .await?;
 
-    let k1 = alice.expand_prekeys().await?.payload().share_key;
+    let k1 = alice.expand_prekeys().await?.payload().share_key.dupe();
     ctx.sync_all_unsent().await?;
     assert!(
         ctx.prekeys_of(&alice_replica, alice.id())
@@ -124,8 +131,13 @@ async fn two_concurrent_rotations_of_one_key_both_survive() -> Result<()> {
     );
 
     // Neither rotation has heard of the other.
-    let from_first = alice.rotate_prekey(k1).await?.payload().new;
-    let from_replica = alice_replica.rotate_prekey(k1).await?.payload().new;
+    let from_first = alice.rotate_prekey(k1.dupe()).await?.payload().new.dupe();
+    let from_replica = alice_replica
+        .rotate_prekey(k1.dupe())
+        .await?
+        .payload()
+        .new
+        .dupe();
     assert_ne!(from_first, from_replica);
 
     ctx.sync_all_unsent().await?;
@@ -179,8 +191,8 @@ async fn a_member_with_no_live_prekeys_is_delegated_but_not_added_to_the_cgka_gr
         add_key::AddKeyOp, rotate_key::RotateKeyOp, KeyOp,
     };
     use keyhive_crypto::{
-        identifier::Identifier, share_key::ShareSecretKey, signer::memory::MemorySigner,
-        verifiable::Verifiable, verified::Verified,
+        share_key::ShareSecretKey, signer::memory::MemorySigner, verifiable::Verifiable,
+        verified::Verified,
     };
 
     let mut ctx = TestContext::new().await;
@@ -191,9 +203,17 @@ async fn a_member_with_no_live_prekeys_is_delegated_but_not_added_to_the_cgka_gr
     };
     let (a, b) = (key(), key());
     for op in [
-        KeyOp::Add(Verified::sign_sync(&AddKeyOp { share_key: a }, &carol)?),
+        KeyOp::Add(Verified::sign_sync(
+            &AddKeyOp {
+                share_key: a.dupe(),
+            },
+            &carol,
+        )?),
         KeyOp::Rotate(Verified::sign_sync(
-            &RotateKeyOp { old: a, new: b },
+            &RotateKeyOp {
+                old: a.dupe(),
+                new: b.dupe(),
+            },
             &carol,
         )?),
         KeyOp::Rotate(Verified::sign_sync(
@@ -203,13 +223,16 @@ async fn a_member_with_no_live_prekeys_is_delegated_but_not_added_to_the_cgka_gr
     ] {
         alice.receive_prekey_op(&op).await?;
     }
-    let carol_id = Identifier::try_from(carol.verifying_key())?;
-    assert!(ctx.prekeys_of(&alice, carol_id.into()).await?.is_empty());
+    let carol_id = carol.verifying_key();
+    assert!(ctx
+        .prekeys_of(&alice, carol_id.dupe().into())
+        .await?
+        .is_empty());
 
     let doc = ctx.doc(&alice, "doc").await?;
-    let update = alice.add_member(carol_id, doc, Read).await?;
+    let update = alice.add_member(carol_id.dupe(), doc.dupe(), Read).await?;
     assert_eq!(
-        alice.access_for_doc(carol_id, doc).await?,
+        alice.access_for_doc(carol_id.dupe(), doc.dupe()).await?,
         Some(Read),
         "the delegation stands"
     );

@@ -3,6 +3,7 @@
 //! cargo bench --bench bench_toggling_delegate_revoke --features test_utils
 
 use divan::Bencher;
+use dupe::Dupe;
 use future_form::Local;
 use futures::lock::Mutex;
 use keyhive_content::store::memory::MemoryCiphertextStore;
@@ -35,8 +36,8 @@ fn toggle_delegate_revoke(bencher: Bencher, prior_toggles: usize) {
         let store = Arc::new(Mutex::new(MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new()));
 
         let kh = Keyhive::<Local, _, _, _, _, _, _, _>::generate(
-            sk.clone(),
-            store.clone(),
+            sk.dupe(),
+            store.dupe(),
             NoListener,
             MemoryKeyline::new(),
             UnwrapErr(SysRng),
@@ -61,10 +62,10 @@ fn toggle_delegate_revoke(bencher: Bencher, prior_toggles: usize) {
 
         // Build up history of prior toggles
         for _ in 0..prior_toggles {
-            kh.add_member(member, doc, Power::Edit)
+            kh.add_member(member.dupe(), doc.dupe(), Power::Edit)
                 .await
                 .expect("add_member should succeed");
-            kh.revoke_member(member, true, doc)
+            kh.revoke_member(member.dupe(), true, doc.dupe())
                 .await
                 .expect("revoke_member should succeed");
         }
@@ -74,10 +75,10 @@ fn toggle_delegate_revoke(bencher: Bencher, prior_toggles: usize) {
 
     bencher.bench_local(|| {
         rt.block_on(async {
-            kh.add_member(member, doc, Power::Edit)
+            kh.add_member(member.dupe(), doc.dupe(), Power::Edit)
                 .await
                 .expect("add_member should succeed");
-            kh.revoke_member(member, true, doc)
+            kh.revoke_member(member.dupe(), true, doc.dupe())
                 .await
                 .expect("revoke_member should succeed");
         });

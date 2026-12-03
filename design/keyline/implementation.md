@@ -6,11 +6,11 @@ _Keyline_ is the design, `keyline` is the crate, and `Keyline` is the trait.
 
 ## Scope
 
-`keyline` is a flat namespace of Ed25519 verifying keys and a set of signed certificates over them. It answers one family of questions: given this set, what power does key _A_ hold over key _S_, and which certificates are live.
+`keyline` is a flat namespace of ML-DSA-65 verifying keys and a set of signed certificates over them. It answers one family of questions: given this set, what power does key _A_ hold over key _S_, and which certificates are live.
 
 | `keyline` knows                    | `keyline` does not know                        |
 |------------------------------------|------------------------------------------------|
-| `Identifier` (a verifying key)     | prekeys, `ShareKey`, any X25519 material       |
+| `Identifier` (a verifying key)     | prekeys, `ShareKey`, any ML-KEM material       |
 | `Delegation`, `Revocation`         | BeeKEM, CGKA operations, key rotation          |
 | `Power`                            | the difference between a document and a group  |
 | the certificate set and its digest | content references, `after_content`, causality |
@@ -26,9 +26,9 @@ Field names follow one rule. Participants and references are nouns: `issuer`, `a
 
 ### `Identifier`
 
-`keyhive_crypto::identifier::Identifier`: a newtype over the 32-byte compressed form of an `ed25519_dalek::VerifyingKey`, with a canonical codec (`Encode`, `Decode`, `StreamDecode`). It started in `keyline` and moved down so that Beekem and `keyhive_core` can use the same validated key on the wire. Every principal, role, document, and group is an `Identifier`. `keyline` attaches no meaning to which is which.
+`keyhive_crypto::identifier::Identifier`: a newtype over the 1952-byte encoding of an ML-DSA-65 verifying key, behind an `Arc` so that a clone is a reference count, with a canonical codec (`Encode`, `Decode`, `StreamDecode`). It started in `keyline` and moved down so that Beekem and `keyhive_core` can use the same validated key on the wire. Every principal, role, document, and group is an `Identifier`. `keyline` attaches no meaning to which is which.
 
-`Identifier::from_bytes` accepts only the canonical encoding of a curve point outside the small-order subgroup. A non-canonical encoding would give one key two `Identifier`s, and a small-order key verifies forged signatures. `InvalidIdentifier` says which check failed.
+Every 1952-byte string is the encoding of exactly one ML-DSA-65 verifying key (`pkDecode` is total and `pkEncode` inverts it), so `Identifier::from_bytes` cannot fail and each key has one `Identifier`. `Identifier::ml_dsa_key` expands the key for verification.
 
 `keyhive_core`'s typed identifiers (`IndividualId`, `GroupId`, `DocumentId`) and Beekem's `MemberId` and `TreeId` wrap `Identifier`, so converting between them cannot fail; a key is validated once, where it enters.
 
@@ -175,7 +175,7 @@ A type with a kind implements `keyhive_crypto::signable::Kinded` (`KIND`, `VERSI
 pub struct Signed<T> {
     issuer:    Identifier,                 // who signed
     encoded:   Encoded<T>,
-    signature: ed25519_dalek::Signature,   // over message::<T>(&issuer, encoded.as_bytes())
+    signature: Signature,                  // ML-DSA-65, over message::<T>(&issuer, encoded.as_bytes())
 }
 
 pub struct Verified<T> {
@@ -197,11 +197,11 @@ Who signed is part of the envelope, the same for every type, and the issuer is a
 
 1. decodes the payload;
 2. re-encodes it and requires exactly the received bytes, so a `Verified<T>` is always canonical;
-3. runs `verify_strict` over `message::<T>(&issuer, bytes)` with the issuer's key.
+3. runs FIPS 204 `ML-DSA.Verify` (empty context) over `message::<T>(&issuer, bytes)` with the issuer's key. A signature whose encoding is malformed does not verify.
 
-A frame whose issuer was replaced does not verify, and neither does one signed by a key other than the issuer it names. Because the issuer is in the envelope rather than the payload, any reader can verify any entry, even one of a version it cannot decode. Signing makes the signer's key the issuer; a key that is not a valid `Identifier` (not canonical, or of small order) is refused with `SignError::InvalidIssuer`. `verify_strict` rejects the small-order and malleable signatures that plain `verify` accepts; a unit test builds such a forgery and checks that it fails.
+A frame whose issuer was replaced does not verify, and neither does one signed by a key other than the issuer it names. Because the issuer is in the envelope rather than the payload, any reader can verify any entry, even one of a version it cannot decode. Signing makes the signer's key the issuer. Keyhive's signers use deterministic ML-DSA, so one key signing one payload twice gives equal frames; a hedged signer gives a different signature with the same digest.
 
-Signing goes through `keyhive_crypto`'s signer traits, the same ones `keyhive_core` uses, so the signing key can be non-extractable: WebCrypto, an HSM, or a KMS behind `AsyncSigner`, or an in-memory key behind `SyncSignerBasic`. The signer sees only `message::<T>`, so a caller cannot forget the prefix. `sign` returns a `Verified<T>` rather than a `Signed<T>`: it verifies what the signer returned, so a signer that produces a bad signature fails at the issuer, not at every peer that receives the certificate. Tests pin this with a signer that drops the tag, kind and version, a failing signer, and one whose key cannot be an issuer, through both the async (`Local` and `Sendable`) and the sync signer traits.
+Signing goes through `keyhive_crypto`'s signer traits, the same ones `keyhive_core` uses, so the signing key can live outside the process: an HSM or a KMS behind `AsyncSigner`, or an in-memory key behind `SyncSignerBasic`. The signer sees only `message::<T>`, so a caller cannot forget the prefix. `sign` returns a `Verified<T>` rather than a `Signed<T>`: it verifies what the signer returned, so a signer that produces a bad signature fails at the issuer, not at every peer that receives the certificate. Tests pin this with a signer that drops the tag, kind and version, and a failing signer, through both the async (`Local` and `Sendable`) and the sync signer traits.
 
 Outside the `conformance` and `test_utils` features, `verify`, `sign` and `sign_sync` are the only public constructors of `Verified<T>`, and all three check the signature. The digest is taken from the same bytes the signature covers, so nothing re-encodes a payload to identify it. A `Verified<T>` computes it once, at verification, and keeps it: the value is immutable, and a backend looks digests up on every step of a search. It shares its `Signed<T>` in an `Arc`, as `Certificate<W>` does, so a store hands out certificates without copying their bytes; `VerifiedCertificate<W>` shares its `Verified<T>` the same way, so a batch clones for the price of reference counts. `Verified::assume`, behind `keyhive_crypto`'s `unchecked` feature, lets `test_utils::assume_verified` build fixtures without paying for signing; `conformance` turns `unchecked` on. With either feature enabled the witness therefore proves nothing, so enable them only from dev-dependencies. One scenario goes through `sign_sync` for every certificate so the shortcut cannot hide a discrepancy.
 
@@ -426,9 +426,9 @@ Certificate: "KH" ‖ kind:u8 ‖ version:u8 ‖ issuer:32 ‖ payload_len:bijou
              kind is D (delegation) or R (revocation)
 ```
 
-In `Delegation`, `citation_tag` is `0` with no following bytes when `citation` is absent, and `1` followed by 32 bytes when present. `power` is one of the four ASCII tags. Fixed-width layouts are canonical by construction, so `decode` only has to check length, tag membership, and that each `Identifier` is a valid point (an invalid one is reported by field name). `0x00` is not a valid `power`, so a zeroed buffer fails to decode.
+In `Delegation`, `citation_tag` is `0` with no following bytes when `citation` is absent, and `1` followed by 32 bytes when present. `power` is one of the four ASCII tags. Fixed-width layouts are canonical by construction, so `decode` only has to check length and tag membership: every 1952-byte `Identifier` is a valid key. `0x00` is not a valid `power`, so a zeroed buffer fails to decode.
 
-`Delegation` and `Revocation` encodings are the payloads of their frames. `Certificate` is the wire form of a signed statement: its `Signed<T>` frame. The payload length makes frames self-delimiting, so certificates can be written back to back and read with `StreamDecode`. `Certificate::decode` checks the framing only (`NotKeyhive`, `UnexpectedKind` and `UnsupportedVersion` come from the header, and an invalid issuer from the next 32 bytes, all before the payload is read) and keeps the payload as received; `Certificate::verify` decodes the payload, checks that it is canonical, and checks the signature. Encodings need not be self-delimiting, so any composite must frame its variable-length fields, as `Revocation` does. The `serde` feature also derives `Serialize`/`Deserialize` on the public types, for a caller that wants a format of its own; that is not Keyline's wire format.
+`Delegation` and `Revocation` encodings are the payloads of their frames. `Certificate` is the wire form of a signed statement: its `Signed<T>` frame. The payload length makes frames self-delimiting, so certificates can be written back to back and read with `StreamDecode`. `Certificate::decode` checks the framing only (`NotKeyhive`, `UnexpectedKind` and `UnsupportedVersion` come from the header, and a short issuer from the next 1952 bytes, all before the payload is read) and keeps the payload as received; `Certificate::verify` decodes the payload, checks that it is canonical, and checks the signature. Encodings need not be self-delimiting, so any composite must frame its variable-length fields, as `Revocation` does. The `serde` feature also derives `Serialize`/`Deserialize` on the public types, for a caller that wants a format of its own; that is not Keyline's wire format.
 
 `retain` is the only variable-length field, so it is the only place where canonicality is not free. `decode` enforces it with four rules:
 
@@ -493,9 +493,9 @@ keyline_memory/
 ```
 
 - `#![no_std]` + `extern crate alloc`; `#![forbid(unsafe_code)]`. `keyline`, `keyline_memory`, `keyhive_codec` and `keyhive_crypto` build for `wasm32-unknown-unknown` with `--no-default-features` (checked by `ci-no-std`). Targets without atomic compare-and-swap (e.g. `thumbv6m-none-eabi`) fail in `tracing-core`. `keyline` uses `keyhive_crypto`'s `Identifier`, `Digest<T>`, `signable`, `verified`, and `Verifiable`. Moving them down to `keyhive_codec`, or to a crate beneath it, would be the cleaner layering, for the same reason that put `Encode`/`Decode` at the bottom.
-- `keyline` depends on `keyhive_codec` (traits, `Encoded`), `keyhive_crypto` (`Identifier`, `Digest`, `Kinded`, `Signed`/`Verified`, `Verifiable`, the signer traits), `ed25519-dalek` (`VerifyingKey`, `Signature`), `future_form` (the `Sendable`/`Local` form of an async signer), `bijoux` (bijou32), `tracing`, and `thiserror` 2 (`no_std`-capable, without default features). Every version is set once, in the root `[workspace.dependencies]`. Optional: `serde`, `arbitrary`, and, for the test features, `bolero` and `sha2`. `keyline_memory` depends on `keyline`, `keyhive_codec`, `keyhive_crypto` and `tracing`.
+- `keyline` depends on `keyhive_codec` (traits, `Encoded`), `keyhive_crypto` (`Identifier`, `Signature`, `Digest`, `Kinded`, `Signed`/`Verified`, `Verifiable`, the signer traits), `future_form` (the `Sendable`/`Local` form of an async signer), `bijoux` (bijou32), `tracing`, and `thiserror` 2 (`no_std`-capable, without default features). Every version is set once, in the root `[workspace.dependencies]`. Optional: `serde`, `arbitrary`, and, for the test features, `bolero`. `keyline_memory` depends on `keyline`, `keyhive_codec`, `keyhive_crypto` and `tracing`.
 - `std` feature (default on): the `std` features of `tracing` and `thiserror`, and in `keyline_memory` `HashMap`/`HashSet` for the evaluator's maps (`BTreeMap`/`BTreeSet` without it).
-- `conformance` feature (`keyline`): the fixtures and the conformance scenarios, without `std`, plus `ed25519-dalek/hazmat` for the fixture that signs with a non-standard nonce. Enough for a backend to run every scenario in a `no_std` build.
+- `conformance` feature (`keyline`): the fixtures and the conformance scenarios, without `std`, including the fixture that signs with hedged randomness to get a second valid signature. Enough for a backend to run every scenario in a `no_std` build.
 - `test_utils` feature: `conformance` plus the generator, the oracles, the `bolero` laws and property tests, and `serde` (so the serde round-trip tests run wherever the full suite does). Implies `arbitrary`, which implies `std` (`derive(Arbitrary)` expands to a `thread_local!`). Both features let `assume_verified` build a `VerifiedCertificate` without a signature check, so enable them only from dev-dependencies. `keyline_memory`'s `test_utils` turns on `keyline/test_utils`.
 - Testing is split by feature, and no configuration silently skips the evaluator. `cargo test -p keyline_memory` runs every conformance _scenario_ against `MemoryKeyline`; `--no-default-features` runs the same set against the `no_std` build, since the crates never link `std` and only the harness does; `--features test_utils` adds the `bolero` laws. `cargo test -p keyline` runs the codec, crypto and oracle tests. `nix run .#ci-test` (menu: `test:host`) runs the whole workspace with `test_utils`, as hosted CI does; `ci-no-std` runs the `no_std` set.
 - `serde` feature: derives `Serialize`/`Deserialize` on the public types, for a caller that wants a format of its own. Not Keyline's wire format.
@@ -527,7 +527,7 @@ _Generator._ `test_utils::conformance::gen::CertSet` draws from a pool of eight 
 - up to four revocations naming delegations already present, a third of them by the target's issuer and a third by its audience, each carrying zero to two retention watermarks;
 - up to two re-issues past a revocation, and sometimes a revocation of a re-issue.
 
-Random 32-byte keys would give nothing but ungrounded edges.
+Random keys would give nothing but ungrounded edges.
 
 _Oracles._ Two transcriptions of the program, sharing no code with each other or with any backend. `oracle::naive` runs the value form above as Jacobi iteration over tuple maps, with caps as a second fixed point. `oracle::threshold` runs the threshold form rule for rule, with one context per covered certificate and no cap fixed point. Both keep only `(issuer, revoke)` from each revocation, so neither can read a watermark. A backend must agree with both, and a law with no backend (`oracles_agree`) checks that the two forms in this document say the same thing. Both share their inputs with every backend (`Delegation::digest`, `Power`'s order, the generator), so bugs there are the unit tests' job; a known-answer test pins one delegation's encoding and digest. With the chained-clamp shape in the generator, a backend whose caps are a greatest fixed point fails the threshold law within CI's iteration budget.
 

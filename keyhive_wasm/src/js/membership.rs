@@ -1,4 +1,5 @@
 use super::{keyhive::InnerKeyhive, power::JsPower, principal::JsPrincipal};
+use dupe::Dupe;
 use keyhive_core::principal::individual::id::IndividualId;
 use keyhive_crypto::identifier::Identifier;
 use keyline::power::Power;
@@ -21,7 +22,7 @@ impl Membership {
     ) -> Vec<Membership> {
         let mut memberships = Vec::new();
         for (id, can) in members {
-            if keyhive.has_individual(IndividualId(id)).await {
+            if keyhive.has_individual(IndividualId(id.dupe())).await {
                 let who = JsPrincipal::new(keyhive.get_principal(id)).await;
                 memberships.push(Membership { who, can });
             }

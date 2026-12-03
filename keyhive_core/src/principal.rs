@@ -23,6 +23,7 @@ use crate::{
     certificate::KeylineStorageError, content::heads::ContentHeads, keyhive::Keyhive,
     listener::membership::MembershipListener,
 };
+use dupe::Dupe;
 use future_form::FutureForm;
 use keyhive_codec::traits::Decode;
 use keyhive_content::{
@@ -52,7 +53,7 @@ impl<KH> Principal<KH> {
     }
 
     pub fn id(&self) -> Identifier {
-        self.id
+        self.id.dupe()
     }
 }
 
@@ -70,25 +71,27 @@ where
 {
     /// Whether this is the active identity.
     pub fn is_active(&self) -> bool {
-        IndividualId(self.id) == self.keyhive.id()
+        IndividualId(self.id.dupe()) == self.keyhive.id()
     }
 
     /// As an individual, if this replica holds its prekeys.
     pub async fn as_individual(&self) -> Option<Individual<Keyhive<F, S, T, P, C, L, R, K>>> {
-        self.keyhive.get_individual(IndividualId(self.id)).await
+        self.keyhive
+            .get_individual(IndividualId(self.id.dupe()))
+            .await
     }
 
     /// As a document, if this replica holds an authorized key agreement
     /// operation for it.
     pub async fn as_document(&self) -> Option<Document<Keyhive<F, S, T, P, C, L, R, K>>> {
-        self.keyhive.get_document(DocumentId(self.id)).await
+        self.keyhive.get_document(DocumentId(self.id.dupe())).await
     }
 
     /// As a group: a Keyline subject that is neither of the others.
     pub async fn as_group(
         &self,
     ) -> Result<Option<Group<Keyhive<F, S, T, P, C, L, R, K>>>, KeylineStorageError<K::Error>> {
-        self.keyhive.get_group(GroupId(self.id)).await
+        self.keyhive.get_group(GroupId(self.id.dupe())).await
     }
 
     /// The live delegations about this principal: its direct members.
@@ -96,13 +99,13 @@ where
     pub async fn members(
         &self,
     ) -> Result<Vec<Arc<Signed<Delegation>>>, KeylineStorageError<K::Error>> {
-        self.keyhive.delegations_about(self.id).await
+        self.keyhive.delegations_about(self.id.dupe()).await
     }
 
     /// Everyone with a live route to this principal, with their power.
     pub async fn transitive_members(
         &self,
     ) -> Result<BTreeMap<Identifier, Power>, KeylineStorageError<K::Error>> {
-        self.keyhive.members_of(self.id).await
+        self.keyhive.members_of(self.id.dupe()).await
     }
 }

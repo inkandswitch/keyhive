@@ -50,7 +50,7 @@ impl JsEvent {
     /// The event as it travels: its signed statement's `KH` frame.
     #[wasm_bindgen(js_name = toBytes)]
     pub fn to_bytes(&self) -> Box<[u8]> {
-        StaticEvent::from(self.0.clone())
+        StaticEvent::from(self.0.dupe())
             .encode()
             .into_bytes()
             .into_boxed_slice()

@@ -11,6 +11,7 @@ use beekem::{
     test_utils::{member, Member, NO_CITATIONS},
 };
 use divan::Bencher;
+use dupe::Dupe;
 use future_form::Local;
 use futures::executor::block_on;
 use keyhive_crypto::{share_key::ShareSecretKey, signer::memory::MemorySigner, verified::Verified};
@@ -48,15 +49,20 @@ impl Fixture {
         let doc_id = TreeId::from(&MemorySigner::generate(&mut rng).0);
         let members: Vec<Member> = (0..count).map(|_| member(&mut rng)).collect();
         let secrets: Vec<ShareKeyMap> = members.iter().map(leaf_secret).collect();
-        let mut tree = Cgka::new(doc_id, members[0].id, secrets[0].clone(), NoImplicitRemoves);
+        let mut tree = Cgka::new(
+            doc_id,
+            members[0].id.clone(),
+            secrets[0].clone(),
+            NoImplicitRemoves,
+        );
         let adds = NonEmpty::from_vec(
             members
                 .iter()
-                .map(|m| (m.id, m.pk, None, NO_CITATIONS))
+                .map(|m| (m.id.clone(), m.pk.dupe(), None, NO_CITATIONS))
                 .collect::<Vec<_>>(),
         )
         .expect("at least one member");
-        block_on(tree.add_multiple::<Local, _>(adds, &members[0].signer))
+        block_on(tree.add_multiple::<Local, _, _>(adds, &members[0].signer, &mut rng))
             .expect("adding new members succeeds");
         let mut fixture = Fixture {
             tree,
@@ -96,12 +102,13 @@ impl Fixture {
             .map(|author| {
                 let added = member(&mut fixture.rng);
                 let mut replica = fixture.replica(author);
-                let op = block_on(replica.add::<Local, _>(
-                    added.id,
-                    added.pk,
+                let op = block_on(replica.add::<Local, _, _>(
+                    added.id.clone(),
+                    added.pk.dupe(),
                     None,
                     NO_CITATIONS,
                     &fixture.members[author].signer,
+                    &mut fixture.rng,
                 ))
                 .expect("adding succeeds")
                 .expect("the member is new");
@@ -118,7 +125,7 @@ impl Fixture {
     /// Member `i`'s replica of the tree as it stands.
     fn replica(&self, i: usize) -> Cgka<NoImplicitRemoves> {
         self.tree
-            .with_new_owner(self.members[i].id, self.secrets[i].clone())
+            .with_new_owner(self.members[i].id.clone(), self.secrets[i].clone())
             .expect("the member is in the tree")
     }
 
@@ -164,7 +171,7 @@ impl Fixture {
             .expect("the update follows the tree");
         let writer = Writer {
             tree,
-            signer: self.members[0].signer.clone(),
+            signer: self.members[0].signer.dupe(),
             rng: self.rng,
         };
         (writer, reader)
@@ -174,7 +181,7 @@ impl Fixture {
 /// `m`'s secret for the key it joins with.
 fn leaf_secret(m: &Member) -> ShareKeyMap {
     let mut secrets = ShareKeyMap::new();
-    secrets.insert(m.pk, m.sk.clone());
+    secrets.insert(m.pk.dupe(), m.sk.clone());
     secrets
 }
 

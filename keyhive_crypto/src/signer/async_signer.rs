@@ -1,11 +1,11 @@
-//! Async [Ed25519] signer trait.
+//! Async [ML-DSA] signer trait.
 //!
-//! [Ed25519]: https://en.wikipedia.org/wiki/EdDSA#Ed25519
+//! [ML-DSA]: https://csrc.nist.gov/pubs/fips/204/final
 
-use crate::{signer::SigningError, verifiable::Verifiable};
+use crate::{signature::Signature, signer::SigningError, verifiable::Verifiable};
 use future_form::FutureForm;
 
-/// Async [Ed25519] signer trait.
+/// Async [ML-DSA] signer trait.
 ///
 /// This is the primary signer interface for keyhive. All signing
 /// operations go through this trait, regardless of whether the
@@ -22,12 +22,12 @@ use future_form::FutureForm;
 /// _both_ `Sendable` and `Local` using [`F::ready`](FutureForm::ready), so they work
 /// in any context.
 ///
-/// [Ed25519]: https://en.wikipedia.org/wiki/EdDSA#Ed25519
+/// [ML-DSA]: https://csrc.nist.gov/pubs/fips/204/final
 /// [`MemorySigner`]: crate::signer::memory::MemorySigner
 pub trait AsyncSigner<F: FutureForm>: Verifiable {
     /// Sign a byte slice asynchronously.
     fn try_sign_bytes_async<'a>(
         &'a self,
         payload_bytes: &'a [u8],
-    ) -> F::Future<'a, Result<ed25519_dalek::Signature, SigningError>>;
+    ) -> F::Future<'a, Result<Signature, SigningError>>;
 }

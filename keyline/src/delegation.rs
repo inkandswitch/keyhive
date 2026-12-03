@@ -35,7 +35,7 @@ use keyhive_crypto::{
 /// it. Absent means first issuance. When several revocations name the same
 /// delegation, any of them serves. For why it names a revocation, and why not
 /// a random nonce, see `design/keyline/alternatives.md`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Delegation {
     /// The key the delegation is issued to.
     pub audience: Identifier,
@@ -113,8 +113,8 @@ impl Decode for Delegation {
         }
 
         let (ids, rest) = bytes.split_at(Identifier::LEN * 2);
-        let audience = Identifier::decode_field(&ids[..Identifier::LEN], "audience")?;
-        let subject = Identifier::decode_field(&ids[Identifier::LEN..], "subject")?;
+        let audience = Identifier::decode(&ids[..Identifier::LEN])?;
+        let subject = Identifier::decode(&ids[Identifier::LEN..])?;
         let power = Power::decode(&rest[..1])?;
 
         let citation = match rest[1] {
@@ -168,10 +168,10 @@ mod tests {
     #[test]
     fn citation_changes_hash_and_nothing_else() {
         let d = Delegation::new(id(2), id(3), Power::Edit);
-        let r = d.reissue(Digest::from([9u8; 32]));
+        let r = d.clone().reissue(Digest::from([9u8; 32]));
         assert_eq!(
-            (r.audience, r.subject, r.power),
-            (d.audience, d.subject, d.power)
+            (&r.audience, &r.subject, r.power),
+            (&d.audience, &d.subject, d.power)
         );
         assert_ne!(
             Digest::of(&id(1), &d.encode()),
@@ -248,13 +248,16 @@ mod tests {
         let d = Delegation::new(id(2), id(3), Power::Edit);
         assert_eq!(
             hex(d.encode().as_bytes()),
-            "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\
-             ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1\
-             4500"
+            alloc::format!("{}{}4500", hex(id(2).as_bytes()), hex(id(3).as_bytes()))
+        );
+        assert_eq!(
+            hex(&id(2).as_bytes()[..32]),
+            "0a41f2500f7e596301af6e292029162b68ac35e5d53073e2ef90a055d4c7f92c",
+            "ML-DSA-65 key generation from the seed [2; 32]"
         );
         assert_eq!(
             hex(Digest::of(&id(1), &d.encode()).as_slice()),
-            "e1ee04162147ce5f19a3c1635496c7eb22cd9b4ef9430b266973ad6535416145"
+            "9fd5ffe26689d1c96629fcb61c9c7223eb990cec37b3659a50009cbf03c8c636"
         );
     }
 }

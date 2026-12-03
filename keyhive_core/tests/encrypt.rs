@@ -1,3 +1,4 @@
+use dupe::Dupe;
 use future_form::Local;
 use std::collections::HashMap;
 
@@ -60,15 +61,15 @@ async fn test_dual_instance_log_based_sync() -> TestResult {
     test_utils::init_logging();
 
     let alice_signer = MemorySigner::generate(&mut rand::rng());
-    let alice = make_keyhive_with_signer(alice_signer.clone()).await;
+    let alice = make_keyhive_with_signer(alice_signer.dupe()).await;
 
     // The second instance keeps a Log listener, which is how a sync protocol collects
     // what an instance produced.
     let worker_log = Log::<[u8; 32]>::new();
     let alice_worker = Keyhive::<Local, _, _, _, _, _, _, _>::generate(
-        alice_signer.clone(),
+        alice_signer,
         MemoryCiphertextStore::<[u8; 32], Vec<u8>>::new(),
-        worker_log.clone(),
+        worker_log.dupe(),
         MemoryKeyline::new(),
         rand::rng(),
     )
@@ -86,11 +87,17 @@ async fn test_dual_instance_log_based_sync() -> TestResult {
         .receive_contact_card(&bob.get_existing_contact_card().await)
         .await?;
     let doc_id = alice.generate_doc(vec![], nonempty![init_hash]).await?;
-    alice.add_member(bob_id, doc_id, Power::Read).await?;
-    alice.revoke_member(bob_id, true, doc_id).await?;
-    alice.add_member(bob_id, doc_id, Power::Read).await?;
+    alice
+        .add_member(bob_id.dupe(), doc_id.dupe(), Power::Read)
+        .await?;
+    alice
+        .revoke_member(bob_id.dupe(), true, doc_id.dupe())
+        .await?;
+    alice
+        .add_member(bob_id.dupe(), doc_id.dupe(), Power::Read)
+        .await?;
 
-    alice.force_pcs_update(doc_id).await?;
+    alice.force_pcs_update(doc_id.dupe()).await?;
 
     // The second instance holds the first's secrets, including the leaf it just rotated,
     // like two clients sharing storage.
@@ -106,7 +113,8 @@ async fn test_dual_instance_log_based_sync() -> TestResult {
 
     let worker_pending = alice_worker
         .ingest_unsorted_static_events(alice_events.into_values().collect())
-        .await;
+        .await
+        .pending;
     assert!(
         worker_pending.is_empty(),
         "the second instance has {} events stuck",
@@ -115,7 +123,7 @@ async fn test_dual_instance_log_based_sync() -> TestResult {
 
     // The second instance writes.
     let encrypted = alice_worker
-        .try_encrypt_content(doc_id, &init_hash, &[], &init_content)
+        .try_encrypt_content(doc_id.dupe(), &init_hash, &[], &init_content)
         .await?;
 
     // What the sync protocol would send: the second instance's events, from its log.
@@ -137,7 +145,8 @@ async fn test_dual_instance_log_based_sync() -> TestResult {
 
     let bob_pending = bob
         .ingest_unsorted_static_events(all_events.into_values().collect())
-        .await;
+        .await
+        .pending;
 
     assert!(
         bob_pending.is_empty(),

@@ -282,7 +282,7 @@ mod tests {
     }
 
     fn issuer() -> Identifier {
-        Identifier::from(&ed25519_dalek::SigningKey::from([1u8; 32]))
+        Identifier::from(&crate::signer::SigningKey::from_seed(&[1u8; 32].into()))
     }
 
     #[test]

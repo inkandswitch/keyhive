@@ -99,7 +99,7 @@ impl<W> StreamDecode for Certificate<W> {
 #[cfg(feature = "arbitrary")]
 impl<'a, W: arbitrary::Arbitrary<'a> + Encode> arbitrary::Arbitrary<'a> for Certificate<W> {
     fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
-        let signature = ed25519_dalek::Signature::from_bytes(&u.arbitrary()?);
+        let signature: keyhive_crypto::signature::Signature = u.arbitrary()?;
         Ok(if u.arbitrary()? {
             let d: Delegation = u.arbitrary()?;
             Certificate::Delegation(Arc::new(Signed::new(u.arbitrary()?, d.encode(), signature)))
@@ -351,14 +351,13 @@ mod tests {
         let bytes = cert.encode().into_bytes();
         assert_eq!(bytes[..4], *b"KHD\x00");
         let payload = d.encode();
-        assert_eq!(&bytes[4..36], id(1).as_bytes());
-        assert_eq!(
-            usize::from(bytes[36]),
-            payload.len(),
-            "a one-byte bijou64 length"
-        );
-        assert_eq!(&bytes[37..37 + payload.len()], payload.as_bytes());
-        assert_eq!(&bytes[37 + payload.len()..], &signed.signature().to_bytes());
+        let at = 4 + Identifier::LEN;
+        assert_eq!(&bytes[4..at], id(1).as_bytes());
+        let len = (payload.len() as u64).encode();
+        assert_eq!(&bytes[at..at + len.as_bytes().len()], len.as_bytes());
+        let at = at + len.as_bytes().len();
+        assert_eq!(&bytes[at..at + payload.len()], payload.as_bytes());
+        assert_eq!(&bytes[at + payload.len()..], &signed.signature().to_bytes());
 
         let decoded = Certificate::<Watermark>::decode(&bytes).expect("decodes");
         assert_eq!(decoded, cert);

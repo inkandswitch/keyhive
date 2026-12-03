@@ -206,14 +206,17 @@ impl CitedCertificates {
         if let Some(cached) = self.members.get(&key) {
             return cached.dupe();
         }
-        let (_, resource) = key;
+        let (_, resource) = key.clone();
         let members = match self.latest.get(&resource) {
             Some(base) => changed_to(base, &answer),
             None => Members(answer.into_iter().collect()),
         };
-        self.latest.insert(resource, members.dupe());
-        self.members.insert(key, members.dupe());
-        self.cached.entry(resource).or_default().push_back(key);
+        self.latest.insert(resource.dupe(), members.dupe());
+        self.members.insert(key.clone(), members.dupe());
+        self.cached
+            .entry(resource.dupe())
+            .or_default()
+            .push_back(key);
         self.evict(resource);
         members
     }
@@ -226,7 +229,7 @@ impl CitedCertificates {
         key: MembersKey,
         cgka_members: &BTreeSet<MemberId>,
     ) -> Option<BTreeSet<MemberId>> {
-        let query_hash = QueryHash::new(key, cgka_members);
+        let query_hash = QueryHash::new(key.clone(), cgka_members);
         if let Some(non_members) = self.non_members.get(&query_hash) {
             return Some(non_members.clone());
         }
@@ -234,7 +237,7 @@ impl CitedCertificates {
         let non_members: BTreeSet<MemberId> = cgka_members
             .iter()
             .filter(|member| !members.get(&member.id()).is_some_and(|p| p.is_reader()))
-            .copied()
+            .cloned()
             .collect();
         self.non_members.insert(query_hash, non_members.clone());
         Some(non_members)
@@ -284,7 +287,7 @@ fn changed_to(base: &Members, answer: &BTreeMap<Identifier, Power>) -> Members {
             members.remove(gone);
         }
         if old.next_if(|(was, _)| *was == id).map(|(_, was)| was) != Some(power) {
-            members.insert(*id, *power);
+            members.insert(id.dupe(), *power);
         }
     }
     for (gone, _) in old {
@@ -305,7 +308,7 @@ impl SharedCitations {
 
     /// Keep `resource`'s answers until the returned guard is dropped.
     pub(crate) fn replaying(&self, resource: Identifier) -> Replaying {
-        self.lock().begin_replay(resource);
+        self.lock().begin_replay(resource.dupe());
         Replaying {
             citations: self.dupe(),
             resource,
@@ -324,7 +327,7 @@ impl Drop for Replaying {
         // A poisoned lock means a panic elsewhere. Panicking here as well
         // would abort.
         if let Ok(mut citations) = self.citations.0.lock() {
-            citations.end_replay(self.resource);
+            citations.end_replay(self.resource.dupe());
         }
     }
 }
@@ -367,7 +370,7 @@ impl ImplicitRemovesProtocol for KeylineImplicitRemovesProtocol {
         cgka_members: &BTreeSet<MemberId>,
     ) -> Option<BTreeSet<MemberId>> {
         let mut citations = self.citations.lock();
-        let key = citations.key(cited, self.resource);
+        let key = citations.key(cited, self.resource.dupe());
         citations.non_members(key, cgka_members)
     }
 }
@@ -375,10 +378,10 @@ impl ImplicitRemovesProtocol for KeylineImplicitRemovesProtocol {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ed25519_dalek::SigningKey;
+    use keyhive_crypto::signer::SigningKey;
 
     fn id(n: u8) -> Identifier {
-        Identifier::from(&SigningKey::from([n; 32]))
+        Identifier::from(&SigningKey::from_seed(&[n; 32].into()))
     }
 
     fn key(set: u8) -> MembersKey {
@@ -389,16 +392,19 @@ mod tests {
     fn a_cached_answer_equals_keylines_answer_whatever_it_was_built_from() {
         let mut ids: Vec<Identifier> = (1..=4).map(id).collect();
         ids.sort();
-        let [a, b, c, d] = ids[..] else {
+        let Ok([a, b, c, d]) = <[Identifier; 4]>::try_from(ids) else {
             unreachable!("four ids")
         };
-        let first = BTreeMap::from([(a, Power::Admin), (b, Power::Read), (c, Power::Edit)]);
+        let first = BTreeMap::from([(a, Power::Admin), (b.dupe(), Power::Read), (c, Power::Edit)]);
         let second = BTreeMap::from([(b, Power::Edit), (d, Power::Read)]);
 
         let mut cited = CitedCertificates::default();
         for (set, answer) in [(1, &first), (2, &second), (3, &first)] {
             let cached = cited.cache(key(set), answer.clone());
-            let cached: BTreeMap<_, _> = cached.iter().map(|(id, power)| (*id, *power)).collect();
+            let cached: BTreeMap<_, _> = cached
+                .iter()
+                .map(|(id, power)| (id.dupe(), *power))
+                .collect();
             assert_eq!(cached, *answer);
         }
     }
@@ -434,7 +440,7 @@ mod tests {
     fn answers_are_kept_while_a_replay_of_their_resource_is_in_progress() {
         let cited = SharedCitations::default();
         let (_, resource) = key(1);
-        let first = cited.replaying(resource);
+        let first = cited.replaying(resource.dupe());
         let second = cited.replaying(resource);
         for set in 1..=u8::try_from(ANSWERS_PER_RESOURCE + 1).expect("small") {
             cited.lock().cache(key(set), BTreeMap::new());

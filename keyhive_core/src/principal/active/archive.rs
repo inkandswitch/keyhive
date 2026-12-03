@@ -129,8 +129,7 @@ pub(crate) fn write_key_pairs<S: Sink>(
 
 /// The length of `key_pairs`' encoding, found without writing a secret.
 pub(crate) fn key_pairs_len(key_pairs: &BTreeMap<ShareKey, ShareSecretKey>) -> usize {
-    /// A share key and its secret, 32 bytes each.
-    const KEY_PAIR_LEN: usize = 64;
+    const KEY_PAIR_LEN: usize = ShareKey::LEN + ShareSecretKey::LEN;
 
     let mut count = Vec::new();
     encode_len(key_pairs.len(), &mut count);

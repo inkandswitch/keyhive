@@ -12,7 +12,6 @@ rust-version.workspace = true
 [dependencies]
 blake3 = { workspace = true }
 chacha20poly1305 = { workspace = true }
-ed25519-dalek = { workspace = true, features = ["alloc", "rand_core", "zeroize"] }
 future_form = { workspace = true }
 keyhive_codec = { workspace = true }
 keyhive_crypto = { workspace = true }
@@ -30,7 +29,6 @@ arbitrary = { workspace = true, optional = true }
 arbitrary = { workspace = true }
 beekem = { path = ".", features = ["arbitrary"] }
 bolero.workspace = true
-curve25519-dalek = { workspace = true }
 keyhive_codec = { workspace = true, features = ["laws"] }
 rand = { workspace = true, features = ["thread_rng"] }
 tokio = { workspace = true, features = ["macros", "rt"] }

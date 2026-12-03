@@ -1,7 +1,7 @@
 //! Shared cryptographic primitives for Keyhive.
 //!
 //! This crate provides the core cryptographic building blocks used across the Keyhive ecosystem:
-//! typed digests, signatures, key exchange, symmetric encryption, and domain separation.
+//! typed digests, ML-DSA signatures, ML-KEM key encapsulation, symmetric encryption, and domain separation.
 //!
 //! # `no_std` support
 //!
@@ -25,6 +25,7 @@ pub mod identifier;
 pub mod secret;
 pub mod share_key;
 pub mod signable;
+pub mod signature;
 pub mod signer;
 pub mod siv;
 pub mod symmetric_key;

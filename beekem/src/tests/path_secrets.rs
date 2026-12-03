@@ -2,16 +2,16 @@
 
 use crate::{
     cgka::NoImplicitRemoves,
-    encrypted::encrypt_secret,
+    encrypted::{EncryptedSecret, SealedSecret},
     error::CgkaError,
     keys::ShareKeyMap,
     operation::{CgkaChange, CgkaOperation},
     secret_store::PathNode,
     test_utils::Group,
     tree::PathChange,
-    treemath::{InnerNodeIndex, LeafNodeIndex, TreeNodeIndex},
+    treemath::{LeafNodeIndex, TreeNodeIndex},
 };
-use alloc::{collections::BTreeMap, sync::Arc, vec::Vec};
+use alloc::{sync::Arc, vec::Vec};
 use future_form::Local;
 use keyhive_crypto::{share_key::ShareSecretKey, verified::Verified};
 use rand::{rngs::StdRng, SeedableRng};
@@ -24,7 +24,8 @@ async fn forged_update(
     author: usize,
     rng: &mut StdRng,
 ) -> Arc<Verified<CgkaOperation>> {
-    let doc_id = group.replicas[author].doc_id;
+    let doc_id = group.replicas[author].doc_id.clone();
+    let tree = group.replicas[author].tree.clone();
     tampered_update(group, author, rng, |new_path, sks, rng| {
         let encrypters: Vec<_> = new_path
             .secret_stores()
@@ -35,15 +36,20 @@ async fn forged_update(
                 .get(&encrypter_pk)
                 .expect("the author has its path secrets");
             let incorrect_secret = ShareSecretKey::generate(rng);
-            for encrypted in version.sk.values_mut() {
-                *encrypted = encrypt_secret(
-                    doc_id,
+            for (idx, encrypted) in version.sk.iter_mut() {
+                let paired_pk = tree.resolution_key(*idx).expect("a key in the resolution");
+                *encrypted = EncryptedSecret::encrypt(
+                    &doc_id,
                     &incorrect_secret,
-                    encrypter_sk,
-                    &encrypted.paired_pk,
+                    &encrypter_pk,
+                    &paired_pk,
+                    rng,
                 )
                 .expect("encryption succeeds");
             }
+            version.child_seal =
+                SealedSecret::seal_for_child(&doc_id, &incorrect_secret, encrypter_sk, &version.pk)
+                    .expect("encryption succeeds");
         }
     })
     .await
@@ -205,23 +211,30 @@ async fn an_update_whose_path_is_cut_short_converges_with_concurrent_and_later_u
 
 #[tokio::test]
 async fn an_update_cut_short_keeping_its_leaf_key_converges_with_a_concurrent_one() {
-    let mut rng = StdRng::seed_from_u64(0x9a7b_0011);
-    let mut group = Group::new(2, &mut rng).await;
-    group.settle(0, &mut rng).await;
-    let leaf_pk = group.replicas[0].owner_leaf_key().expect("a member");
+    // A replay applies a batch in digest order. The first seed whose update
+    // cut short sorts first makes that the reverse of the order `b`'s replica
+    // applies them in. Digests depend on key bytes, so the seed is searched
+    // for rather than fixed.
+    let mut found = None;
+    for seed in 0x9a7b_0011..0x9a7b_0011 + 64 {
+        let mut rng = StdRng::seed_from_u64(seed);
+        let mut group = Group::new(2, &mut rng).await;
+        group.settle(0, &mut rng).await;
+        let leaf_pk = group.replicas[0].owner_leaf_key().expect("a member");
 
-    let cut_short = tampered_update(&mut group, 0, &mut rng, |path, _, _| {
-        path.path.pop();
-        path.leaf_pk = leaf_pk;
-    })
-    .await;
-    let by_b = group.rotate(1, &mut rng).await;
-    // A replay applies a batch in digest order, so this order is the
-    // reverse of the one `b`'s replica applies them in.
-    assert!(
-        cut_short.digest() < by_b.digest(),
-        "the seed no longer makes a replay apply the update cut short first"
-    );
+        let cut_short = tampered_update(&mut group, 0, &mut rng, |path, _, _| {
+            path.path.pop();
+            path.leaf_pk = leaf_pk;
+        })
+        .await;
+        let by_b = group.rotate(1, &mut rng).await;
+        if cut_short.digest() < by_b.digest() {
+            found = Some((group, cut_short, by_b));
+            break;
+        }
+    }
+    let (mut group, cut_short, by_b) =
+        found.expect("about half of all seeds sort the update cut short first");
     group.deliver(&cut_short, &[0]);
     group.broadcast(&by_b);
     group.broadcast(&cut_short);
@@ -252,26 +265,12 @@ async fn honest_path_of(author: usize, rng: &mut StdRng) -> PathChange {
 }
 
 #[tokio::test]
-async fn a_path_node_without_an_entry_for_its_encrypting_child_is_malformed() {
-    let mut rng = StdRng::seed_from_u64(0x9a7b_0003);
-    let mut path = honest_path(&mut rng).await;
-    let first = TreeNodeIndex::from(InnerNodeIndex::new(path.path[0].0));
-    path.path[1]
-        .1
-        .sk
-        .remove(&first)
-        .expect("a node has an entry for the child that encrypted it");
-
-    assert!(!path.is_well_formed());
-}
-
-#[tokio::test]
 async fn a_path_node_whose_key_repeats_another_new_key_is_malformed() {
     let mut rng = StdRng::seed_from_u64(0x9a7b_0008);
     let mut path = honest_path(&mut rng).await;
     let mut repeats_leaf = path.clone();
-    repeats_leaf.path[1].1.pk = path.leaf_pk;
-    path.path[1].1.pk = path.path[0].1.pk;
+    repeats_leaf.path[1].1.pk = path.leaf_pk.clone();
+    path.path[1].1.pk = path.path[0].1.pk.clone();
 
     assert!(!repeats_leaf.is_well_formed());
     assert!(!path.is_well_formed());
@@ -318,18 +317,15 @@ async fn a_path_that_is_not_a_chain_from_the_leaf_to_a_root_is_malformed() {
 /// the inner indices 2^j - 1, each the root of a tree of some size.
 async fn chain_from_leaf_zero(len: u32, rng: &mut StdRng) -> PathChange {
     let mut path = honest_path(rng).await;
-    let leaf = TreeNodeIndex::from(LeafNodeIndex::new(path.leaf_idx));
-    let entry = path.path[0].1.sk[&leaf].clone();
-    let mut child = leaf;
+    let template = path.path[0].1.clone();
     path.path = (0..len)
         .map(|j| {
             let idx = (1u32 << j) - 1;
             let pk = ShareSecretKey::generate(rng).share_key();
             let node = PathNode {
                 pk,
-                sk: BTreeMap::from([(child, entry.clone())]),
+                ..template.clone()
             };
-            child = TreeNodeIndex::from(InnerNodeIndex::new(idx));
             (idx, node)
         })
         .collect();

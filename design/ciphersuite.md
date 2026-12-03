@@ -3,14 +3,14 @@
 | Feature            | Algorithm                                                  | Where                                              |
 |--------------------|------------------------------------------------------------|----------------------------------------------------|
 | Hash / KDF         | [BLAKE3] (plain hash, XOF, and `derive_key` modes)         | `keyhive_crypto::digest`, `siv`, `separable`, `beekem::pcs_key`, `keyhive_content::application_secret` |
-| Signatures         | [Ed25519] (RFC 8032, via `ed25519-dalek`)                  | `keyhive_crypto::signed`, `verified`, `id`         |
-| Key exchange       | [X25519] (RFC 7748, via `x25519-dalek`)                    | `keyhive_crypto::share_key`, BeeKEM path secrets   |
+| Signatures         | [ML-DSA-65] (FIPS 204, deterministic, empty context; via `ml-dsa`) | `keyhive_crypto::identifier`, `signature`, `signer`, `verified` |
+| Key encapsulation  | [ML-KEM-768] (FIPS 203; via `ml-kem`)                      | `keyhive_crypto::share_key`, BeeKEM path secrets and invitations |
 | Symmetric AEAD     | [XChaCha20-Poly1305] with a BLAKE3-derived synthetic nonce | `keyhive_crypto::symmetric_key`, `siv`; `keyhive_content::encrypted` (content) |
 | Content addressing | BLAKE3, 32-byte output, typed as `Digest<T>`               | `keyhive_crypto::digest`                           |
 
-All identifiers in Keyhive (individuals, groups, documents) are Ed25519 verifying keys. Read access comes from X25519 "share keys" (prekeys and BeeKEM leaf/inner-node keys). Content, BeeKEM node secrets, and the earlier root secrets an update wraps are encrypted with XChaCha20-Poly1305. The key is derived from an X25519 exchange (BeeKEM node secrets), from a BeeKEM root secret (wrapped root secrets), or from a BeeKEM application secret (document content).
+All identifiers in Keyhive (individuals, groups, documents) are ML-DSA-65 verifying keys (1952 bytes); a signature is 3309 bytes. A signing key is held as its 32-byte seed and expanded when it signs; seeds and expanded keys are wiped on drop. Read access comes from ML-KEM-768 "share keys" (prekeys and BeeKEM leaf/inner-node keys). Content, BeeKEM node secrets, invitations' root secrets, and the earlier root secrets an update wraps are encrypted with XChaCha20-Poly1305. The key is derived from an ML-KEM encapsulation (node secrets sealed to a sibling, and invitations), from a child node's secret (node secrets sealed for the child's own subtree), from a BeeKEM root secret (wrapped root secrets), or from a BeeKEM application secret (document content).
 
-Keys read from the canonical codec are validated on decode. An `Identifier` (Ed25519) must be the canonical encoding of a point outside the small-order subgroup. A `ShareKey` (X25519) must be a canonical u-coordinate (below p, top bit clear) of large order, since a Diffie-Hellman exchange with a small-order point gives a shared secret anyone can compute. So one key has one encoding, and neither kind of key can be degenerate. Keys still read through serde are not checked this way.
+Keys read from the canonical codec are validated on decode. Every 1952-byte string is the encoding of exactly one ML-DSA-65 verifying key (`pkDecode` is total and `pkEncode` inverts it), so an `Identifier` needs only the right length. A signature is decoded when it is checked: a malformed hint or an out-of-range response is a signature that does not verify. A `ShareKey` is a 1184-byte ML-KEM-768 encapsulation key, and decoding applies FIPS 203's input check (every coefficient below q), so one key has one encoding. Every 1088-byte string is a ciphertext (`KemCiphertext`): ML-KEM rejects implicitly, so decapsulating a malformed one gives a key that opens nothing. Keys still read through serde are not checked this way.
 
 ## Domain Separation
 
@@ -18,8 +18,9 @@ Every key derivation is BLAKE3 `derive_key` under its own context, and every con
 
 | Context | Derives | From |
 |---|---|---|
-| `/keyhive/cgka/invitation-key/v1/2026-10-31` | The key an inviter seals root secrets to an invitee under | X25519 output, both public keys |
-| `/keyhive/cgka/node-secret-key/v1/2026-10-31` | The key a BeeKEM node secret is sealed under | X25519 output, both public keys |
+| `/keyhive/cgka/child-secret-key/v1/2026-12-02` | The key a node secret is sealed under for its child's subtree | The child's secret |
+| `/keyhive/cgka/invitation-key/v2/2026-12-02` | The key an inviter seals root secrets to an invitee under | ML-KEM shared secret, ciphertext, invitee's key digest |
+| `/keyhive/cgka/node-secret-key/v2/2026-12-02` | The key a node secret is sealed to a sibling-resolution node under | ML-KEM shared secret, ciphertext, recipient's key digest |
 | `/keyhive/cgka/predecessor-secrets-key/v1/2026-10-31` | The key an update seals earlier root secrets under | Its root secret |
 | `/keyhive/content/application-key/v1/2026-10-31` | A block's application key | Root secret, predecessors, content ref |
 | `/keyhive/content/encryption-key/v1/2026-10-31` | A block's cipher key | Its application key |
@@ -28,6 +29,7 @@ Every key derivation is BLAKE3 `derive_key` under its own context, and every con
 | `/keyhive/prekey/selection/v1/2026-10-31` | The stream an individual's prekey for a document is drawn from | Individual, document |
 | `/keyhive/seal/encryption-key/v1/2026-10-31` | A sealed blob's cipher key | The key it is sealed under |
 | `/keyhive/seal/nonce-key/v1/2026-10-31` | A sealed blob's synthetic-nonce key | The key it is sealed under |
+| `/keyhive/share-key/ml-kem-768-seed/v1/2026-12-02` | A share key's 64-byte ML-KEM seed (XOF output) | The 32-byte share secret |
 
 Signed statements (Keyline certificates, prekey operations, CGKA operations, and application bytes) travel as a frame `"KH" ‖ kind ‖ version ‖ issuer ‖ payload_len ‖ payload ‖ signature`, and sign and hash the frame without its signature (`keyhive_crypto::signable`), so a statement's identity is who signed it and what it says, and two signatures over one statement are one statement; see [Keyline's implementation notes](./keyline/implementation.md#domain-separation). An event is its statement's frame, and its identity is that statement's digest, so the same statement signed twice is one event. The remaining content-addressing digests (`Digest::hash`, in local state until it leaves serde) are plain `blake3::hash` over the `bincode` encoding, without a separator; `Digest<T>` separates them at the type level.
 
@@ -41,7 +43,7 @@ XChaCha20-Poly1305 has a 192-bit nonce, large enough that random nonces do not c
 1. Poly1305 is not key-committing: one ciphertext can decrypt to different valid plaintexts under different keys ([Invisible Salamanders][encryptment]).
 2. The same key encrypts many payloads on many replicas, so nonce generation must not depend on a sound CSPRNG at every replica.
 
-The nonce is therefore derived deterministically, and the recipient recomputes it after decryption. Content does this per chunk ([Content](#content)). BeeKEM node secrets and wrapped root secrets are sealed with `SymmetricKey::try_seal`, which authenticates its associated data `aad`. The cipher and the nonce each use their own subkey:
+The nonce is therefore derived deterministically, and the recipient recomputes it after decryption. Content does this per chunk ([Content](#content)). BeeKEM node secrets, invitations' root secrets, and wrapped root secrets are sealed with `SymmetricKey::try_seal`, which authenticates its associated data `aad`. The cipher and the nonce each use their own subkey:
 
 ```
 enc_key   = derive_key("/keyhive/seal/encryption-key/v1/2026-10-31", key)
@@ -106,15 +108,41 @@ The block travels as `"KHE" ‖ version ‖ content_ref ‖ pred_refs ‖ group_
 
 ## Key Derivation in BeeKEM
 
-Inner-node secrets are X25519 secret keys sampled independently from the CSPRNG (no ratcheting; see [`beekem/README.md`](../beekem/README.md)). Each secret is sealed for a sibling under a key the two share keys' holders derive from their exchange (`ShareSecretKey::derive_symmetric_key`):
+A share secret is 32 bytes from the CSPRNG; inner-node secrets are sampled independently (no ratcheting; see [`beekem/README.md`](../beekem/README.md)). The secret stands for the ML-KEM-768 key pair whose 64-byte seed (FIPS 203 `d ‖ z`) it expands to, so every stored or sealed secret stays 32 bytes:
 
 ```
-key    = derive_key("/keyhive/cgka/node-secret-key/v1/2026-10-31",
-                    X25519(sk, pk) ‖ low_pk ‖ high_pk)
-sealed = try_seal(key, secret, aad = tree_id ‖ encrypter_pk ‖ paired_pk)
+seed     = BLAKE3_derive_key_xof("/keyhive/share-key/ml-kem-768-seed/v1/2026-12-02", secret)[0..64]
+(ek, dk) = ML-KEM-768.KeyGen_internal(d = seed[0..32], z = seed[32..64])
 ```
 
-The derivation binds both public keys, as HPKE binds its shared secret to them; they go in byte order, so both sides derive the same key. An add's invitation seals root secrets to the invitee the same way, under `/keyhive/cgka/invitation-key/v1/2026-10-31`: the sealed type picks the context (`beekem::encrypted::Sealable`), so a node secret never opens as an invitation's root secret, or the reverse, even between the same two keys. The tree ID binds the secret to its tree: share keys can appear in several trees, since prekeys are shared across documents, and without it a secret sealed in one would open in another. The public keys in the associated data bind it to who encrypted for whom. Opening checks the synthetic nonce, so a node secret is committed to one key. `EncryptedSecret` travels as `sealed_len ‖ sealed ‖ paired_pk`, and a sealed blob shorter than its nonce and tag does not decode.
+A key is named in sealed secrets by its digest `H(ek)`, a kinded hash: BLAKE3 over `"KH" ‖ 'X' ‖ 0x00 ‖ ek` (`ShareKey::digest`).
+
+An update seals each new node secret twice. It encapsulates to every node of the sibling's resolution, and it seals the secret for its own child's subtree under a key derived from the child's secret. A KEM is not symmetric the way a Diffie-Hellman exchange is: the encrypter cannot derive the key it encapsulated to the sibling from its own secret, so its own subtree needs the second seal. If the sibling's subtree is blank, there is no encapsulation and the child seal is the only one.
+
+```
+For each node of the sibling's resolution, with key ek:
+  (ct, ss) = ML-KEM-768.Encaps(ek)
+  key      = derive_key("/keyhive/cgka/node-secret-key/v2/2026-12-02", ss ‖ ct ‖ H(ek))
+  sealed   = try_seal(key, secret, aad = tree_id ‖ H(ek_child) ‖ H(ek))
+
+For the child's subtree:
+  key      = derive_key("/keyhive/cgka/child-secret-key/v1/2026-12-02", child_secret)
+  sealed   = try_seal(key, secret, aad = tree_id ‖ H(ek_child) ‖ H(ek_parent))
+```
+
+The encapsulation's derivation binds the ciphertext and the recipient's key, so a sealing key belongs to one encapsulation to one key. The sealed type picks the context (`beekem::encrypted::Sealable`), so a node secret never opens as an invitation's root secret, or the reverse. The tree ID in the associated data binds a secret to its tree: share keys can appear in several trees, since prekeys are shared across documents, and without it a secret sealed in one would open in another. The key digests in the associated data bind it to who encrypted for whom. Opening checks the synthetic nonce, so a node secret is committed to one key.
+
+An add's invitation encapsulates once to the invitee's prekey and seals each root secret it wraps under that one key:
+
+```
+(ct, ss) = ML-KEM-768.Encaps(ek_invitee)
+key      = derive_key("/keyhive/cgka/invitation-key/v2/2026-12-02", ss ‖ ct ‖ H(ek_invitee))
+sealed_i = try_seal(key, root_secret_i, aad = tree_id ‖ H(ek_invitee) ‖ update_op_hash_i)
+```
+
+The update hash in the associated data binds each wrapped root secret to the update it names. Invitations need no key of the inviter's: the add that carries one is signed.
+
+On the wire, an encapsulated secret (`EncryptedSecret`) is `ct ‖ sealed_len ‖ sealed ‖ H(ek)`, 1193 bytes for a node secret; a child seal (`SealedSecret`) is `sealed_len ‖ sealed`, 73 bytes; a path node is `ek ‖ count ‖ ( index ‖ EncryptedSecret )* ‖ child_seal`; and an invitation is `ct ‖ count ‖ ( update_op_hash ‖ sealed_len ‖ sealed )*`. A sealed blob shorter than its nonce and tag does not decode.
 
 A block's application key is derived from the group secret (BeeKEM's root secret, `GroupSecret` in keyhive_content), its predecessors and its content ref:
 
@@ -142,13 +170,28 @@ key = derive_key("/keyhive/cgka/predecessor-secrets-key/v1/2026-10-31", root_sec
 | Granular edit access     | Partition-tolerant object capabilities                                                |
 | Edit revocation          | Causal locking, back-dating detection, default to "whiteout" (skip materialisation)   |
 
+## Parameter Choices
+
+Signatures use ML-DSA-65, NIST category 3 (at least as hard to break as AES-192 key search). The margin is chosen for how Keyhive uses signatures:
+
+- _Signatures must hold as long as the data does._ Document, group and role keys sign once at creation and are destroyed, so they cannot be rotated. Certificates are kept for good, and with no wall clock a forged certificate can be placed concurrent with existing history.
+- _A forged signature yields read access, not just a forgery._ Replicas add whoever the certificates admit to the CGKA, and each content block carries its ancestors' keys, so a forged membership opens past content as well as future content.
+- _It matches the KEM's category._ ML-KEM-768 is category 3, so neither half is the thinner margin by design.
+- _It is the designers' recommended set_ ([Dilithium3][dilithium], now ML-DSA-65), and the smallest set [Apple CryptoKit][apple-pq] offers.
+
+Key encapsulation uses ML-KEM-768, also category 3. It is pure ML-KEM, not a hybrid with X25519, for the same reason the signatures have no classical half.
+
+ML-DSA-44 (category 2) would be the thinnest margin. ML-DSA-87 (category 5, required by CNSA 2.0 for national security systems) is about twice ML-DSA-44's size; it adds margin, not independence, since a structural break of module lattices defeats every parameter set. Signatures are pure ML-DSA, not a composite with a classical scheme: one parameter set and one fixed-size `Identifier` keep the model simple, and a classical half is worth only as much as 256-bit elliptic curves are.
+
 ## Agility
 
-Nothing in the design is specific to these primitives. Ed25519 can be replaced by another signature scheme and X25519 by any key exchange or KEM, including post-quantum ones. BeeKEM requires only a key-exchange or KEM primitive.
+Nothing in the design is specific to these primitives. ML-DSA-65 can be replaced by another signature scheme and ML-KEM-768 by another KEM. BeeKEM requires only a KEM.
 
 <!-- External Links -->
 [BLAKE3]: https://github.com/BLAKE3-team/BLAKE3-specs/blob/master/blake3.pdf
-[Ed25519]: https://www.rfc-editor.org/rfc/rfc8032
-[X25519]: https://www.rfc-editor.org/rfc/rfc7748
+[ML-DSA-65]: https://csrc.nist.gov/pubs/fips/204/final
+[ML-KEM-768]: https://csrc.nist.gov/pubs/fips/203/final
 [XChaCha20-Poly1305]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha
+[apple-pq]: https://support.apple.com/guide/security/quantum-secure-cryptography-apple-devices-secc7c82e533/web
+[dilithium]: https://pq-crystals.org/dilithium/index.shtml
 [encryptment]: https://eprint.iacr.org/2019/016.pdf

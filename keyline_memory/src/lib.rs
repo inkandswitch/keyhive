@@ -266,7 +266,7 @@ mod tests {
         let alice_member = d(CAROL, ALICE, MEMBERS, Power::Admin);
         let mut state = State::<()>::new();
         assert_eq!(state.version(), Version::INITIAL);
-        let v = state.insert_all([root, alice_member].map(assume_verified));
+        let v = state.insert_all([root.clone(), alice_member.clone()].map(assume_verified));
         assert_eq!(state.len(), 2);
         assert!(!state.is_empty());
         assert_eq!(
@@ -277,7 +277,7 @@ mod tests {
         assert!(state.revocation(&Digest::from([0u8; 32])).is_none());
 
         // A batch of duplicates leaves the version, and so the cache, alone.
-        assert_eq!(state.insert_all([assume_verified(root)]), v);
+        assert_eq!(state.insert_all([assume_verified(root.clone())]), v);
         assert!(!state.insert(assume_verified(root)));
 
         let revocation: Issued<Revocation<()>> = r(CAROL, &alice_member);

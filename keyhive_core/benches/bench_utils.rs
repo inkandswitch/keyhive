@@ -1,3 +1,4 @@
+use dupe::Dupe;
 use future_form::Sendable;
 use keyhive_content::store::memory::MemoryCiphertextStore;
 use keyhive_core::{
@@ -54,7 +55,7 @@ pub async fn setup_scenario(n_peers: usize, prekey_rotations_per_peer: usize) ->
                 .unwrap();
 
             let rot_op = peer
-                .rotate_prekey(add_op.payload().share_key)
+                .rotate_prekey(add_op.payload().share_key.dupe())
                 .await
                 .unwrap();
             alice
@@ -73,7 +74,7 @@ pub async fn setup_scenario(n_peers: usize, prekey_rotations_per_peer: usize) ->
         .unwrap();
     for peer_id in &peers_on_alice {
         alice
-            .add_member(*peer_id, doc1_id, Power::Edit)
+            .add_member(peer_id.dupe(), doc1_id.dupe(), Power::Edit)
             .await
             .unwrap();
     }
@@ -86,7 +87,7 @@ pub async fn setup_scenario(n_peers: usize, prekey_rotations_per_peer: usize) ->
     let half = n_peers / 2;
     for peer_id in &peers_on_alice[..half] {
         alice
-            .add_member(*peer_id, doc2_id, Power::Read)
+            .add_member(peer_id.dupe(), doc2_id.dupe(), Power::Read)
             .await
             .unwrap();
     }
@@ -95,7 +96,7 @@ pub async fn setup_scenario(n_peers: usize, prekey_rotations_per_peer: usize) ->
     let group_id = alice.generate_group(vec![]).await.unwrap();
     for peer_id in &peers_on_alice[half..] {
         alice
-            .add_member(*peer_id, group_id, Power::Edit)
+            .add_member(peer_id.dupe(), group_id.dupe(), Power::Edit)
             .await
             .unwrap();
     }

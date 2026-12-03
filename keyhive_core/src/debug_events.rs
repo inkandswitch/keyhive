@@ -67,7 +67,6 @@ pub enum CgkaOperationDetails {
     Add {
         id: Hash,
         share_key: Hash,
-        inviter_share_key: Option<Hash>,
         invited_updates: Vec<Hash>,
         predecessors: Vec<Hash>,
     },
@@ -192,9 +191,6 @@ impl DebugEventRow {
                         let op_details = CgkaOperationDetails::Add {
                             id: Hash::new(added_id.as_bytes(), nicknames),
                             share_key: Hash::new(pk.as_bytes(), nicknames),
-                            inviter_share_key: invitation
-                                .as_ref()
-                                .map(|i| Hash::new(i.inviter_pk.as_bytes(), nicknames)),
                             invited_updates: invitation
                                 .iter()
                                 .flat_map(|i| &i.ancestor_secrets)

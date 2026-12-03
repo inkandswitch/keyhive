@@ -7,24 +7,24 @@
 //! [`MemorySigner`](crate::signer::memory::MemorySigner) has synchronous
 //! convenience methods.
 
-use crate::signer::{async_signer::AsyncSigner, SigningError};
-use ed25519_dalek::Signer;
+use crate::{
+    signature::Signature,
+    signer::{async_signer::AsyncSigner, SigningError, SigningKey},
+};
 use future_form::{future_form, FutureForm, Local, Sendable};
+use ml_dsa::Signer;
 use tracing::instrument;
 
-/// Implement [`AsyncSigner<F>`] for the raw `ed25519_dalek::SigningKey`.
+/// Implement [`AsyncSigner<F>`] for a raw [`SigningKey`].
 ///
 /// Synchronous signing wrapped in [`F::ready`](FutureForm::ready).
 #[future_form(Sendable, Local)]
-impl<F: FutureForm> AsyncSigner<F> for ed25519_dalek::SigningKey {
+impl<F: FutureForm> AsyncSigner<F> for SigningKey {
     fn try_sign_bytes_async<'a>(
         &'a self,
         payload_bytes: &'a [u8],
-    ) -> F::Future<'a, Result<ed25519_dalek::Signature, SigningError>> {
-        F::ready(
-            self.try_sign(payload_bytes)
-                .map_err(SigningError::SigningFailed),
-        )
+    ) -> F::Future<'a, Result<Signature, SigningError>> {
+        F::ready(self.try_sign_bytes_sync_basic(payload_bytes))
     }
 }
 
@@ -46,19 +46,14 @@ pub trait SyncSignerBasic {
     /// let sig = signer.try_sign_bytes_sync_basic(b"hello world");
     /// assert!(sig.is_ok());
     /// ```
-    fn try_sign_bytes_sync_basic(
-        &self,
-        payload_bytes: &[u8],
-    ) -> Result<ed25519_dalek::Signature, SigningError>;
+    fn try_sign_bytes_sync_basic(&self, payload_bytes: &[u8]) -> Result<Signature, SigningError>;
 }
 
-impl SyncSignerBasic for ed25519_dalek::SigningKey {
-    #[instrument(skip(self))]
-    fn try_sign_bytes_sync_basic(
-        &self,
-        payload_bytes: &[u8],
-    ) -> Result<ed25519_dalek::Signature, SigningError> {
-        self.try_sign(payload_bytes)
-            .map_err(SigningError::SigningFailed)
+/// FIPS 204's deterministic `ML-DSA.Sign` with an empty context: one key
+/// signing one message always gives the same signature.
+impl SyncSignerBasic for SigningKey {
+    #[instrument(skip_all)]
+    fn try_sign_bytes_sync_basic(&self, payload_bytes: &[u8]) -> Result<Signature, SigningError> {
+        Ok(Signature::from(&self.try_sign(payload_bytes)?))
     }
 }

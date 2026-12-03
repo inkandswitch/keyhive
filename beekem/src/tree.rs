@@ -2,6 +2,7 @@
 
 use crate::{
     collections::Set,
+    encrypted::{EncryptedSecret, SealedSecret},
     error::CgkaError,
     id::{MemberId, TreeId},
     keys::{NodeKeys, ShareKeyMap},
@@ -98,21 +99,20 @@ impl PathChange {
     /// The path is not empty. Each node is the parent of the one below it,
     /// starting from the leaf, and the last is the root of a tree of some size.
     ///
-    /// Every node on the path has an entry under the child below it, which
-    /// encrypted it with its new key. No new node key repeats any other new
-    /// key. The leaf index is below 2^31, past which it has no tree index.
+    /// No new node key repeats any other new key. The leaf index is below
+    /// 2^31, past which it has no tree index.
     ///
-    /// This does not check that the entries were encrypted with the leaf key or
-    /// that they decrypt to the node keys.
+    /// This does not check that the child seals open with the keys below them
+    /// or that they decrypt to the node keys.
     pub fn is_well_formed(&self) -> bool {
         if self.leaf_idx >= TREE_INDEX_LIMIT || self.path.len() > MAX_PATH_LEN {
             return false;
         }
-        let mut new_keys = BTreeSet::from([self.leaf_pk]);
+        let mut new_keys = BTreeSet::from([&self.leaf_pk]);
         let mut child = TreeNodeIndex::Leaf(LeafNodeIndex::new(self.leaf_idx));
         for (idx, node) in &self.path {
             let parent = treemath::parent(child);
-            if *idx != parent.u32() || !node.sk.contains_key(&child) || !new_keys.insert(node.pk) {
+            if *idx != parent.u32() || !new_keys.insert(&node.pk) {
                 return false;
             }
             child = TreeNodeIndex::Inner(parent);
@@ -128,15 +128,16 @@ impl PathChange {
     /// Each node's encrypter is the next key down the path.
     pub(crate) fn secret_stores(&self) -> impl Iterator<Item = (u32, SecretStore)> + '_ {
         let encrypters =
-            core::iter::once(self.leaf_pk).chain(self.path.iter().map(|(_, node)| node.pk));
+            core::iter::once(&self.leaf_pk).chain(self.path.iter().map(|(_, node)| &node.pk));
         self.path
             .iter()
             .zip(encrypters)
             .map(|((idx, node), encrypter_pk)| {
                 let store = SecretStore {
-                    pk: node.pk,
+                    pk: node.pk.clone(),
                     sk: node.sk.clone(),
-                    encrypter_pk,
+                    child_seal: node.child_seal.clone(),
+                    encrypter_pk: encrypter_pk.clone(),
                 };
                 (*idx, store)
             })
@@ -159,11 +160,11 @@ impl PathChange {
         let (intersection_idx, mut secret) =
             stores.iter().enumerate().rev().find_map(|(i, store)| {
                 store
-                    .decrypt_with_sibling_secret(doc_id, sks)
+                    .decrypt_with_sibling_secret(&doc_id, sks)
                     .map(|sk| (i, sk))
             })?;
         for store in &stores[intersection_idx + 1..] {
-            secret = store.decrypt_with_child_secret(doc_id, &secret)?;
+            secret = store.decrypt_with_child_secret(&doc_id, &secret)?;
         }
         Some(secret)
     }
@@ -202,22 +203,20 @@ pub enum ApplyPathOutcome {
 /// them in.
 ///
 /// Leaf nodes represent group members. Each member has a fixed identifier as well
-/// as a public key that is rotated over time. Each inner node stores one or more
-/// public keys and an encrypted secret used for (deriving a shared key for) decrypting
-/// its parent.
+/// as a share key that is rotated over time. Each inner node stores one or more
+/// share keys and its secret, sealed for the readers below it.
 ///
-/// During a key rotation, a leaf will update its public key and then encrypt its path
-/// to the root. For each parent it attempts to encrypt, it will encounter one of a few
-/// cases:
-/// * In the "normal" case, the child's sibling will have a single public key and a
-///   corresponding secret key. The child uses the public key of its sibling to derive
-///   a shared Diffie Hellman (DH) secret. It then uses this shared DH secret to
-///   encrypt the new parent secret.
-/// * In case of a blank or conflict sibling, the encrypting child encrypts the secret
-///   for each of the nodes in its sibling's resolution (which is the set of the highest
-///   descendants of the sibling that are neither blank nor conflicted inner nodes). This means a separate DH per
-///   node in that resolution. These encryptions of the secret are stored in a map at
-///   the parent.
+/// During a key rotation, a leaf will update its share key and then encrypt its path
+/// to the root. Each new parent secret is sealed for the child's own subtree under a
+/// key derived from the child's secret (the child seal), and encapsulated to the
+/// sibling's side:
+/// * In the "normal" case, the child's sibling has a single share key. The child
+///   encapsulates to it and seals the new parent secret under the derived key.
+/// * In case of a blank or conflict sibling, the encrypting child encapsulates to
+///   each of the nodes in its sibling's resolution (which is the set of the highest
+///   descendants of the sibling that are neither blank nor conflicted inner nodes).
+///   These encapsulations are stored in a map at the parent, by tree index. A
+///   blank sibling subtree has none, and the child seal is the only copy.
 ///
 /// [Causal TreeKEM]: https://mattweidner.com/assets/pdf/acs-dissertation.pdf
 /// [MLS]: https://messaginglayersecurity.rocks/
@@ -253,7 +252,7 @@ impl BeeKem {
 
     /// The members currently in the tree.
     pub fn member_ids(&self) -> impl Iterator<Item = MemberId> + '_ {
-        self.id_to_leaf_idx.keys().copied()
+        self.id_to_leaf_idx.keys().cloned()
     }
 
     pub fn node_keys_for_id(&self, id: MemberId) -> Result<NodeKeys, CgkaError> {
@@ -302,7 +301,7 @@ impl BeeKem {
             self.blank_path(treemath::parent((self.next_leaf_idx - 1).into()));
             self.next_leaf_idx -= 1;
         }
-        leaves_to_sort.sort_by_key(|a| a.id);
+        leaves_to_sort.sort_by_key(|a| a.id.clone());
         for leaf in leaves_to_sort {
             self.push_leaf_node(leaf);
         }
@@ -330,7 +329,7 @@ impl BeeKem {
         self.maybe_grow_tree(self.next_leaf_idx.u32());
         let l_idx = self.next_leaf_idx;
         self.next_leaf_idx += 1;
-        self.id_to_leaf_idx.insert(leaf.id, l_idx);
+        self.id_to_leaf_idx.insert(leaf.id.clone(), l_idx);
         self.leaves[l_idx.usize()] = Some(leaf);
         self.blank_path(treemath::parent(l_idx.into()));
         l_idx.u32()
@@ -339,7 +338,7 @@ impl BeeKem {
     /// Remove data for the provided [`MemberId`] and blank its leaf's
     /// path to the root. Returns the index of the leaf it held.
     pub fn remove_id(&mut self, id: MemberId) -> Result<u32, CgkaError> {
-        let l_idx = *self.leaf_index_for_id(id)?;
+        let l_idx = *self.leaf_index_for_id(id.clone())?;
         self.blank_leaf_and_path(l_idx);
         self.id_to_leaf_idx.remove(&id);
         // Collect any contiguous "tombstones" at the end of the leaves Vec.
@@ -359,9 +358,9 @@ impl BeeKem {
     ///
     /// Starting from the owner's leaf, move up the tree toward the root (i.e., along the
     /// leaf's path). As you look at each parent node along the way, if the node is not
-    /// blank, look up the encrypted secret in the parent's secret store using your child
-    /// index. Derive a Diffie Hellman shared key using the encrypter public key stored in
-    /// the secret store and use that shared key to decrypt the secret key you looked up.
+    /// blank, decrypt its secret: open the child seal if you hold the encrypter child's
+    /// secret, or else decapsulate the entry in the parent's secret store for your child
+    /// index (or another index you have seen) with the secret of the key it names.
     ///
     /// Hold on to each idx you've seen along the way since ancestors might have been
     /// encrypted for any of these descendents (in cases like a blank node or
@@ -413,23 +412,18 @@ impl BeeKem {
     /// secret in the tree.
     ///
     /// Starting from the owner's leaf, move up the tree toward the root (i.e., along the
-    /// leaf's path). As you look at each parent node along the way, you need to populate
-    /// it with a public key and a map from sibling subtree public keys to newly generated
-    /// secret keys encrypted pairwise with each node in the sibling resolution (in the
-    /// ideal case, this will just be the sibling node itself, but if the sibling is
-    /// blank or contains conflict keys it can be many nodes).
-    ///
-    /// If your sibling node's resolution is empty, then you will generate the new key
-    /// pair but encrypt the secret by doing Diffie Hellman with a different key pair
-    /// generated just for that purpose. The secret store for that parent will then
-    /// only have an entry for you.
+    /// leaf's path). Each parent node along the way gets a fresh key pair. Its secret
+    /// is encapsulated to each node in the sibling resolution (in the ideal case, this
+    /// will just be the sibling node itself, but if the sibling is blank or contains
+    /// conflict keys it can be many nodes, or none), and sealed for the child's own
+    /// subtree under a key derived from the child's secret.
     pub(crate) fn encrypt_path<R: rand::CryptoRng>(
         &self,
         id: MemberId,
         leaf_sk: &ShareSecretKey,
         csprng: &mut R,
     ) -> Result<Option<(PcsKey, PathChange, ShareKeyMap)>, CgkaError> {
-        let leaf_idx = *self.leaf_index_for_id(id)?;
+        let leaf_idx = *self.leaf_index_for_id(id.clone())?;
         debug_assert!(self.id_for_leaf(leaf_idx).unwrap() == id);
         let mut new_path = PathChange {
             leaf_idx: leaf_idx.u32(),
@@ -441,23 +435,25 @@ impl BeeKem {
         // Each node is encrypted with the secret of the child below it (`leaf_sk`
         // at the leaf and the fresh secret generated for each ancestor).
         let mut child_sk = leaf_sk.clone();
+        let mut child_pk = new_path.leaf_pk.clone();
         let mut parent_idx = treemath::parent(child_idx);
         while !self.is_root(child_idx) {
             let new_parent_sk = ShareSecretKey::generate(csprng);
             let new_parent_pk = new_parent_sk.share_key();
             // Hold on to the secret so we can derive the root key later without
             // having to decrypt our own path.
-            new_sks.insert(new_parent_pk, new_parent_sk.clone());
+            new_sks.insert(new_parent_pk.clone(), new_parent_sk.clone());
             let node = self.encrypt_new_path_node_for_parent(
                 child_idx,
-                &child_sk,
-                new_parent_pk,
+                (&child_pk, &child_sk),
+                new_parent_pk.clone(),
                 &new_parent_sk,
                 csprng,
             )?;
             new_path.path.push((parent_idx.u32(), node));
             child_idx = parent_idx.into();
             child_sk = new_parent_sk;
+            child_pk = new_parent_pk;
             parent_idx = treemath::parent(child_idx);
         }
 
@@ -517,7 +513,7 @@ impl BeeKem {
             .as_mut()
             .expect("Leaf for present ID should not be None")
             .versions
-            .merge(NonEmpty::new(new_path.leaf_pk), origin, observed);
+            .merge(NonEmpty::new(new_path.leaf_pk.clone()), origin, observed);
         if !is_valid_path {
             // Since this path is no longer valid, we can only update the leaf for
             // this id.
@@ -581,11 +577,11 @@ impl BeeKem {
         let Some(version) = parent.non_conflict_version() else {
             return Ok(None);
         };
-        let parent_pk = version.pk;
+        let parent_pk = version.pk.clone();
         if child_sks.contains_key(&parent_pk) {
             return Ok(child_sks.get(&parent_pk).cloned());
         }
-        let secret = version.decrypt_secret(self.doc_id, child_node_keys, child_sks, seen_idxs)?;
+        let secret = version.decrypt_secret(&self.doc_id, child_node_keys, child_sks, seen_idxs)?;
         if secret.share_key() != parent_pk {
             return Err(CgkaError::PathSecretMismatch);
         }
@@ -595,55 +591,40 @@ impl BeeKem {
 
     /// Build the new [`PathNode`] for a parent node.
     ///
-    /// Encrypt the new parent [`ShareSecretKey`] for each member of your sibling
-    /// node's resolution. These are then stored in the new node, indexed by the
-    /// tree index for each member of that resolution.
-    #[allow(clippy::type_complexity)]
+    /// Encapsulate the new parent [`ShareSecretKey`] to each member of the
+    /// sibling's resolution, indexed by its tree index, and seal it for the
+    /// child's subtree under a key derived from `child_sk`.
     fn encrypt_new_path_node_for_parent<R: rand::CryptoRng>(
         &self,
         child_idx: TreeNodeIndex,
-        child_sk: &ShareSecretKey,
+        (child_pk, child_sk): (&ShareKey, &ShareSecretKey),
         new_parent_pk: ShareKey,
         new_parent_sk: &ShareSecretKey,
         csprng: &mut R,
     ) -> Result<PathNode, CgkaError> {
         debug_assert!(!self.is_root(child_idx));
-        let sibling_idx = treemath::sibling(child_idx);
-        let mut secret_map = BTreeMap::new();
         let mut sibling_resolution = Vec::new();
-        self.append_resolution(sibling_idx, &mut sibling_resolution);
-        if sibling_resolution.is_empty() {
-            // Normally you use a DH shared key to encrypt/decrypt the next node up,
-            // but if there's a blank sibling subtree, then you generate a key pair
-            // just to do DH with when encrypting the new parent secret.
-            let paired_sk = ShareSecretKey::generate(csprng);
-            let paired_pk = paired_sk.share_key();
-            let encrypted_sk =
-                crate::encrypted::encrypt_secret(self.doc_id, new_parent_sk, child_sk, &paired_pk)?;
-            secret_map.insert(child_idx, encrypted_sk);
-        } else {
-            // Encrypt the secret for every node in the sibling resolution, using
-            // a new DH shared secret to do the encryption for each node.
-            let mut used_paired_sibling = false;
-            for idx in sibling_resolution {
-                let next_pk = self.resolution_key(idx)?;
-                let encrypted_sk = crate::encrypted::encrypt_secret(
-                    self.doc_id,
+        self.append_resolution(treemath::sibling(child_idx), &mut sibling_resolution);
+        let sk = sibling_resolution
+            .into_iter()
+            .map(|idx| {
+                let sibling_pk = self.resolution_key(idx)?;
+                let encrypted = EncryptedSecret::encrypt(
+                    &self.doc_id,
                     new_parent_sk,
-                    child_sk,
-                    &next_pk,
+                    child_pk,
+                    &sibling_pk,
+                    csprng,
                 )?;
-                if !used_paired_sibling {
-                    secret_map.insert(child_idx, encrypted_sk.clone());
-                    used_paired_sibling = true;
-                }
-                secret_map.insert(idx, encrypted_sk);
-            }
-        };
-
+                Ok((idx, encrypted))
+            })
+            .collect::<Result<BTreeMap<_, _>, CgkaError>>()?;
+        let child_seal =
+            SealedSecret::seal_for_child(&self.doc_id, new_parent_sk, child_sk, &new_parent_pk)?;
         Ok(PathNode {
             pk: new_parent_pk,
-            sk: secret_map,
+            sk,
+            child_seal,
         })
     }
 
@@ -668,7 +649,7 @@ impl BeeKem {
     ///
     /// Returns [`CgkaError::UnexpectedKeyConflict`] for a conflicted inner node,
     /// which a resolution never contains.
-    fn resolution_key(&self, idx: TreeNodeIndex) -> Result<ShareKey, CgkaError> {
+    pub(crate) fn resolution_key(&self, idx: TreeNodeIndex) -> Result<ShareKey, CgkaError> {
         match idx {
             TreeNodeIndex::Leaf(leaf_idx) => Ok(self
                 .leaf(leaf_idx)
@@ -701,7 +682,8 @@ impl BeeKem {
             .leaf(idx)
             .as_ref()
             .ok_or(CgkaError::IdentifierNotFound)?
-            .id)
+            .id
+            .clone())
     }
 
     fn inner_node(&self, idx: InnerNodeIndex) -> &Option<InnerNode> {
@@ -777,7 +759,7 @@ impl BeeKem {
         resolution.iter().any(|member_idx| {
             !version.sk.get(member_idx).is_some_and(|encrypted| {
                 self.resolution_key(*member_idx)
-                    .is_ok_and(|pk| pk == encrypted.paired_pk)
+                    .is_ok_and(|pk| pk.digest() == encrypted.paired)
             })
         })
     }
@@ -952,7 +934,7 @@ impl BeeKem {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ed25519_dalek::SigningKey;
+    use core::slice;
     use keyhive_crypto::digest::Digest;
     use rand::{rngs::StdRng, SeedableRng};
 
@@ -965,7 +947,7 @@ mod tests {
     /// Apply `path` as operation `n`, signed by `id`, with every version at the
     /// nodes it writes in its causal past.
     fn apply_after_all(tree: &mut BeeKem, id: MemberId, path: &PathChange, n: u8) {
-        let observed = tree.origins_at(id, path);
+        let observed = tree.origins_at(id.clone(), path);
         tree.apply_path(id, path, origin(n), &observed);
     }
 
@@ -973,18 +955,18 @@ mod tests {
         rng: &mut StdRng,
         sks: &mut ShareKeyMap,
     ) -> (MemberId, ShareKey) {
-        let id = MemberId::from(&SigningKey::generate(rng));
+        let id = MemberId::from(&keyhive_crypto::signer::generate_signing_key(rng));
         let sk = ShareSecretKey::generate(rng);
         let pk = sk.share_key();
-        sks.insert(pk, sk);
+        sks.insert(pk.clone(), sk);
         (id, pk)
     }
 
     /// Resolve `tree` for a membership change with `added` and `removed`.
     fn resolve(tree: &mut BeeKem, added: &[MemberId], removed: &[(MemberId, u32)]) {
         tree.sort_leaves_and_blank_paths_for_concurrent_membership_changes(
-            added.iter().copied().collect(),
-            removed.iter().copied().collect(),
+            added.iter().cloned().collect(),
+            removed.iter().cloned().collect(),
         );
     }
 
@@ -995,8 +977,8 @@ mod tests {
         let (mut base, _owner) = one_member_tree(&mut rng, &mut sks);
         let (x, x_pk) = join_new_member_to_share_key_map(&mut rng, &mut sks);
         let (y, y_pk) = join_new_member_to_share_key_map(&mut rng, &mut sks);
-        base.add_leaf(x, x_pk, origin(0));
-        base.add_leaf(y, y_pk, origin(0));
+        base.add_leaf(x.clone(), x_pk, origin(0));
+        base.add_leaf(y.clone(), y_pk, origin(0));
         let x_idx = base.id_to_leaf_idx[&x].u32();
         let y_idx = base.id_to_leaf_idx[&y].u32();
         let (joiner, joiner_pk) = join_new_member_to_share_key_map(&mut rng, &mut sks);
@@ -1004,14 +986,23 @@ mod tests {
         // Whether a member added and removed in one batch is in the tree when the
         // resolution runs depends on which change arrived first.
         let mut still_present = base.clone();
-        still_present.add_leaf(joiner, joiner_pk, origin(0));
+        still_present.add_leaf(joiner.clone(), joiner_pk.clone(), origin(0));
+        let joiner_idx = still_present.id_to_leaf_idx[&joiner].u32();
         let mut already_gone = base.clone();
-        already_gone.add_leaf(joiner, joiner_pk, origin(0));
+        already_gone.add_leaf(joiner.clone(), joiner_pk.clone(), origin(0));
         already_gone
-            .remove_id(joiner)
+            .remove_id(joiner.clone())
             .expect("the joiner was just added");
-        resolve(&mut still_present, &[joiner], &[(joiner, 3)]);
-        resolve(&mut already_gone, &[joiner], &[(joiner, 3)]);
+        resolve(
+            &mut still_present,
+            slice::from_ref(&joiner),
+            &[(joiner.clone(), joiner_idx)],
+        );
+        resolve(
+            &mut already_gone,
+            slice::from_ref(&joiner),
+            &[(joiner.clone(), joiner_idx)],
+        );
         assert_eq!(
             still_present, already_gone,
             "a member added and removed in one batch resolved differently \
@@ -1021,14 +1012,18 @@ mod tests {
         // Whether an added member is locally at a lower leaf then the ones freed
         // by the two removals depends on the order the changes arrived in.
         let mut placed_first = base.clone();
-        placed_first.add_leaf(joiner, joiner_pk, origin(0));
-        placed_first.remove_id(x).expect("x is present");
-        placed_first.remove_id(y).expect("y is present");
+        placed_first.add_leaf(joiner.clone(), joiner_pk.clone(), origin(0));
+        placed_first.remove_id(x.clone()).expect("x is present");
+        placed_first.remove_id(y.clone()).expect("y is present");
         let mut placed_last = base.clone();
-        placed_last.remove_id(x).expect("x is present");
-        placed_last.remove_id(y).expect("y is present");
-        placed_last.add_leaf(joiner, joiner_pk, origin(0));
-        resolve(&mut placed_first, &[joiner], &[(x, x_idx), (y, y_idx)]);
+        placed_last.remove_id(x.clone()).expect("x is present");
+        placed_last.remove_id(y.clone()).expect("y is present");
+        placed_last.add_leaf(joiner.clone(), joiner_pk, origin(0));
+        resolve(
+            &mut placed_first,
+            slice::from_ref(&joiner),
+            &[(x.clone(), x_idx), (y.clone(), y_idx)],
+        );
         resolve(&mut placed_last, &[joiner], &[(x, x_idx), (y, y_idx)]);
         assert_eq!(
             placed_first, placed_last,
@@ -1058,7 +1053,7 @@ mod tests {
             (b, a)
         };
         let (_, low_path, _) = base
-            .encrypt_path(owner, &low, &mut rng)
+            .encrypt_path(owner.clone(), &low, &mut rng)
             .expect("encrypting a path")
             .expect("the owner is in the tree");
         // A member joins before the second rotation, so the first one's path
@@ -1067,17 +1062,19 @@ mod tests {
             join_new_member_to_share_key_map(&mut rng, &mut ShareKeyMap::new());
         base.add_leaf(joiner, joiner_pk, origin(0));
         let (root_secret, high_path, _) = base
-            .encrypt_path(owner, &high, &mut rng)
+            .encrypt_path(owner.clone(), &high, &mut rng)
             .expect("encrypting a path")
             .expect("the owner is in the tree");
 
         // Each rotation saw only the adds.
         let mut tree = base;
         let adds = BTreeSet::from([origin(0)]);
-        tree.apply_path(owner, &low_path, origin(1), &adds);
-        tree.apply_path(owner, &high_path, origin(2), &adds);
+        tree.apply_path(owner.clone(), &low_path, origin(1), &adds);
+        tree.apply_path(owner.clone(), &high_path, origin(2), &adds);
         assert_eq!(
-            tree.node_keys_for_id(owner).map(|keys| keys.keys()).ok(),
+            tree.node_keys_for_id(owner.clone())
+                .map(|keys| keys.keys())
+                .ok(),
             Some(vec![low.share_key(), high.share_key()])
         );
 
@@ -1095,10 +1092,10 @@ mod tests {
     }
 
     fn one_member_tree(rng: &mut StdRng, sks: &mut ShareKeyMap) -> (BeeKem, MemberId) {
-        let doc_id = TreeId::from(&SigningKey::generate(rng));
+        let doc_id = TreeId::from(&keyhive_crypto::signer::generate_signing_key(rng));
         let (owner, owner_pk) = join_new_member_to_share_key_map(rng, sks);
         let mut tree = BeeKem::new(doc_id);
-        tree.add_leaf(owner, owner_pk, origin(0));
+        tree.add_leaf(owner.clone(), owner_pk, origin(0));
         (tree, owner)
     }
 
@@ -1106,20 +1103,20 @@ mod tests {
     /// by the member at leaf 0 but not yet applied.
     fn seeded() -> (BeeKem, [MemberId; 4], PathChange) {
         fn member(rng: &mut StdRng) -> (MemberId, ShareKey, ShareSecretKey) {
-            let id = MemberId::from(&SigningKey::generate(rng));
+            let id = MemberId::from(&keyhive_crypto::signer::generate_signing_key(rng));
             let sk = ShareSecretKey::generate(rng);
             (id, sk.share_key(), sk)
         }
 
         let mut rng = StdRng::seed_from_u64(0);
-        let doc_id = TreeId::from(&SigningKey::generate(&mut rng));
+        let doc_id = TreeId::from(&keyhive_crypto::signer::generate_signing_key(&mut rng));
         let (owner, owner_pk, owner_sk) = member(&mut rng);
         let mut tree = BeeKem::new(doc_id);
-        tree.add_leaf(owner, owner_pk, origin(0));
-        let mut ids = [owner; 4];
+        tree.add_leaf(owner.clone(), owner_pk, origin(0));
+        let mut ids = [owner.clone(), owner.clone(), owner.clone(), owner.clone()];
         for id in ids.iter_mut().skip(1) {
             let (next, pk, _) = member(&mut rng);
-            tree.add_leaf(next, pk, origin(0));
+            tree.add_leaf(next.clone(), pk, origin(0));
             *id = next;
         }
 
@@ -1134,7 +1131,7 @@ mod tests {
     fn a_removal_blanks_the_leaf_the_removed_member_occupies() {
         let (mut tree, [_owner, alice, _bob, carol], _) = seeded();
 
-        let removed = Set::from([(alice, 3)]);
+        let removed = Set::from([(alice.clone(), 3)]);
         tree.sort_leaves_and_blank_paths_for_concurrent_membership_changes(Set::new(), removed);
 
         assert!(
@@ -1166,8 +1163,8 @@ mod tests {
             }
             tree
         };
-        let leaf_0_first = remove_in_order((carol, 0), (carol, 3));
-        let leaf_3_first = remove_in_order((carol, 3), (carol, 0));
+        let leaf_0_first = remove_in_order((carol.clone(), 0), (carol.clone(), 3));
+        let leaf_3_first = remove_in_order((carol.clone(), 3), (carol.clone(), 0));
 
         for (order, tree) in [
             ("leaf 0 first", &leaf_0_first),
@@ -1195,7 +1192,9 @@ mod tests {
     #[test]
     fn a_path_whose_indices_are_out_of_range_updates_only_the_leaf() {
         let (mut tree, [owner, ..], genuine) = seeded();
-        let owner_idx = *tree.leaf_index_for_id(owner).expect("the owner has a leaf");
+        let owner_idx = *tree
+            .leaf_index_for_id(owner.clone())
+            .expect("the owner has a leaf");
         let mine = treemath::direct_path(owner_idx.into(), tree.tree_size);
 
         // As many indices as a real direct path, so a check on the length alone
@@ -1209,7 +1208,7 @@ mod tests {
             .map(|(n, (_, store))| (past_the_end + n as u32, store.clone()))
             .collect();
 
-        apply_after_all(&mut tree, owner, &forged, 1);
+        apply_after_all(&mut tree, owner.clone(), &forged, 1);
 
         assert_eq!(
             tree.node_keys_for_id(owner).expect("the owner is placed"),
@@ -1227,9 +1226,11 @@ mod tests {
     #[test]
     fn an_update_rotates_only_its_signers_leaf() {
         let (mut tree, [owner, alice, ..], owners_path) = seeded();
-        let owners_key = tree.node_keys_for_id(owner).expect("the owner is placed");
+        let owners_key = tree
+            .node_keys_for_id(owner.clone())
+            .expect("the owner is placed");
 
-        apply_after_all(&mut tree, alice, &owners_path, 1);
+        apply_after_all(&mut tree, alice.clone(), &owners_path, 1);
 
         assert_eq!(
             tree.node_keys_for_id(owner).expect("the owner is placed"),
@@ -1255,9 +1256,9 @@ mod tests {
         );
 
         let mut accepted = tree.clone();
-        let observed = accepted.origins_at(owner, &genuine);
+        let observed = accepted.origins_at(owner.clone(), &genuine);
         assert_eq!(
-            accepted.apply_path(owner, &genuine, origin(1), &observed),
+            accepted.apply_path(owner.clone(), &genuine, origin(1), &observed),
             ApplyPathOutcome::Applied
         );
         assert!(accepted.has_root_key(), "a genuine path was not applied");
@@ -1267,7 +1268,7 @@ mod tests {
         let mut forged = genuine;
         forged.path[0].0 = 2;
         let mut denied = tree;
-        let observed = denied.origins_at(owner, &forged);
+        let observed = denied.origins_at(owner.clone(), &forged);
         assert_eq!(
             denied.apply_path(owner, &forged, origin(1), &observed),
             ApplyPathOutcome::BlankedPath
@@ -1281,7 +1282,7 @@ mod tests {
     #[test]
     fn removing_every_member_empties_the_tree() {
         let (mut tree, ids, path) = seeded();
-        apply_after_all(&mut tree, ids[0], &path, 1);
+        apply_after_all(&mut tree, ids[0].clone(), &path, 1);
         assert!(
             tree.has_root_key(),
             "the fixture should start with a root key"
@@ -1307,7 +1308,7 @@ mod tests {
 
         let (joiner, joiner_pk) = join_new_member_to_share_key_map(&mut rng, &mut sks);
         assert_eq!(
-            tree.add_leaf(joiner, joiner_pk, origin(0)),
+            tree.add_leaf(joiner.clone(), joiner_pk.clone(), origin(0)),
             0,
             "an emptied tree did not free leaf index 0"
         );
@@ -1315,7 +1316,7 @@ mod tests {
 
         let (_, path, _) = tree
             .encrypt_path(
-                joiner,
+                joiner.clone(),
                 sks.get(&joiner_pk).expect("the joiner's secret"),
                 &mut rng,
             )
@@ -1339,7 +1340,8 @@ mod tests {
             matches!(tree.remove_id(outsider), Err(CgkaError::IdentifierNotFound)),
             "an outsider was not reported as absent from a one-member tree"
         );
-        tree.remove_id(owner).expect("removing the last member");
+        tree.remove_id(owner.clone())
+            .expect("removing the last member");
         assert!(
             matches!(tree.remove_id(owner), Err(CgkaError::IdentifierNotFound)),
             "a member removed twice was not reported as absent"
@@ -1352,16 +1354,18 @@ mod tests {
         let mut sks = ShareKeyMap::new();
         let (mut tree, owner) = one_member_tree(&mut rng, &mut sks);
 
-        let freed = tree.remove_id(owner).expect("removing the last member");
+        let freed = tree
+            .remove_id(owner.clone())
+            .expect("removing the last member");
         let (joiner, joiner_pk) = join_new_member_to_share_key_map(&mut rng, &mut sks);
         assert_eq!(
-            tree.add_leaf(joiner, joiner_pk, origin(0)),
+            tree.add_leaf(joiner.clone(), joiner_pk, origin(0)),
             freed,
             "the add did not reuse the freed leaf"
         );
 
         tree.sort_leaves_and_blank_paths_for_concurrent_membership_changes(
-            Set::from_iter([joiner]),
+            Set::from_iter([joiner.clone()]),
             Set::from_iter([(owner, freed)]),
         );
 
@@ -1387,7 +1391,7 @@ mod tests {
     #[test]
     fn a_member_reported_at_a_leaf_holding_somebody_else_is_caught() {
         assert_invariant_violation(|tree, [a, b, ..]| {
-            let a_idx = *tree.leaf_index_for_id(a).expect("a has a leaf");
+            let a_idx = *tree.leaf_index_for_id(a.clone()).expect("a has a leaf");
             let b_idx = *tree.leaf_index_for_id(b).expect("b has a leaf");
             tree.id_to_leaf_idx.insert(a, b_idx);
             tree.leaves[a_idx.usize()] = None;
@@ -1398,7 +1402,7 @@ mod tests {
     fn a_leaf_whose_occupant_the_map_places_elsewhere_is_caught() {
         assert_invariant_violation(|tree, [a, b, ..]| {
             let a_idx = *tree.leaf_index_for_id(a).expect("a has a leaf");
-            let b_idx = *tree.leaf_index_for_id(b).expect("b has a leaf");
+            let b_idx = *tree.leaf_index_for_id(b.clone()).expect("b has a leaf");
             let a_leaf = tree.leaves[a_idx.usize()].clone();
             tree.leaves[b_idx.usize()] = a_leaf;
             tree.id_to_leaf_idx.remove(&b);

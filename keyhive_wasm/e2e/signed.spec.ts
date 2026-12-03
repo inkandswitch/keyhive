@@ -78,8 +78,8 @@ test.describe("Signed", async () => {
         const { Signer, SignedBytes } = window.keyhive;
         const key = await Signer.generate();
         const frame = (await key.trySign(new Uint8Array(input.toSign))).toBytes();
-        // The payload sits just before the 64-byte signature.
-        frame[frame.length - 65] ^= 1;
+        // The payload sits just before the 3309-byte ML-DSA-65 signature.
+        frame[frame.length - 3310] ^= 1;
         return { verified: SignedBytes.fromBytes(frame).verify() };
       },
       { toSign },

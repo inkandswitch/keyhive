@@ -174,7 +174,6 @@ other_from!(
     CgkaError,
     CertificateError,
     KeylineStorageError<Infallible>,
-    keyhive_crypto::identifier::InvalidIdentifier,
     ReceiveCertificateError<Infallible>,
     ReceivePrekeyOpError,
     SigningError,
@@ -315,7 +314,7 @@ impl<T: ContentRef> From<&StaticEvent<T>> for EventKind {
 }
 
 /// The prekey operation, as a value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PrekeyOp {
     Added { new: ShareKey },
     Rotated { old: ShareKey, new: ShareKey },
@@ -325,7 +324,7 @@ impl PrekeyOp {
     /// The key this operation introduced.
     pub fn new_key(&self) -> ShareKey {
         match self {
-            PrekeyOp::Added { new } | PrekeyOp::Rotated { new, .. } => *new,
+            PrekeyOp::Added { new } | PrekeyOp::Rotated { new, .. } => new.dupe(),
         }
     }
 }
@@ -347,7 +346,7 @@ pub fn content_ref(content: &[u8]) -> [u8; 32] {
 ///
 /// A `Signed<Delegation<..>>` carries handles and four type parameters, which is more than an
 /// assertion needs and prints badly on failure.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DelegationSummary {
     /// Who signed it.
     pub issuer: Identifier,
@@ -364,8 +363,8 @@ impl DelegationSummary {
     pub fn new(issuer: Identifier, d: &Delegation) -> Self {
         DelegationSummary {
             issuer,
-            audience: d.audience,
-            subject: d.subject,
+            audience: d.audience.dupe(),
+            subject: d.subject.dupe(),
             can: d.power,
         }
     }
@@ -432,9 +431,9 @@ impl TestContext {
     /// events rather than introductions.
     pub async fn individual(&mut self, name: &str) -> TestResult<Instance> {
         let signer = MemorySigner::generate(&mut rand::rand_core::UnwrapErr(rand::rngs::SysRng));
-        let handle = self.add_instance(signer.clone(), name).await?;
+        let handle = self.add_instance(signer.dupe(), name).await?;
         self.signers.insert(handle.id(), signer);
-        self.names.insert(handle.id().into(), handle.name.clone());
+        self.names.insert(handle.id().into(), handle.name.dupe());
         Ok(handle)
     }
 
@@ -447,7 +446,7 @@ impl TestContext {
         // An identity this context already knows keeps the name it arrived with.
         self.names
             .entry(handle.id().into())
-            .or_insert_with(|| handle.name.clone());
+            .or_insert_with(|| handle.name.dupe());
         Ok(handle)
     }
 
@@ -461,7 +460,7 @@ impl TestContext {
             .signers
             .get(&of.id())
             .ok_or_else(|| format!("{:?} was not created by this TestContext", of.name))?
-            .clone();
+            .dupe();
         let handle = self.add_instance(signer, name).await?;
         assert_eq!(handle.id(), of.id());
         Ok(handle)
@@ -470,14 +469,14 @@ impl TestContext {
     pub async fn group(&mut self, owner: &Instance, name: &str) -> TestResult<GroupId> {
         self.claim_name(name)?;
         let id = owner.generate_group(vec![]).await?;
-        self.names.insert(id.into(), name.into());
+        self.names.insert(id.dupe().into(), name.into());
         Ok(id)
     }
 
     pub async fn doc(&mut self, owner: &Instance, name: &str) -> TestResult<DocumentId> {
         self.claim_name(name)?;
         let id = owner.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
-        self.names.insert(id.into(), name.into());
+        self.names.insert(id.dupe().into(), name.into());
         Ok(id)
     }
 
@@ -492,13 +491,13 @@ impl TestContext {
         let mut peers = Vec::with_capacity(coparents.len());
         for coparent in coparents {
             owner
-                .get_group(*coparent)
+                .get_group(coparent.dupe())
                 .await?
                 .ok_or("that coparent is not a group this instance knows")?;
-            peers.push(Identifier::from(*coparent));
+            peers.push(Identifier::from(coparent.dupe()));
         }
         let id = owner.generate_doc(peers, nonempty![[0u8; 32]]).await?;
-        self.names.insert(id.into(), name.into());
+        self.names.insert(id.dupe().into(), name.into());
         Ok(id)
     }
 
@@ -514,12 +513,12 @@ impl TestContext {
             .signers
             .get(&identity)
             .ok_or("that archive's identity was not created by this TestContext")?
-            .clone();
+            .dupe();
         let store = Store::new();
         let hive = Keyhive::<Sendable, _, _, _, _, _, _, _>::try_from_archive(
             archive,
             signer,
-            store.clone(),
+            store.dupe(),
             NoListener,
             KeylineStore::new(),
             Arc::new(Mutex::new(rand::rand_core::UnwrapErr(rand::rngs::SysRng))),
@@ -702,11 +701,11 @@ impl TestContext {
             .values()
             .map(|op| match op.as_ref() {
                 KeyOp::Add(add) => PrekeyOp::Added {
-                    new: add.payload().share_key,
+                    new: add.payload().share_key.dupe(),
                 },
                 KeyOp::Rotate(rot) => PrekeyOp::Rotated {
-                    old: rot.payload().old,
-                    new: rot.payload().new,
+                    old: rot.payload().old.dupe(),
+                    new: rot.payload().new.dupe(),
                 },
             })
             .collect())
@@ -730,7 +729,7 @@ impl TestContext {
         content: &[u8],
     ) -> TestResult<(Ciphertext, SymmetricKey)> {
         let (out, key) = who
-            .try_encrypt_content_keyed(doc, &content_ref(content), &[], content)
+            .try_encrypt_content_keyed(doc.dupe(), &content_ref(content), &[], content)
             .await?;
         Ok((self.record_content_write(out.encrypted_content, doc), key))
     }
@@ -743,9 +742,9 @@ impl TestContext {
         after: &[&Ciphertext],
         content: &[u8],
     ) -> TestResult<Ciphertext> {
-        let pred_refs = self.predecessor_refs(after, doc)?;
+        let pred_refs = self.predecessor_refs(after, doc.dupe())?;
         let out = who
-            .try_encrypt_content(doc, &content_ref(content), &pred_refs, content)
+            .try_encrypt_content(doc.dupe(), &content_ref(content), &pred_refs, content)
             .await?;
         Ok(self.record_content_write(out.encrypted_content, doc))
     }
@@ -929,7 +928,7 @@ impl TestContext {
     ) -> TestResult<usize> {
         let (digests, events): (Vec<_>, Vec<_>) = events.into_iter().unzip();
         self.last_delivery = events.len();
-        let pending = to.ingest_unsorted_static_events(events).await.len();
+        let pending = to.ingest_unsorted_static_events(events).await.pending.len();
         self.delivered
             .entry(to.instance)
             .or_default()
@@ -956,7 +955,7 @@ impl TestContext {
         let store = MemoryCiphertextStore::new();
         let hive = Keyhive::generate(
             signer,
-            store.clone(),
+            store.dupe(),
             NoListener,
             KeylineStore::new(),
             rand::rand_core::UnwrapErr(rand::rngs::SysRng),
@@ -971,7 +970,7 @@ impl TestContext {
     fn check_same_document(&self, pred: &Ciphertext, doc: DocumentId) -> TestResult<()> {
         match self.written.get(&pred.content_ref) {
             Some(held) if *held != doc => Err(TestError::WrongDocument {
-                holds: self.name_of((*held).into()).to_string(),
+                holds: self.name_of(held.dupe().into()).to_string(),
                 doc: self.name_of(doc.into()).to_string(),
             }),
             _ => Ok(()),
@@ -995,7 +994,7 @@ impl TestContext {
         after
             .iter()
             .map(|pred| {
-                self.check_same_document(pred, doc)?;
+                self.check_same_document(pred, doc.dupe())?;
                 Ok(pred.content_ref)
             })
             .collect()
@@ -1007,7 +1006,7 @@ impl TestContext {
         who: IndividualId,
     ) -> TestResult<Individual<Hive>> {
         observer
-            .get_individual(who)
+            .get_individual(who.dupe())
             .await
             .ok_or_else(|| TestError::NotSynced(Box::new(who.into())))
     }
@@ -1032,7 +1031,7 @@ impl TestContext {
             instance,
             name: name.into(),
         };
-        self.hives.insert(instance, handle.clone());
+        self.hives.insert(instance, handle.dupe());
         Ok(handle)
     }
 }

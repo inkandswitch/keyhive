@@ -2,6 +2,7 @@ use super::{
     document_id::JsDocumentId, identifier::JsIdentifier, individual_id::JsIndividualId,
     keyhive::InnerKeyhive, principal::JsPrincipal, share_key::JsShareKey,
 };
+use dupe::Dupe;
 use keyhive_core::principal::individual::Individual;
 use wasm_bindgen::prelude::*;
 
@@ -30,6 +31,6 @@ impl JsIndividual {
     /// has no live prekeys.
     #[wasm_bindgen(js_name = pickPrekey)]
     pub async fn pick_prekey(&self, doc_id: &JsDocumentId) -> Option<JsShareKey> {
-        self.0.pick_prekey(doc_id.0).await.map(JsShareKey)
+        self.0.pick_prekey(doc_id.0.dupe()).await.map(JsShareKey)
     }
 }

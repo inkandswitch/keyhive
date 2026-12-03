@@ -2,6 +2,7 @@
 //! keys go to no one, a live member's to those who may add it to a CGKA
 //! group.
 
+use dupe::Dupe;
 use keyhive_core::test_utils::{Instance, TestContext, TestResult as Result};
 use keyline::power::Power::{Admin, Read};
 
@@ -24,9 +25,11 @@ async fn doc_with_a_member_group(ctx: &mut TestContext) -> Result<MemberGroup> {
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
-    alice.add_member(engineering, design_doc, Read).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Read)
+        .await?;
     for who in [&bob, &erin] {
-        alice.add_member(who.id(), engineering, Read).await?;
+        alice.add_member(who.id(), engineering.dupe(), Read).await?;
     }
     alice.add_member(dave.id(), design_doc, Admin).await?;
 
@@ -86,7 +89,7 @@ async fn a_group_in_no_document_still_provides_keys_from_its_revoked_members() -
 
     let engineering = ctx.group(&alice, "engineering").await?;
     for who in [&bob, &erin] {
-        alice.add_member(who.id(), engineering, Read).await?;
+        alice.add_member(who.id(), engineering.dupe(), Read).await?;
     }
     alice.revoke_member(bob.id(), true, engineering).await?;
 
@@ -116,10 +119,16 @@ async fn a_revocation_inside_a_revoked_group_sends_the_revoked_members_keys() ->
     let engineering = ctx.group(&alice, "engineering").await?;
     let research = ctx.group(&alice, "research").await?;
 
-    alice.add_member(dave.id(), design_doc, Admin).await?;
-    alice.add_member(engineering, design_doc, Read).await?;
-    alice.add_member(research, engineering, Read).await?;
-    alice.add_member(frank.id(), research, Read).await?;
+    alice
+        .add_member(dave.id(), design_doc.dupe(), Admin)
+        .await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Read)
+        .await?;
+    alice
+        .add_member(research.dupe(), engineering.dupe(), Read)
+        .await?;
+    alice.add_member(frank.id(), research.dupe(), Read).await?;
 
     alice.revoke_member(frank.id(), true, research).await?;
     alice.revoke_member(engineering, true, design_doc).await?;
@@ -149,7 +158,9 @@ async fn a_removed_member_and_its_remover_agree_on_what_it_is_sent() -> Result<(
     let alice = ctx.individual("alice").await?;
     let bob = ctx.individual("bob").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
-    alice.add_member(bob.id(), engineering, Admin).await?;
+    alice
+        .add_member(bob.id(), engineering.dupe(), Admin)
+        .await?;
     ctx.sync_all_unsent().await?;
 
     alice.revoke_member(bob.id(), true, engineering).await?;

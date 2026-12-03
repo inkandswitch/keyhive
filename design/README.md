@@ -22,8 +22,8 @@ flowchart TB
         causal[Causal Encryption]
     end
 
-    ed[Ed25519]
-    x[X25519]
+    ed[ML-DSA-65]
+    x[ML-KEM-768]
     chacha[XChaCha20-Poly1305]
 
     identity[Identity]:::external
@@ -57,7 +57,7 @@ The capability graph decides _who_ may read or edit; BeeKEM turns that membershi
 | [Threat Model](./threat_model.md)                       | Adversaries, mitigations, and explicit non-goals                                 |
 | [Glossary](./glossary.md)                               | Vocabulary, with the mapping from design terms to code                           |
 
-Automerge was designed for the local-first use case. This precludes network-based auth protocols like [OPAQUE], which is a network-based authentication (authN) protocol and thus depends on the encapsulation provided by the network to keep the information on the client and server separate. Crucially, local-first apps require [partition tolerance], so the entire application runs at every replica based on their [eventually-consistent][EC] view of the data, and thus we cannot rely on a network boundary like in OPAQUE (in addition to being authZ not authN). Our authorization needs are very simple: signing and verifying data with public key crypto (in our case: [Ed25519]).
+Automerge was designed for the local-first use case. This precludes network-based auth protocols like [OPAQUE], which is a network-based authentication (authN) protocol and thus depends on the encapsulation provided by the network to keep the information on the client and server separate. Crucially, local-first apps require [partition tolerance], so the entire application runs at every replica based on their [eventually-consistent][EC] view of the data, and thus we cannot rely on a network boundary like in OPAQUE (in addition to being authZ not authN). Our authorization needs are very simple: signing and verifying data with public key crypto (in our case: [ML-DSA-65]).
 
 This project uses similar techniques to E2EE messaging, but collaborative documents have different constraints which require different solutions. By way of a single example: in messaging, delivery matters most and messages rarely depend on one another. Dropped messages or gaps in history are often acceptable (e.g. adding someone to a chat and not seeing the prior group's message history). In an op-based [CRDT] like Automerge, any gap in history prevents the application from applying future messages; omitting old history is not possible.
 
@@ -76,7 +76,7 @@ Our encryption-at-rest layer is made of two parts: causal encryption, and contin
 > FS vs PCS, adapted from [Cohn-Gordon et al][PCS].
 
 
-For CGKA, we have developed a concurrent variant of [TreeKEM] (which underlies [MLS]). TreeKEM itself requires strict linearizability, and thus does not work in weaker consistency models. Several proposals have been made to add concurrency to TreeKEM, but they either increase communication cost exponentially, or depend on less common cryptographic primitives (such as commutative asymmetric keys). We have found a way to implement a causal variant of TreeKEM with widely-supported cryptography ([X25519] & [ChaCha]). There should be no issues replacing X25519 and ChaCha as the state of the art evolves (e.g. [PQC]), with the only restriction being that the new algorithms must support asymmetric key exchange. We believe this flexibility to be a major future-looking advantage of our approach. Our capability system drives the CGKA: it determines whose ECDH keys have read (decryption) access and should be included in the CGKA — something not possible with standard certificate capabilities alone.
+For CGKA, we have developed a concurrent variant of [TreeKEM] (which underlies [MLS]). TreeKEM itself requires strict linearizability, and thus does not work in weaker consistency models. Several proposals have been made to add concurrency to TreeKEM, but they either increase communication cost exponentially, or depend on less common cryptographic primitives (such as commutative asymmetric keys). We have found a way to implement a causal variant of TreeKEM with standard [post-quantum][PQC] and symmetric cryptography ([ML-KEM-768] & [ChaCha]). There should be no issues replacing ML-KEM-768 and ChaCha as the state of the art evolves, with the only restriction being that the replacement must provide key encapsulation. We believe this flexibility to be a major future-looking advantage of our approach. Our capability system drives the CGKA: it determines whose share keys have read (decryption) access and should be included in the CGKA — something not possible with standard certificate capabilities alone.
 
 For our sync system ([Subduction]), application-level requests are stateless and run over [TLS] or [mTLS]. The statelessness is useful for those that need to scale horizontally. We do not require IP addresses by default. The only requirement is that patches eventually get from one machine to another, so P2P, sync servers, sneakernets, and carrier pigeon are all feasible in this model. All data is E2EE, but all cryptography is eventually breakable. To mitigate this in a defense-in-depth strategy, we do require that a requester prove that they have the capability to pull data from other replicas, which is managed under the capability system that we describe elsewhere.
 
@@ -98,10 +98,11 @@ The underlying data and auth layers are CRDTs, so they don't depend on sessions 
 [DARE]: https://www.splunk.com/en_us/blog/learn/end-to-end-encryption.html#:~:text=Encryption%20at%20Rest%20refers%20to,two%20nodes%20of%20the%20network.
 [DID]: https://www.w3.org/TR/did-core/
 [EC]: https://en.wikipedia.org/wiki/Eventual_consistency
-[Ed25519]: https://www.rfc-editor.org/rfc/rfc8032
 [KERI]: https://keri.one/
 [Keyoxide]: https://keyoxide.org/
 [LoFi]: https://www.inkandswitch.com/local-first/
+[ML-DSA-65]: https://csrc.nist.gov/pubs/fips/204/final
+[ML-KEM-768]: https://csrc.nist.gov/pubs/fips/203/final
 [MLS]: https://messaginglayersecurity.rocks/
 [OPAQUE]: https://opaque-auth.com/
 [OpenPGP]: https://www.openpgp.org/
@@ -111,7 +112,6 @@ The underlying data and auth layers are CRDTs, so they don't depend on sessions 
 [Subduction]: https://github.com/inkandswitch/subduction
 [TLS]: https://en.wikipedia.org/wiki/Transport_Layer_Security
 [TreeKEM]: https://inria.hal.science/hal-02425247/file/treekem+(1).pdf
-[X25519]: https://datatracker.ietf.org/doc/html/rfc8410
 [auth n vs z]: https://www.okta.com/identity-101/authentication-vs-authorization/
 [caps]: https://en.wikipedia.org/wiki/Capability-based_security
 [edgenames]: https://spritelyproject.org/news/petname-systems.html#:~:text=Edgenames

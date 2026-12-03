@@ -1,5 +1,6 @@
 //! Syncing events between keyhives.
 
+use dupe::Dupe;
 use keyhive_core::{
     event::Event,
     principal::{document::id::DocumentId, individual::id::IndividualId},
@@ -31,13 +32,19 @@ async fn delivery_order_does_not_change_the_authority_graph() -> Result<()> {
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
-    alice.add_member(engineering, design_doc, Edit).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Edit)
+        .await?;
     alice.add_member(carol.id(), engineering, Read).await?;
-    alice.add_member(bob.id(), design_doc, Edit).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Edit).await?;
     for observer in &observers {
-        alice.add_member(observer.id(), design_doc, Read).await?;
+        alice
+            .add_member(observer.id(), design_doc.dupe(), Read)
+            .await?;
     }
-    alice.revoke_member(bob.id(), true, design_doc).await?;
+    alice
+        .revoke_member(bob.id(), true, design_doc.dupe())
+        .await?;
 
     let mut answers: Vec<Vec<(String, Option<Power>)>> = vec![];
     for (order, observer) in observers.iter().enumerate() {
@@ -48,7 +55,7 @@ async fn delivery_order_does_not_change_the_authority_graph() -> Result<()> {
         for who in [&bob, &carol] {
             believes.push((
                 who.name().to_string(),
-                observer.access_for_doc(who, design_doc).await?,
+                observer.access_for_doc(who, design_doc.dupe()).await?,
             ));
         }
         answers.push(believes);
@@ -74,19 +81,21 @@ async fn a_revocation_inside_a_group_reaches_a_peer_of_the_parent() -> Result<()
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
 
-    alice.add_member(engineering, design_doc, Edit).await?;
-    alice.add_member(bob.id(), engineering, Read).await?;
-    alice.add_member(dave.id(), design_doc, Read).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Edit)
+        .await?;
+    alice.add_member(bob.id(), engineering.dupe(), Read).await?;
+    alice.add_member(dave.id(), design_doc.dupe(), Read).await?;
     alice.revoke_member(bob.id(), true, engineering).await?;
     ctx.sync_all_unsent().await?;
 
     assert_eq!(
-        alice.access_for_doc(bob.id(), design_doc).await?,
+        alice.access_for_doc(bob.id(), design_doc.dupe()).await?,
         None,
         "alice, who issued the revocation, has it right"
     );
     assert_eq!(
-        bob.access_for_doc(bob.id(), design_doc).await?,
+        bob.access_for_doc(bob.id(), design_doc.dupe()).await?,
         None,
         "and so does bob, who was sent it"
     );
@@ -106,7 +115,9 @@ async fn partial_delivery_leaves_events_pending_and_they_apply_later() -> Result
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
 
-    alice.add_member(engineering, design_doc, Edit).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Edit)
+        .await?;
     alice.add_member(bob.id(), engineering, Edit).await?;
 
     // One event at a time.
@@ -164,13 +175,17 @@ async fn a_backlog_that_cannot_apply_does_not_block_new_events() -> Result<()> {
     // The server is a member of the stranger's document and is sent its key agreement
     // without the certificates that authorize it. Nothing later supplies those.
     let stranger_doc = ctx.doc(&stranger, "stranger_doc").await?;
-    stranger.add_member(server.id(), stranger_doc, Read).await?;
+    stranger
+        .add_member(server.id(), stranger_doc.dupe(), Read)
+        .await?;
     let friend = ctx.individual("friend").await?;
-    stranger.add_member(friend.id(), stranger_doc, Read).await?;
+    stranger
+        .add_member(friend.id(), stranger_doc.dupe(), Read)
+        .await?;
     // Rotations rather than more members, so the backlog grows without adding identities
     // that alice would also have to tell the server about.
     for _ in 0..4 {
-        stranger.force_pcs_update(stranger_doc).await?;
+        stranger.force_pcs_update(stranger_doc.dupe()).await?;
     }
     ctx.sync_without(&stranger, &server, EventKind::Delegated)
         .await?;
@@ -180,10 +195,12 @@ async fn a_backlog_that_cannot_apply_does_not_block_new_events() -> Result<()> {
 
     // Unrelated and entirely valid: alice's own document, which the server may have in full.
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(server.id(), design_doc, Read).await?;
-    alice.force_pcs_update(design_doc).await?;
+    alice
+        .add_member(server.id(), design_doc.dupe(), Read)
+        .await?;
+    alice.force_pcs_update(design_doc.dupe()).await?;
     let ct = ctx
-        .encrypt(&alice, design_doc, b"written despite the backlog")
+        .encrypt(&alice, design_doc.dupe(), b"written despite the backlog")
         .await?;
 
     let fresh = ctx.event_kinds_for(&alice, &server).await?.len() as u64;
@@ -222,13 +239,17 @@ async fn redelivering_known_events_changes_nothing() -> Result<()> {
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
 
-    alice.add_member(engineering, design_doc, Edit).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Edit)
+        .await?;
     alice.add_member(bob.id(), engineering, Read).await?;
-    let ct = ctx.encrypt(&alice, design_doc, b"written once").await?;
+    let ct = ctx
+        .encrypt(&alice, design_doc.dupe(), b"written once")
+        .await?;
     ctx.sync_all_unsent().await?;
 
     assert_eq!(bob.stats().await.pending_total(), 0);
-    assert!(bob.can_decrypt_content(design_doc, &ct).await?);
+    assert!(bob.can_decrypt_content(design_doc.dupe(), &ct).await?);
 
     // Bob has all of this already. The point of the test is that it is sent to him
     // anyway.
@@ -247,7 +268,7 @@ async fn redelivering_known_events_changes_nothing() -> Result<()> {
     );
     assert_eq!(bob.stats().await.pending_total(), 0);
     assert_eq!(
-        bob.access_for_doc(bob.id(), design_doc).await?,
+        bob.access_for_doc(bob.id(), design_doc.dupe()).await?,
         Some(Read),
         "the second delivery changed what bob believes"
     );
@@ -265,19 +286,21 @@ async fn withholding_key_agreement_leaves_a_member_who_cannot_read() -> Result<(
     let bob = ctx.individual("bob").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(bob.id(), design_doc, Read).await?;
-    let ct = ctx.encrypt(&alice, design_doc, b"needs a key").await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
+    let ct = ctx
+        .encrypt(&alice, design_doc.dupe(), b"needs a key")
+        .await?;
 
     ctx.sync_without(&alice, &bob, EventKind::CgkaOperation)
         .await?;
 
     assert_eq!(
-        bob.access_for_doc(bob.id(), design_doc).await?,
+        bob.access_for_doc(bob.id(), design_doc.dupe()).await?,
         Some(Read),
         "the graph says bob is a reader"
     );
     assert!(
-        !bob.can_decrypt_content(design_doc, &ct)
+        !bob.can_decrypt_content(design_doc.dupe(), &ct)
             .await
             .unwrap_or(false),
         "but he was never given the key material"
@@ -299,14 +322,15 @@ async fn a_member_without_the_cgka_graph_derives_no_pcs_key() -> Result<()> {
     let bob = ctx.individual("bob").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(bob.id(), design_doc, Read).await?;
-    ctx.encrypt(&alice, design_doc, b"needs a key").await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
+    ctx.encrypt(&alice, design_doc.dupe(), b"needs a key")
+        .await?;
 
     ctx.sync_without(&alice, &bob, EventKind::CgkaOperation)
         .await?;
 
     assert!(
-        bob.try_pcs_key_hash(design_doc).await.is_none(),
+        bob.try_pcs_key_hash(design_doc.dupe()).await.is_none(),
         "bob knows the document but has no CGKA graph to derive from"
     );
 
@@ -326,7 +350,7 @@ async fn stats_counts_key_agreement_only_once_the_operations_arrive() -> Result<
     let bob = ctx.individual("bob").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(bob.id(), design_doc, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
     ctx.encrypt(&alice, design_doc, b"needs a key").await?;
 
     ctx.sync_without(&alice, &bob, EventKind::CgkaOperation)
@@ -360,7 +384,9 @@ async fn all_agent_events_agrees_with_the_per_agent_walk() -> Result<()> {
     let bob = ctx.individual("bob").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(engineering, design_doc, Edit).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Edit)
+        .await?;
     alice.add_member(bob.id(), engineering, Read).await?;
     ctx.encrypt(&alice, design_doc, b"something to rotate for")
         .await?;
@@ -371,20 +397,27 @@ async fn all_agent_events_agrees_with_the_per_agent_walk() -> Result<()> {
 
     for who in [&alice, &bob] {
         let who_id = who.id();
-        assert!(alice.has_individual(who_id).await, "alice knows this agent");
+        assert!(
+            alice.has_individual(who_id.dupe()).await,
+            "alice knows this agent"
+        );
 
         let mut per_agent: BTreeSet<[u8; 32]> = BTreeSet::new();
-        for key_ops in alice.reachable_prekey_ops_for_agent(who_id).await?.values() {
+        for key_ops in alice
+            .reachable_prekey_ops_for_agent(who_id.dupe())
+            .await?
+            .values()
+        {
             for key_op in key_ops.iter() {
-                let event: Ev = Event::from(key_op.as_ref().clone());
+                let event: Ev = Event::from(key_op.as_ref().dupe());
                 per_agent.insert(*event.digest().raw.as_bytes());
             }
         }
-        for cgka_op in alice.cgka_ops_reachable_by_agent(who_id).await? {
+        for cgka_op in alice.cgka_ops_reachable_by_agent(who_id.dupe()).await? {
             let event: Ev = Event::from(cgka_op);
             per_agent.insert(*event.digest().raw.as_bytes());
         }
-        for cert in alice.certificates_for_agent(who_id.into()).await? {
+        for cert in alice.certificates_for_agent(who_id.dupe().into()).await? {
             let event: Ev = Event::from(cert);
             per_agent.insert(*event.digest().raw.as_bytes());
         }
@@ -441,24 +474,29 @@ async fn a_replica_sent_a_concurrent_removal_still_applies_later_ones() -> Resul
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     alice
-        .add_member(dave.id(), design_doc, Power::Admin)
+        .add_member(dave.id(), design_doc.dupe(), Power::Admin)
         .await?;
-    alice.add_member(erin.id(), design_doc, Read).await?;
+    alice.add_member(erin.id(), design_doc.dupe(), Read).await?;
     ctx.sync_all_unsent().await?;
-    dave.add_member(frank.id(), design_doc, Read).await?;
+    dave.add_member(frank.id(), design_doc.dupe(), Read).await?;
     ctx.sync_all_unsent().await?;
 
     // Neither has seen the other's revocation of frank, so dave is sent a
     // removal concurrent with the one he made himself.
-    alice.revoke_member(frank.id(), true, design_doc).await?;
-    dave.revoke_member(frank.id(), true, design_doc).await?;
+    alice
+        .revoke_member(frank.id(), true, design_doc.dupe())
+        .await?;
+    dave.revoke_member(frank.id(), true, design_doc.dupe())
+        .await?;
     ctx.sync(&alice, &dave).await?;
 
-    alice.revoke_member(erin.id(), true, design_doc).await?;
+    alice
+        .revoke_member(erin.id(), true, design_doc.dupe())
+        .await?;
     ctx.sync(&alice, &dave).await?;
 
     assert_eq!(
-        cgka_members(&dave, design_doc).await,
+        cgka_members(&dave, design_doc.dupe()).await,
         cgka_members(&alice, design_doc).await,
         "dave stopped applying membership changes after the concurrent removal"
     );
@@ -473,7 +511,7 @@ async fn revoking_a_member_whose_add_is_still_outstanding_removes_them_from_the_
     let bob = ctx.individual("bob").await?;
     let grace = ctx.individual("grace").await?;
     let design_doc = ctx.doc(&dave, "design_doc").await?;
-    dave.add_member(bob.id(), design_doc, Read).await?;
+    dave.add_member(bob.id(), design_doc.dupe(), Read).await?;
     let dave_replica = ctx.new_keyhive_instance_for(&dave, "dave-laptop").await?;
     // Dave is added to the CGKA group with one of his prekeys. The replica
     // needs that prekey's secret to merge the add.
@@ -481,16 +519,19 @@ async fn revoking_a_member_whose_add_is_still_outstanding_removes_them_from_the_
     ctx.sync_all_unsent().await?;
 
     dave_replica
-        .add_member(grace.id(), design_doc, Read)
+        .add_member(grace.id(), design_doc.dupe(), Read)
         .await?;
     // The original writes, so its heads move past what the replica's add's dependencies
     // and that add reaches it as a concurrent change that is pending.
-    ctx.encrypt(&dave, design_doc, b"the phone writes").await?;
+    ctx.encrypt(&dave, design_doc.dupe(), b"the phone writes")
+        .await?;
     ctx.sync(&dave_replica, &dave).await?;
 
     // Nothing may read the member list before this. Reading resolves the
     // outstanding change, which is the state under test.
-    let update = dave.revoke_member(grace.id(), true, design_doc).await?;
+    let update = dave
+        .revoke_member(grace.id(), true, design_doc.dupe())
+        .await?;
     assert!(
         has_remove_citing_its_revocation(&update),
         "the revocation produced no CGKA remove citing it"
@@ -502,7 +543,9 @@ async fn revoking_a_member_whose_add_is_still_outstanding_removes_them_from_the_
     // make this test fail for that instead.
     for who in [&dave, &bob] {
         assert!(
-            !cgka_members(who, design_doc).await.contains(&grace.id()),
+            !cgka_members(who, design_doc.dupe())
+                .await
+                .contains(&grace.id()),
             "{} still keeps a revoked member",
             who.name()
         );
@@ -519,9 +562,9 @@ async fn a_member_is_sent_the_prekeys_of_a_cgka_group_member_no_delegation_it_is
     let dave = ctx.individual("dave").await?;
     let spec = ctx.doc(&alice, "spec").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(bob.id(), spec, Read).await?;
-    alice.add_member(spec, design_doc, Read).await?;
-    alice.add_member(dave.id(), design_doc, Read).await?;
+    alice.add_member(bob.id(), spec.dupe(), Read).await?;
+    alice.add_member(spec, design_doc.dupe(), Read).await?;
+    alice.add_member(dave.id(), design_doc.dupe(), Read).await?;
     assert!(
         cgka_members(&alice, design_doc).await.contains(&bob.id()),
         "bob is in design_doc's CGKA group through spec"

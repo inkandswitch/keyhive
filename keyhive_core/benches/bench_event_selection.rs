@@ -20,7 +20,7 @@ fn per_agent_calls(bencher: Bencher, n_peers: usize) {
                 std::hint::black_box(
                     scenario
                         .keyhive
-                        .event_digests_for_agent(*agent_id)
+                        .event_digests_for_agent(agent_id.clone())
                         .await
                         .expect("selects events"),
                 );

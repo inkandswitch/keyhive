@@ -2,19 +2,22 @@
 
 use super::sync_signer::SyncSignerBasic;
 use crate::{
-    signer::{async_signer::AsyncSigner, SigningError},
+    identifier::Identifier,
+    signature::Signature,
+    signer::{async_signer::AsyncSigner, SigningError, SigningKey},
     verifiable::Verifiable,
 };
 use core::hash::Hash;
 #[cfg(feature = "std")]
 use dupe::Dupe;
-use ed25519_dalek::Signer;
 use future_form::{future_form, FutureForm, Local, Sendable};
 use tracing::instrument;
+use zeroize::Zeroizing;
 
 /// An in-memory signer.
 ///
-/// This signer is backed by an in-memory Ed25519 signing key.
+/// This signer is backed by an in-memory ML-DSA-65 signing key, made from a
+/// 32-byte seed and wiped on drop.
 ///
 /// <div class="warning">
 ///
@@ -27,8 +30,8 @@ use tracing::instrument;
 /// [`AsyncSigner`]: crate::signer::async_signer::AsyncSigner
 #[derive(Debug, Clone)]
 pub struct MemorySigner(
-    /// Raw underlying Ed25519 signing key.
-    pub ed25519_dalek::SigningKey,
+    /// Raw underlying ML-DSA-65 signing key.
+    pub SigningKey,
 );
 
 impl MemorySigner {
@@ -43,15 +46,35 @@ impl MemorySigner {
     /// ```
     /// # use rand::{rand_core::UnwrapErr, rngs::SysRng};
     /// # use keyhive_crypto::{
+    /// #    identifier::Identifier,
     /// #    signer::memory::MemorySigner,
     /// #    verifiable::Verifiable
     /// # };
     /// let signer = MemorySigner::generate(&mut UnwrapErr(SysRng));
-    /// assert_eq!(signer.0.to_bytes().len(), 32);
-    /// assert_eq!(signer.verifying_key().to_bytes().len(), 32);
+    /// assert_eq!(signer.seed().len(), 32);
+    /// assert_eq!(signer.verifying_key().as_bytes().len(), Identifier::LEN);
     /// ```
     pub fn generate<R: rand::CryptoRng>(csprng: &mut R) -> Self {
-        Self(ed25519_dalek::SigningKey::generate(csprng))
+        Self(super::generate_signing_key(csprng))
+    }
+
+    /// The signer for a 32-byte seed (FIPS 204 `ML-DSA.KeyGen_internal`).
+    /// The same seed always gives the same key.
+    pub fn from_seed(seed: &[u8; 32]) -> Self {
+        Self(SigningKey::from_seed(<&ml_dsa::Seed>::from(seed)))
+    }
+
+    /// The 32-byte seed this key was made from: the form to store it in.
+    ///
+    /// <div class="warning">
+    ///
+    /// This is the signing key. Keep it secret and wipe copies of it.
+    ///
+    /// </div>
+    pub fn seed(&self) -> Zeroizing<[u8; 32]> {
+        let mut seed = Zeroizing::new([0u8; 32]);
+        seed.copy_from_slice(self.0.as_seed());
+        seed
     }
 
     /// Sign a byte slice synchronously.
@@ -60,13 +83,8 @@ impl MemorySigner {
     /// unnecessary. The same operation is available via
     /// [`AsyncSigner::try_sign_bytes_async`] (which wraps this with
     /// [`FutureForm::ready`]).
-    pub fn try_sign_bytes_sync(
-        &self,
-        payload_bytes: &[u8],
-    ) -> Result<ed25519_dalek::Signature, SigningError> {
-        self.0
-            .try_sign(payload_bytes)
-            .map_err(SigningError::SigningFailed)
+    pub fn try_sign_bytes_sync(&self, payload_bytes: &[u8]) -> Result<Signature, SigningError> {
+        self.0.try_sign_bytes_sync_basic(payload_bytes)
     }
 }
 
@@ -75,17 +93,14 @@ impl<F: FutureForm> AsyncSigner<F> for MemorySigner {
     fn try_sign_bytes_async<'a>(
         &'a self,
         payload_bytes: &'a [u8],
-    ) -> F::Future<'a, Result<ed25519_dalek::Signature, SigningError>> {
+    ) -> F::Future<'a, Result<Signature, SigningError>> {
         F::ready(self.try_sign_bytes_sync(payload_bytes))
     }
 }
 
 impl SyncSignerBasic for MemorySigner {
-    #[instrument(skip(self))]
-    fn try_sign_bytes_sync_basic(
-        &self,
-        payload_bytes: &[u8],
-    ) -> Result<ed25519_dalek::Signature, SigningError> {
+    #[instrument(skip_all)]
+    fn try_sign_bytes_sync_basic(&self, payload_bytes: &[u8]) -> Result<Signature, SigningError> {
         self.try_sign_bytes_sync(payload_bytes)
     }
 }
@@ -111,24 +126,14 @@ impl PartialEq for MemorySigner {
 
 impl Eq for MemorySigner {}
 
-impl From<ed25519_dalek::SigningKey> for MemorySigner {
-    fn from(key: ed25519_dalek::SigningKey) -> Self {
+impl From<SigningKey> for MemorySigner {
+    fn from(key: SigningKey) -> Self {
         Self(key)
     }
 }
 
-impl ed25519_dalek::Signer<ed25519_dalek::Signature> for MemorySigner {
-    #[instrument(skip(self))]
-    fn try_sign(
-        &self,
-        msg: &[u8],
-    ) -> Result<ed25519_dalek::Signature, ed25519_dalek::SignatureError> {
-        self.0.try_sign(msg)
-    }
-}
-
 impl Verifiable for MemorySigner {
-    fn verifying_key(&self) -> ed25519_dalek::VerifyingKey {
-        self.0.verifying_key()
+    fn verifying_key(&self) -> Identifier {
+        Identifier::from(&self.0)
     }
 }

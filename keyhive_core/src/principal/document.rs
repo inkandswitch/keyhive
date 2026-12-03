@@ -18,6 +18,7 @@ use beekem::{
     keys::{LeafKeyPair, ShareKeyMap},
     operation::{CgkaBatch, CgkaOperation, CitationId},
 };
+use dupe::Dupe;
 use future_form::FutureForm;
 use id::DocumentId;
 use keyhive_codec::traits::{Decode, Encode};
@@ -87,11 +88,11 @@ impl<T: ContentRef> DocumentState<T> {
     }
 
     pub fn id(&self) -> Identifier {
-        self.id.into()
+        self.id.dupe().into()
     }
 
     pub fn doc_id(&self) -> DocumentId {
-        self.id
+        self.id.dupe()
     }
 
     pub(crate) fn cgka(&self) -> &Cgka<KeylineImplicitRemovesProtocol> {
@@ -138,11 +139,11 @@ impl<T: ContentRef> DocumentState<T> {
         signer: &S,
         csprng: &mut R,
     ) -> Result<(Self, Vec<Verified<CgkaOperation>>), GenerateDocError<E>> {
-        let (owner, owner_pk, _, _) = founders.head;
+        let (owner, owner_pk, _, _) = founders.head.clone();
         let mut owner_sks = ShareKeyMap::new();
-        owner_sks.insert(owner_pk, owner_sk.clone());
-        let mut cgka = Cgka::new(id, owner, owner_sks, implicit_removes_protocol);
-        let mut ops = cgka.add_multiple(founders, signer).await?;
+        owner_sks.insert(owner_pk.dupe(), owner_sk.clone());
+        let mut cgka = Cgka::new(id.dupe(), owner, owner_sks, implicit_removes_protocol);
+        let mut ops = cgka.add_multiple(founders, signer, csprng).await?;
         let (_pcs_key, update_op, _new_key_pair) =
             cgka.update(owner_pk, owner_sk, signer, csprng).await?;
         ops.push(update_op);
@@ -159,15 +160,18 @@ impl<T: ContentRef> DocumentState<T> {
     /// Add `id` to this document's [`Cgka`] with key `pk`, which `key_proof`
     /// shows `id` published. Returns `None` if `id` is already a CGKA group member.
     #[instrument(skip_all)]
-    pub(crate) async fn add_cgka_member<F: FutureForm, S: AsyncSigner<F>>(
+    pub(crate) async fn add_cgka_member<F: FutureForm, S: AsyncSigner<F>, R: CryptoRng>(
         &mut self,
         id: IndividualId,
         pk: ShareKey,
         key_proof: Option<Vec<u8>>,
         citations: BTreeSet<CitationId>,
         signer: &S,
+        csprng: &mut R,
     ) -> Result<Option<Verified<CgkaOperation>>, CgkaError> {
-        self.cgka.add(id, pk, key_proof, citations, signer).await
+        self.cgka
+            .add(id, pk, key_proof, citations, signer, csprng)
+            .await
     }
 
     /// Create a [`CgkaChange::Remove`] without explicitly listing
@@ -400,11 +404,11 @@ impl<KH> Document<KH> {
     }
 
     pub fn id(&self) -> Identifier {
-        self.id.into()
+        self.id.dupe().into()
     }
 
     pub fn doc_id(&self) -> DocumentId {
-        self.id
+        self.id.dupe()
     }
 }
 
@@ -425,14 +429,14 @@ where
     pub async fn members(
         &self,
     ) -> Result<Vec<Arc<verified::Signed<Delegation>>>, KeylineStorageError<K::Error>> {
-        self.keyhive.delegations_about(self.id).await
+        self.keyhive.delegations_about(self.id.dupe()).await
     }
 
     /// Everyone with a live route to this document, with their power.
     pub async fn transitive_members(
         &self,
     ) -> Result<BTreeMap<Identifier, Power>, KeylineStorageError<K::Error>> {
-        self.keyhive.members_of(self.id.into()).await
+        self.keyhive.members_of(self.id.dupe().into()).await
     }
 
     /// Grant `to_add` power over this document.
@@ -442,7 +446,7 @@ where
         can: Power,
     ) -> Result<AddMemberUpdate, AddMemberError<K::Error>> {
         self.keyhive
-            .add_member(to_add, MemberedId::DocumentId(self.id), can)
+            .add_member(to_add, MemberedId::DocumentId(self.id.dupe()), can)
             .await
     }
 
@@ -454,7 +458,7 @@ where
         retain_all_other_members: bool,
     ) -> Result<RevokeMemberUpdate<T>, RevokeMemberError<K::Error>> {
         self.keyhive
-            .revoke_member(to_revoke, retain_all_other_members, self.id)
+            .revoke_member(to_revoke, retain_all_other_members, self.id.dupe())
             .await
     }
 
@@ -462,9 +466,9 @@ where
     /// has no CGKA group for it or cannot read that group, e.g., when Keyline cannot
     /// answer a membership question a replay requires.
     pub async fn cgka_members(&self) -> Option<BTreeSet<IndividualId>> {
-        let state = self.keyhive.document_state(self.id).await?;
+        let state = self.keyhive.document_state(self.id.dupe()).await?;
         self.keyhive
-            .cgka_group_members(self.id.into(), &state)
+            .cgka_group_members(self.id.dupe().into(), &state)
             .await
             .ok()
     }
@@ -472,7 +476,7 @@ where
     /// How many operations this replica's CGKA graph for the document has.
     /// Returns `None` if it has not joined the document's CGKA group.
     pub async fn cgka_ops_count(&self) -> Option<usize> {
-        let state = self.keyhive.document_state(self.id).await?;
+        let state = self.keyhive.document_state(self.id.dupe()).await?;
         let count = state.lock().await.cgka().ops_count();
         Some(count)
     }
@@ -480,7 +484,7 @@ where
     /// The content heads this replica knows for the document; `None` if it
     /// has not joined the document's CGKA group.
     pub async fn content_heads(&self) -> Option<HashSet<T>> {
-        let state = self.keyhive.document_state(self.id).await?;
+        let state = self.keyhive.document_state(self.id.dupe()).await?;
         let heads = state.lock().await.content_heads.clone();
         Some(heads)
     }

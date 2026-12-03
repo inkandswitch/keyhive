@@ -153,12 +153,11 @@ impl<W: Decode> Decode for Revocation<W> {
         let mut retain = BTreeMap::new();
         let mut previous: Option<Identifier> = None;
         for _ in 0..count {
-            let subject =
-                Identifier::decode_field(slice_at(bytes, at, Identifier::LEN)?, "retain subject")?;
+            let subject = Identifier::decode(slice_at(bytes, at, Identifier::LEN)?)?;
             if previous.is_some_and(|p| p >= subject) {
                 return Err(DecodeError::UnsortedKeys);
             }
-            previous = Some(subject);
+            previous = Some(subject.clone());
             at += Identifier::LEN;
 
             let (len, value_at) = len_at(bytes, at)?;
@@ -267,7 +266,7 @@ mod tests {
         );
     }
 
-    const KNOWN_DIGEST: &str = "32de113d53e8397022058bc3ddf65d574cc92cbf0ca2687ed741b236dc7f07b7";
+    const KNOWN_DIGEST: &str = "d10364d737b60a4534c4b1e51a4703c4f842dab7851ae5e18e95822f22ff9761";
 
     #[test]
     fn rejects_wrong_lengths() {
