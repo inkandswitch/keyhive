@@ -34,6 +34,7 @@ async fn sync_to(from: &Hive, to: &Hive) -> usize {
         .expect("selects events");
     to.ingest_unsorted_static_events(events.into_values().collect())
         .await
+        .pending
         .len()
 }
 

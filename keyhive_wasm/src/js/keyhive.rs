@@ -38,6 +38,7 @@ use super::{
     identifier::{JsIdentifier, JsIdentifierRef},
     import_prekey_secrets_error::JsImportPrekeySecretsError,
     individual_id::JsIndividualId,
+    ingested::JsIngested,
     keyline_storage_error::JsKeylineStorageError,
     membered_id::{JsMemberedId, JsMemberedIdRef},
     power::JsPower,
@@ -796,7 +797,7 @@ impl JsKeyhive {
     pub async fn ingest_events_bytes(
         &self,
         events_bytes_array: js_sys::Array,
-    ) -> Result<js_sys::Array, JsError> {
+    ) -> Result<JsIngested, JsError> {
         init_span!("JsKeyhive::ingest_events_bytes");
         tracing::debug!("JsKeyhive::ingest_events_bytes");
         let mut static_events = Vec::new();
@@ -807,14 +808,19 @@ impl JsKeyhive {
             static_events.push(StaticEvent::<JsChangeId>::decode(&event_bytes)?);
         }
 
-        let pending_events = self.0.ingest_unsorted_static_events(static_events).await;
-        let result = js_sys::Array::new();
-        for event in pending_events {
-            let uint8_array = js_sys::Uint8Array::from(event.encode().as_bytes());
-            result.push(&uint8_array);
-        }
-
-        Ok(result)
+        let ingested = self.0.ingest_unsorted_static_events(static_events).await;
+        Ok(JsIngested {
+            pending: ingested
+                .pending
+                .iter()
+                .map(|event| event.encode().into_bytes())
+                .collect(),
+            rejected: ingested
+                .rejected
+                .iter()
+                .map(|(digest, error)| (digest.as_slice().to_vec(), error.to_string()))
+                .collect(),
+        })
     }
 
     #[wasm_bindgen(js_name = stats)]

@@ -928,7 +928,7 @@ impl TestContext {
     ) -> TestResult<usize> {
         let (digests, events): (Vec<_>, Vec<_>) = events.into_iter().unzip();
         self.last_delivery = events.len();
-        let pending = to.ingest_unsorted_static_events(events).await.len();
+        let pending = to.ingest_unsorted_static_events(events).await.pending.len();
         self.delivered
             .entry(to.instance)
             .or_default()

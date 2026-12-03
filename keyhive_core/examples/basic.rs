@@ -328,12 +328,16 @@ async fn new_peer() -> Result<Peer, Error> {
 /// Send `to` every event `from` holds that `to` is entitled to see.
 async fn sync(from: &Peer, to: &Peer) -> Result<(), Error> {
     let events = from.static_events_for_agent(to.id()).await?;
-    let waiting = to
+    let ingested = to
         .ingest_unsorted_static_events(events.into_values().collect())
         .await;
     ensure(
-        waiting.is_empty(),
-        &format!("{} events are missing a dependency", waiting.len()),
+        ingested.rejected.is_empty(),
+        &format!("{} events were rejected", ingested.rejected.len()),
+    )?;
+    ensure(
+        ingested.pending.is_empty(),
+        &format!("{} events are missing a dependency", ingested.pending.len()),
     )
 }
 

@@ -394,8 +394,16 @@ async fn revocation_adopts_or_cascades() -> Result<()> {
         "and bob, whom she admitted back"
     );
 
-    alice.revoke_member(alice.id(), false, g1.dupe()).await?;
-    assert!(!members(&alice, g1).await?.contains_key(&alice.id().into()));
+    // Alice is g1's only admin, so leaving would orphan it.
+    let leaving = alice.revoke_member(alice.id(), false, g1.dupe()).await;
+    assert!(
+        matches!(leaving, Err(RevokeMemberError::LastAdmin(_))),
+        "{leaving:?}"
+    );
+    assert_eq!(
+        members(&alice, g1).await?.get(&alice.id().into()),
+        Some(&Admin)
+    );
     Ok(())
 }
 

@@ -113,7 +113,8 @@ async fn test_dual_instance_log_based_sync() -> TestResult {
 
     let worker_pending = alice_worker
         .ingest_unsorted_static_events(alice_events.into_values().collect())
-        .await;
+        .await
+        .pending;
     assert!(
         worker_pending.is_empty(),
         "the second instance has {} events stuck",
@@ -144,7 +145,8 @@ async fn test_dual_instance_log_based_sync() -> TestResult {
 
     let bob_pending = bob
         .ingest_unsorted_static_events(all_events.into_values().collect())
-        .await;
+        .await
+        .pending;
 
     assert!(
         bob_pending.is_empty(),

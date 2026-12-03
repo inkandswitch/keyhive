@@ -143,7 +143,7 @@ async fn ingesting_an_archive_merges_into_a_live_instance() -> Result<()> {
     bob.add_member(alice.id(), notes.dupe(), Read).await?;
 
     let from_bob = bob.into_archive().await?;
-    let pending = alice.ingest_archive(from_bob).await?.len();
+    let pending = alice.ingest_archive(from_bob).await?.pending.len();
 
     assert_eq!(pending, 0, "nothing in bob's archive was unusable to alice");
     assert_eq!(
@@ -232,14 +232,18 @@ async fn an_archive_does_not_load_with_another_identitys_signer() -> Result<()> 
         ))),
     )
     .await;
+    let err = result
+        .err()
+        .ok_or("an archive loaded under another identity's signer")?;
     assert!(
         matches!(
-            result,
-            Err(keyhive_core::keyhive::TryFromArchiveError::NotTheSigner { .. })
+            err,
+            keyhive_core::keyhive::TryFromArchiveError::NotTheSigner { .. }
         ),
-        "{:?}",
-        result.err()
+        "{err:?}"
     );
+    // The message names both identities by a prefix, not by their 1952-byte keys.
+    assert!(err.to_string().len() < 120, "{err}");
     Ok(())
 }
 
@@ -302,7 +306,7 @@ async fn an_archive_merged_into_a_rebuild_reaches_a_readable_state() -> Result<(
 
     let restored = ctx.rebuild_from_archive(&early, "alice-restored").await?;
     let latest = alice.into_archive().await?;
-    let pending = restored.ingest_archive(latest).await?.len();
+    let pending = restored.ingest_archive(latest).await?.pending.len();
     assert_eq!(pending, 0, "the later archive was ingested completely");
 
     // The archive carries the membership graph and not the key state, which is what
@@ -335,7 +339,7 @@ async fn ingesting_an_archive_carries_the_key_state_as_well_as_the_graph() -> Re
 
     let restored = ctx.rebuild_from_archive(&early, "alice-restored").await?;
     let latest = alice.into_archive().await?;
-    let pending = restored.ingest_archive(latest).await?.len();
+    let pending = restored.ingest_archive(latest).await?.pending.len();
 
     assert_eq!(pending, 0, "the archive was ingested completely");
     assert_eq!(

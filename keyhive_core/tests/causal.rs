@@ -160,9 +160,10 @@ async fn a_block_read_by_a_traversal_from_keys_can_be_referred_to_as_a_predecess
 async fn another_block_with_the_same_ref_does_not_replace_a_known_key() -> Result<()> {
     let (mut ctx, alice, bob, design_doc) = setup_writer_and_reader().await?;
     let genesis = ctx.encrypt(&alice, design_doc.dupe(), b"genesis").await?;
-    // Listing genesis as its predecessor gives the impostor a key of its own.
+    // Listing genesis as its predecessor gives the impostor a key of its own. An
+    // honest writer is refused a ref it already used; this is a misbehaving one.
     let (impostor, impostor_key) = alice
-        .try_encrypt_content_keyed(
+        .try_encrypt_content_keyed_reusing_ref(
             design_doc.dupe(),
             &genesis.content_ref,
             &[genesis.content_ref],

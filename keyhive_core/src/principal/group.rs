@@ -128,6 +128,11 @@ pub enum RevokeMemberError<E: core::error::Error + 'static> {
     #[error("{0} holds no delegation from the resource")]
     NotADirectMember(Identifier),
 
+    /// The member is the resource's only `Admin`: revoking it would leave
+    /// nobody able to manage the resource.
+    #[error("{0} is the resource's only admin; add another admin before revoking it")]
+    LastAdmin(Identifier),
+
     #[error(transparent)]
     KeylineStorage(#[from] KeylineStorageError<E>),
 }

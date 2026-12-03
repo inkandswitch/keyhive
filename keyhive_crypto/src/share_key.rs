@@ -51,6 +51,9 @@ impl ShareKey {
     /// Bytes shown by [`Debug`](fmt::Debug).
     const DEBUG_PREFIX: usize = 8;
 
+    /// Bytes shown by [`Display`](fmt::Display).
+    const DISPLAY_PREFIX: usize = 4;
+
     /// The share key of a fresh secret, which is then dropped.
     #[instrument(skip_all)]
     pub fn generate<R: rand::CryptoRng>(csprng: &mut R) -> Self {
@@ -121,10 +124,14 @@ impl fmt::LowerHex for ShareKey {
     }
 }
 
-/// The whole key, `0x`-prefixed.
+/// A prefix, like [`Identifier`](crate::identifier::Identifier)'s, so that
+/// messages naming a key stay short. `{:x}` gives the whole key.
 impl fmt::Display for ShareKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:#x}", self)
+        for byte in &self.0[..Self::DISPLAY_PREFIX] {
+            write!(f, "{byte:02x}")?;
+        }
+        f.write_str("…")
     }
 }
 
@@ -461,6 +468,19 @@ mod tests {
             ShareKey::decode(secret(1).share_key().as_bytes()),
             Ok(secret(1).share_key())
         );
+    }
+
+    /// `Display` is a short prefix, so messages naming a key stay readable;
+    /// `{:x}` is the whole key.
+    #[test]
+    fn display_is_a_prefix_and_lower_hex_is_whole() {
+        use alloc::{format, string::ToString};
+        let pk = secret(1).share_key();
+        assert_eq!(
+            pk.to_string().chars().count(),
+            2 * ShareKey::DISPLAY_PREFIX + 1
+        );
+        assert_eq!(format!("{pk:x}").len(), 2 * ShareKey::LEN);
     }
 
     /// An encoding with a coefficient at or above q is not a key.

@@ -1583,13 +1583,23 @@ async fn a_forged_copy_of_a_pending_event_never_displaces_it() -> TestResult {
     let event = |op| StaticEvent::CgkaOperation(Box::new(op));
     let expected = vec![Arc::new(event(genuine.clone()))];
 
-    let pending = alice
+    let ingested = alice
         .ingest_unsorted_static_events(vec![event(forged.clone()), event(genuine)])
         .await;
-    assert_eq!(pending, expected, "a forged copy ahead of it in one batch");
-    let pending = alice
+    assert_eq!(
+        ingested.pending, expected,
+        "a forged copy ahead of it in one batch"
+    );
+    assert_eq!(ingested.rejected.len(), 1, "the forged copy is reported");
+    let ingested = alice
         .ingest_unsorted_static_events(vec![event(forged)])
         .await;
-    assert_eq!(pending, expected, "a forged copy after it is pending");
+    assert_eq!(
+        ingested.pending, expected,
+        "a forged copy after it is pending"
+    );
+    // Its digest is the pending event's (identity excludes the signature), so it is
+    // a copy of a known event, skipped before verification, not a rejection.
+    assert!(ingested.rejected.is_empty(), "{:?}", ingested.rejected);
     Ok(())
 }

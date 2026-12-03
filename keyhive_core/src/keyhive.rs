@@ -1655,7 +1655,16 @@ where
     /// or stands over, as last set with [`Self::set_content_heads`], so the content layer
     /// can tell what `to_revoke` wrote after it.
     ///
-    /// Errors if this instance has never received `resource`.
+    /// Errors if this instance has never received `resource`, and refuses
+    /// ([`RevokeMemberError::LastAdmin`]) to revoke the resource's only `Admin`,
+    /// which would leave nobody able to manage it. This counts `Admin` through
+    /// every route, so it also refuses when that admin holds `Admin` through a
+    /// group as well; revoke the group's membership instead.
+    ///
+    /// It does not see cascades: other admins whose authority runs through
+    /// `to_revoke` lose it too, even with `retain_all_other_members`, so a
+    /// resource's creator leaving still orphans it if every other admin was
+    /// appointed through them.
     #[allow(clippy::type_complexity)]
     #[instrument(skip_all)]
     pub async fn revoke_member(
@@ -1699,6 +1708,16 @@ where
         }
         if revocable.is_empty() {
             return Err(RevokeMemberError::NoAuthority);
+        }
+        let admins: Vec<Identifier> = self
+            .members_of(subject.dupe())
+            .await?
+            .into_iter()
+            .filter(|(_, power)| *power == Power::Admin)
+            .map(|(id, _)| id)
+            .collect();
+        if admins == [audience.dupe()] {
+            return Err(RevokeMemberError::LastAdmin(audience));
         }
 
         // Adoption, read before the revocations make it unreadable.
@@ -1806,6 +1825,14 @@ where
     /// Fails with [`EncryptContentError::NoKeyForPredecessor`] if this document has no key
     /// for one of `pred_refs`, because this `Keyhive` has not written that content or read
     /// it. [`Keyhive::has_key_for`] indicates whether a content ref will be accepted.
+    ///
+    /// Fails with [`EncryptContentError::ContentRefInUse`] if `content_ref` already names
+    /// content in `doc` that this `Keyhive` wrote or read: each write needs a fresh ref.
+    /// That also refuses content listing itself among `pred_refs`.
+    ///
+    /// Encrypting needs only `Read`: Keyhive does not sign content, so a member with
+    /// `Read` can produce content every reader decrypts. Whether the writer had `Edit` is
+    /// for the application to check against the authority graph (see the threat model, T2).
     #[instrument(skip_all)]
     pub async fn try_encrypt_content(
         &self,
@@ -1830,6 +1857,32 @@ where
         pred_refs: &[T],
         content: &[u8],
     ) -> Result<(EncryptedContentWithUpdate<T>, SymmetricKey), EncryptContentError<T>> {
+        self.encrypt_content_keyed(doc, content_ref, pred_refs, content, false)
+            .await
+    }
+
+    /// [`Keyhive::try_encrypt_content_keyed`] without the check that `content_ref` is
+    /// fresh: what a misbehaving writer could send, for tests of how readers cope.
+    #[cfg(any(test, feature = "test_utils"))]
+    pub async fn try_encrypt_content_keyed_reusing_ref(
+        &self,
+        doc: DocumentId,
+        content_ref: &T,
+        pred_refs: &[T],
+        content: &[u8],
+    ) -> Result<(EncryptedContentWithUpdate<T>, SymmetricKey), EncryptContentError<T>> {
+        self.encrypt_content_keyed(doc, content_ref, pred_refs, content, true)
+            .await
+    }
+
+    async fn encrypt_content_keyed(
+        &self,
+        doc: DocumentId,
+        content_ref: &T,
+        pred_refs: &[T],
+        content: &[u8],
+        allow_reused_ref: bool,
+    ) -> Result<(EncryptedContentWithUpdate<T>, SymmetricKey), EncryptContentError<T>> {
         let writing = self.prepare_to_write(doc.dupe()).await?;
         let encrypted = async {
             let handle = self.document_by_id(doc.dupe()).await?;
@@ -1837,6 +1890,9 @@ where
             let mut locked_csprng = self.csprng.lock().await;
             let mut locked = handle.lock().await;
             self.settle_for_write(doc, &mut locked).await?;
+            if !allow_reused_ref && locked.has_key_for(content_ref) {
+                return Err(EncryptContentError::ContentRefInUse(content_ref.clone()));
+            }
             let ancestors = locked
                 .predecessor_keys(pred_refs)
                 .map_err(EncryptContentError::NoKeyForPredecessor)?;
@@ -3461,7 +3517,7 @@ where
     pub async fn import_prekey_secrets(
         &self,
         bytes: &[u8],
-    ) -> Result<Vec<Arc<StaticEvent<T>>>, ImportPrekeySecretsError> {
+    ) -> Result<Ingested<T, K::Error>, ImportPrekeySecretsError> {
         self.active.import_prekey_secrets(bytes).await?;
         self.adopt_all_cgka_secrets().await;
         Ok(self.ingest_unsorted_static_events(vec![]).await)
@@ -3754,7 +3810,7 @@ where
     pub async fn ingest_archive(
         &self,
         archive: Archive<T>,
-    ) -> Result<Vec<Arc<StaticEvent<T>>>, ReceiveStaticEventError<K::Error>> {
+    ) -> Result<Ingested<T, K::Error>, ReceiveStaticEventError<K::Error>> {
         tracing::debug!("Keyhive::ingest_archive()");
         self.active
             .key_pairs
@@ -3799,11 +3855,16 @@ where
         &self.event_listener
     }
 
+    /// Verify and apply `events` in whatever order they arrive, retrying
+    /// until nothing more applies. Events that wait on a dependency are kept
+    /// and retried on the next ingest; events that can never apply (a bad
+    /// signature, an operation nothing could authorize) are dropped. The
+    /// result lists both, so a caller can tell a peer that sent bad events.
     #[instrument(level = "trace", skip_all)]
     pub async fn ingest_unsorted_static_events(
         &self,
         events: Vec<StaticEvent<T>>,
-    ) -> Vec<Arc<StaticEvent<T>>> {
+    ) -> Ingested<T, K::Error> {
         tracing::debug!("Keyhive::ingest_unsorted_static_events()");
         use std::collections::{HashMap, HashSet};
         let mut unique_events: HashMap<Digest<StaticEvent<T>>, Arc<VerifiedEvent<T>>> = self
@@ -3815,6 +3876,7 @@ where
             .collect();
         let replayed_pending: HashSet<Digest<StaticEvent<T>>> =
             unique_events.keys().copied().collect();
+        let mut rejected = Vec::new();
 
         for event in events {
             let digest = event.digest();
@@ -3830,7 +3892,10 @@ where
                 Ok(event) => {
                     unique_events.insert(digest, Arc::new(event));
                 }
-                Err(e) => tracing::warn!(error = %e, "dropping an event that does not verify"),
+                Err(e) => {
+                    tracing::warn!(error = %e, "dropping an event that does not verify");
+                    rejected.push((digest, IngestError::Verify(e)));
+                }
             }
         }
         let mut epoch: Vec<Arc<VerifiedEvent<T>>> = unique_events.into_values().collect();
@@ -3844,6 +3909,7 @@ where
                 if let Err(e) = self.receive_verified_event(&event).await {
                     if e.is_final() {
                         tracing::warn!(error = %e, "dropping an event that can never apply");
+                        rejected.push((event.digest(), IngestError::Receive(e)));
                     } else {
                         err = Some(e);
                         next_epoch.push(event);
@@ -3857,7 +3923,10 @@ where
                     .lock()
                     .await
                     .retain(|e| !replayed_pending.contains(&e.digest()));
-                return Vec::new();
+                return Ingested {
+                    pending: Vec::new(),
+                    rejected,
+                };
             }
 
             if next_epoch.len() == epoch_len {
@@ -3877,7 +3946,10 @@ where
                 pending.retain(|e| !replayed_pending.contains(&e.digest()));
                 let mut seen: HashSet<_> = pending.iter().map(|e| e.digest()).collect();
                 pending.extend(next_epoch.into_iter().filter(|e| seen.insert(e.digest())));
-                return new_pending;
+                return Ingested {
+                    pending: new_pending,
+                    rejected,
+                };
             }
 
             epoch = next_epoch
@@ -4290,6 +4362,29 @@ impl<
     }
 }
 
+/// What [`Keyhive::ingest_unsorted_static_events`] did with a batch.
+#[derive(Debug)]
+pub struct Ingested<T: ContentRef, E: core::error::Error + 'static> {
+    /// Events waiting on a dependency. They are kept and retried on the next
+    /// ingest.
+    pub pending: Vec<Arc<StaticEvent<T>>>,
+
+    /// Events dropped because they can never apply, by digest, each with why.
+    pub rejected: Vec<(Digest<StaticEvent<T>>, IngestError<E>)>,
+}
+
+/// Why an ingested event was dropped.
+#[derive(Debug, Error)]
+pub enum IngestError<E: core::error::Error + 'static> {
+    /// Its signature does not verify.
+    #[error(transparent)]
+    Verify(VerifyError),
+
+    /// It verified, but can never apply (see [`ReceiveStaticEventError::is_final`]).
+    #[error(transparent)]
+    Receive(ReceiveStaticEventError<E>),
+}
+
 #[derive(Debug, Error)]
 pub enum ReceiveStaticEventError<E: core::error::Error + 'static> {
     #[error(transparent)]
@@ -4375,7 +4470,7 @@ pub enum TryFromArchiveError<E: core::error::Error + 'static> {
     Certificate(#[from] VerifyError),
 
     /// The archive is another identity's: only its own signer can load it.
-    #[error("archive of {archive} cannot be loaded with the signer of {signer}")]
+    #[error("archive of {} cannot be loaded with the signer of {}", .archive.0, .signer.0)]
     NotTheSigner {
         archive: IndividualId,
         signer: IndividualId,
@@ -4581,18 +4676,18 @@ pub enum ReceiveCgkaOpError<E: core::error::Error + 'static> {
     #[error(transparent)]
     VerificationError(#[from] VerifyError),
 
-    #[error("Unknown document recipient for received CGKA op: {0}")]
+    #[error("Unknown document recipient for received CGKA op: {}", .0.0)]
     UnknownDocument(Box<DocumentId>),
 
     #[error("Unknown invite prekey for received CGKA add op: {0}")]
     UnknownInvitePrekey(ShareKey),
 
     /// No certificate or CGKA op received in the future can authorize this op.
-    #[error("CGKA op for {0} is not authorized by its certificate sets")]
+    #[error("CGKA op for {} is not authorized by its certificate sets", .0.0)]
     UnauthorizedCgkaOp(Box<DocumentId>),
 
     /// A predecessor or a certificate this op cites has not arrived yet.
-    #[error("CGKA op for {0} waits for a predecessor or a certificate it cites")]
+    #[error("CGKA op for {} waits for a predecessor or a certificate it cites", .0.0)]
     PendingCgkaAuthorization(Box<DocumentId>),
 
     #[error(transparent)]
@@ -4730,6 +4825,12 @@ pub enum EncryptContentError<T: ContentRef> {
     /// written that content or read it.
     #[error("no key for predecessor {0:?}")]
     NoKeyForPredecessor(T),
+
+    /// This document already holds content under this ref, written or read
+    /// here. A ref names one content: reusing it would leave successors
+    /// carrying one ancestor key for two contents.
+    #[error("content ref {0:?} already names content in this document")]
+    ContentRefInUse(T),
 }
 
 /// Whether `cert` is a delegation of less than `Read` power.
@@ -5223,7 +5324,12 @@ mod tests {
         let stuck = carol
             .ingest_unsorted_static_events(vec![StaticEvent::from(Event::from(tampered))])
             .await;
-        assert!(stuck.is_empty(), "nothing is left waiting");
+        assert!(stuck.pending.is_empty(), "nothing is left waiting");
+        assert!(
+            matches!(stuck.rejected.as_slice(), [(_, IngestError::Verify(_))]),
+            "the tampered certificate is reported as failing verification: {:?}",
+            stuck.rejected
+        );
         assert!(carol.pending_event_hashes().await.is_empty());
         Ok(())
     }

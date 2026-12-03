@@ -1,8 +1,11 @@
 //! Which key a piece of content is encrypted under and who can derive it.
 
 use dupe::Dupe;
-use keyhive_core::test_utils::{
-    decrypt_with_key, with_a_flipped_bit, TestContext, TestError, TestResult as Result,
+use keyhive_core::{
+    keyhive::EncryptContentError,
+    test_utils::{
+        decrypt_with_key, with_a_flipped_bit, TestContext, TestError, TestResult as Result,
+    },
 };
 use keyline::power::Power::{Edit, Read};
 
@@ -32,13 +35,20 @@ async fn predecessors_take_part_in_deriving_the_key() -> Result<()> {
     let alice = ctx.individual("alice").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    // The same bytes, so the content hash is the same both times and only the position in
-    // the content DAG differs.
+    // The same bytes under the same ref, so only the position in the content DAG
+    // differs. An honest writer is refused a ref it already used, so the second write
+    // goes around that check.
     let bytes = b"the same bytes twice";
     let root = ctx.encrypt(&alice, design_doc.dupe(), bytes).await?;
-    let after_root = ctx
-        .encrypt_after(&alice, design_doc.dupe(), &[&root], bytes)
+    let (after_root, _) = alice
+        .try_encrypt_content_keyed_reusing_ref(
+            design_doc.dupe(),
+            &root.content_ref,
+            &[root.content_ref],
+            bytes,
+        )
         .await?;
+    let after_root = after_root.encrypted_content().clone();
 
     let root_key = ctx
         .derived_key(&alice, design_doc.dupe(), &root)
@@ -62,11 +72,15 @@ async fn a_key_rotation_changes_the_key_the_same_content_goes_under() -> Result<
     let alice = ctx.individual("alice").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    // The same bytes, so only the document's key material differs between the two writes.
+    // The same bytes under the same ref, so only the document's key material differs
+    // between the two writes. The second write goes around the fresh-ref check.
     let bytes = b"the same bytes twice";
     let before = ctx.encrypt(&alice, design_doc.dupe(), bytes).await?;
     alice.force_pcs_update(design_doc.dupe()).await?;
-    let after = ctx.encrypt(&alice, design_doc.dupe(), bytes).await?;
+    let (after, _) = alice
+        .try_encrypt_content_keyed_reusing_ref(design_doc.dupe(), &before.content_ref, &[], bytes)
+        .await?;
+    let after = after.encrypted_content().clone();
 
     assert_ne!(
         ctx.derived_key(&alice, design_doc.dupe(), &before).await?,
@@ -319,6 +333,42 @@ async fn writing_again_does_not_rotate_the_key_each_time() -> Result<()> {
         alice.stats().await.cgka_operations,
         settled,
         "each write found a current group key, so none of them rotated"
+    );
+    Ok(())
+}
+
+/// A content ref names one content: a second write under a ref this replica already
+/// wrote or read is refused, and so is content listing itself as its predecessor.
+#[tokio::test]
+async fn a_content_ref_names_one_content() -> Result<()> {
+    let mut ctx = TestContext::new().await;
+    let alice = ctx.individual("alice").await?;
+    let design_doc = ctx.doc(&alice, "design_doc").await?;
+    let first = ctx.encrypt(&alice, design_doc.dupe(), b"first").await?;
+    let r = first.content_ref;
+
+    let again = alice
+        .try_encrypt_content(design_doc.dupe(), &r, &[], b"second")
+        .await;
+    assert!(
+        matches!(&again, Err(EncryptContentError::ContentRefInUse(got)) if *got == r),
+        "{:?}",
+        again.err()
+    );
+    let own_predecessor = alice
+        .try_encrypt_content(design_doc.dupe(), &r, &[r], b"after itself")
+        .await;
+    assert!(
+        matches!(
+            own_predecessor,
+            Err(EncryptContentError::ContentRefInUse(_))
+        ),
+        "{:?}",
+        own_predecessor.err()
+    );
+    assert!(
+        alice.can_decrypt_content(design_doc, &first).await?,
+        "the first content still opens"
     );
     Ok(())
 }

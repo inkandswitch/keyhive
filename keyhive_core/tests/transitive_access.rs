@@ -597,7 +597,7 @@ async fn test_document_waits_for_its_defining_delegation() -> TestResult {
     );
 
     // Carol receives everything except Doc A's defining delegation first.
-    let pending = carol.ingest_unsorted_static_events(rest).await;
+    let pending = carol.ingest_unsorted_static_events(rest).await.pending;
 
     // Doc A's genesis key agreement cites its root edge, so without it the
     // operation waits, and Doc A is not yet known as a document.
@@ -672,7 +672,7 @@ async fn test_group_member_is_known_before_its_defining_delegation() -> TestResu
     );
 
     let carol = make_simple_keyhive().await?;
-    let pending = carol.ingest_unsorted_static_events(rest).await;
+    let pending = carol.ingest_unsorted_static_events(rest).await.pending;
 
     // Certificates never wait: Group G's membership in Doc B is known before
     // G's own root edge arrives.
