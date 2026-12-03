@@ -31,7 +31,8 @@ for (const file of ["LICENSE", "README.md"]) {
 }
 
 // Exercise actual Wasm initialization and a real API call through Node's
-// package resolution in both module systems. RFC 8032 §7.1, test 1.
+// package resolution in both module systems. The ML-DSA-65 verifying key for a
+// fixed seed (FIPS 204 KeyGen_internal) is pinned by its length and SHA-256.
 const check = `
   async function check(api) {
     assert.equal(typeof api.Keyhive, "function");
@@ -39,9 +40,11 @@ const check = `
     const signer = api.Signer.memorySignerFromBytes(
       hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"),
     );
-    assert.deepEqual(
-      new Uint8Array(signer.verifyingKey),
-      hex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"),
+    const verifyingKey = new Uint8Array(signer.verifyingKey);
+    assert.equal(verifyingKey.length, 1952);
+    assert.equal(
+      createHash("sha256").update(verifyingKey).digest("hex"),
+      "6f0eeb592fcf46bbe03ff080ed9b7db54bc6c2aed9358323873a12bfda6c796a",
     );
     const signed = await signer.trySign(Uint8Array.of(1, 2, 3));
     assert(signed.verify(), "Signature did not verify");
@@ -50,8 +53,8 @@ const check = `
 `;
 for (const mode of ["module", "commonjs"]) {
   const prelude = mode === "module"
-    ? 'import assert from "node:assert/strict";'
-    : 'const assert = require("node:assert/strict");';
+    ? 'import assert from "node:assert/strict";\nimport { createHash } from "node:crypto";'
+    : 'const assert = require("node:assert/strict");\nconst { createHash } = require("node:crypto");';
   const names = [pkg.name, `${pkg.name}/debug`].map((name) => JSON.stringify(name));
   const call = mode === "module"
     ? names.map((name) => `await check(await import(${name}));`).join("\n")
