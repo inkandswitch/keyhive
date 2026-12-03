@@ -6,15 +6,6 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => !!window.keyhive);
 });
 
-// A rotation signed by the Ed25519 key with secret bytes [7; 32], as its KH
-// frame: "KH" ‖ 'T' ‖ version ‖ issuer ‖ payload length ‖ old ‖ new ‖ signature.
-const issuer = [234,74,108,99,226,156,82,10,190,245,80,123,19,46,197,249,149,71,118,174,190,190,123,146,66,30,234,105,20,70,210,44];
-const oldAndNew = [65,72,98,244,93,220,223,84,102,12,226,149,30,120,221,84,15,181,6,15,254,54,104,135,40,99,37,27,176,207,119,88,84,127,25,212,176,19,41,32,72,136,105,120,233,7,111,204,55,87,25,251,66,71,167,254,158,220,219,86,10,38,186,104];
-const signature = [139,75,216,43,101,202,118,100,70,50,115,75,239,211,175,199,24,1,208,203,124,29,221,64,231,113,90,162,203,128,148,206,9,105,158,217,214,150,20,220,90,234,106,184,150,62,147,194,177,42,111,96,176,110,214,254,225,173,132,221,17,34,66,9];
-const testContactCard = [0x4b, 0x48, 0x54, 0x00, ...issuer, oldAndNew.length, ...oldAndNew, ...signature];
-
-const getTestContactCard = () => testContactCard;
-
 test.describe("Keyhive", async () => {
   test("constructor", async ({ page }) => {
     const out = await page.evaluate(async () => {
@@ -45,7 +36,7 @@ test.describe("Keyhive", async () => {
     expect(out.id).toStrictEqual(out.vk);
   });
 
-  test("idString is 0x followed by 64 hex digits", async ({ page }) => {
+  test("idString is 0x followed by the whole ML-DSA-44 key in hex", async ({ page }) => {
     const out = await page.evaluate(async () => {
       const { Keyhive, Signer, CiphertextStore } = window.keyhive;
       const key = await Signer.generate();
@@ -54,7 +45,7 @@ test.describe("Keyhive", async () => {
       return { idString: keyhive.idString };
     });
 
-    expect(out.idString).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(out.idString).toMatch(/^0x[0-9a-f]{2624}$/);
   });
 
   test("a principal's string is its whole identifier", async ({ page }) => {
@@ -73,7 +64,7 @@ test.describe("Keyhive", async () => {
       };
     });
 
-    expect(out.principal).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(out.principal).toMatch(/^0x[0-9a-f]{2624}$/);
     expect(out.principal).toBe(out.identifier);
   });
 
@@ -108,7 +99,7 @@ test.describe("Keyhive", async () => {
   test("an archive serializes to bytes and round trips back to a keyhive", async ({
     page,
   }) => {
-    const out = await page.evaluate(async (contactCardBytes) => {
+    const out = await page.evaluate(async () => {
       const {
         Keyhive,
         Signer,
@@ -119,6 +110,13 @@ test.describe("Keyhive", async () => {
         ContactCard,
         MemberedId,
       } = window.keyhive;
+      // Another identity's card as it arrives: bytes, read back and checked.
+      const other = await Keyhive.init(
+        Signer.memorySignerFromBytes(new Uint8Array(32).fill(7)),
+        CiphertextStore.newInMemory(),
+        () => {},
+      );
+      const contactCardBytes = (await other.contactCard()).toBytes();
       const testContactCard = ContactCard.fromBytes(new Uint8Array(contactCardBytes));
 
       const signer = await Signer.generate();
@@ -158,7 +156,7 @@ test.describe("Keyhive", async () => {
         roundTrip,
         archiveBytesIsUint8Array,
       };
-    }, getTestContactCard());
+    });
 
     expect(out.archiveBytesIsUint8Array).toBe(true);
     expect(out.keyhive.id).toBe(out.roundTrip.id);
@@ -194,7 +192,7 @@ test.describe("Keyhive", async () => {
         received: individualId.toString(),
         expected: card.individualId.toString(),
       };
-    }, getTestContactCard());
+    });
 
     expect(out.received).toBe(out.expected);
   });
@@ -232,7 +230,7 @@ test.describe("Keyhive", async () => {
         revVerified: revs.every((r) => r.verify()),
         revoked: revs.map((r) => Array.from(r.revocation.revoked)),
       };
-    }, getTestContactCard());
+    });
 
     expect(out.verified).toBe(true);
     expect(out.can).toBe("Edit");
@@ -272,7 +270,7 @@ test.describe("Keyhive", async () => {
         member: member.toString(),
         groups: groupIds.map((id) => id.toString()),
       };
-    }, getTestContactCard());
+    });
 
     expect(out.verified).toBe(true);
     expect(out.can).toStrictEqual(["Relay", "Relay"]);
@@ -306,7 +304,7 @@ test.describe("Keyhive", async () => {
         MemberedId.group(groupId),
         Power.tryFromString("read"));
       return { delegations };
-    }, getTestContactCard());
+    });
 
     expect(out.delegations).toStrictEqual(["Admin", "Read"]);
   });
@@ -340,7 +338,7 @@ test.describe("Keyhive", async () => {
         other: rev.revocation.retained(otherId),
         latest: Array.from(latest),
       };
-    }, getTestContactCard());
+    });
 
     expect(out.retained).toStrictEqual([out.latest]);
     expect(out.other).toBeUndefined();
@@ -459,7 +457,7 @@ test.describe("Keyhive", async () => {
       return { idString: keyhive.idString };
     });
 
-    expect(out.idString).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(out.idString).toMatch(/^0x[0-9a-f]{2624}$/);
   });
 
   test.describe("archive ingestion across keyhives", async () => {
@@ -515,8 +513,7 @@ test.describe("Keyhive", async () => {
     });
 
     test("can load archive after revoking a delegation", async ({ page }) => {
-      const testContactCardBytes = getTestContactCard();
-      const out = await page.evaluate(async (contactCardBytes) => {
+      const out = await page.evaluate(async () => {
         const {
           Keyhive,
           Signer,
@@ -528,6 +525,13 @@ test.describe("Keyhive", async () => {
           MemberedId,
         } = window.keyhive;
 
+        // Another identity's card as it arrives: bytes, read back and checked.
+        const other = await Keyhive.init(
+          Signer.memorySignerFromBytes(new Uint8Array(32).fill(7)),
+          CiphertextStore.newInMemory(),
+          () => {},
+        );
+        const contactCardBytes = (await other.contactCard()).toBytes();
         const testContactCard = ContactCard.fromBytes(new Uint8Array(contactCardBytes));
 
         const signer = await Signer.generate();
@@ -570,7 +574,7 @@ test.describe("Keyhive", async () => {
           loadSuccess,
           loadError,
         };
-      }, testContactCardBytes);
+      });
 
       if (!out.loadSuccess) {
         console.log(

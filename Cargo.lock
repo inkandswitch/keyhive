@@ -1097,6 +1097,7 @@ dependencies = [
  "wasm-tracing",
  "wasm_refgen",
  "web-sys",
+ "zeroize",
 ]
 
 [[package]]

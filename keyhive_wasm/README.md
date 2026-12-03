@@ -24,10 +24,17 @@ import {
   Signer,
 } from "@keyhive/keyhive";
 
-// A Signer holds the local Ed25519 key. `Signer.generate()` prefers a
-// non-extractable WebCrypto key and falls back to memory; use
-// `Signer.generateMemory()` to force an in-memory key (e.g. in tests).
+// A Signer holds the local ML-DSA-44 key. WebCrypto has no ML-DSA, so
+// signing happens in Wasm. `Signer.generate()` prefers a wrapped signer,
+// whose 32-byte seed is encrypted under a non-extractable WebCrypto
+// AES-256-GCM key and decrypted only while it signs, and falls back to
+// memory. `Signer.generateMemory()` forces an in-memory key (e.g. in tests).
 const signer = await Signer.generate();
+
+// Store a wrapped signer's parts (the CryptoKey survives IndexedDB) and load
+// them again later. The app does the storing.
+const parts = signer.wrappedParts(); // undefined for an in-memory signer
+const reloaded = await Signer.fromWrapped(parts.wrappingKey, parts.wrappedSeed);
 const store = CiphertextStore.newInMemory();
 const keyhive = await Keyhive.init(signer, store, console.log);
 
@@ -55,6 +62,13 @@ const delegation = await keyhive.addMember(
 ```
 
 `Keyhive` carries the operations: `generateGroup` / `generateDocument`, `addMember` / `revokeMember`, `tryEncrypt` / `tryDecrypt`, `reachableDocs`, `forcePcsUpdate`, and event ingestion for sync. `getDocument`, `getGroup`, `getIndividual` and `getPrincipal` return handles: `Document` and `Group` have `members` and `transitiveMembers`, `Document` adds `cgkaMembers`, and each has `toPrincipal`. See [`e2e/`](./e2e) for complete examples and `dist/index.d.ts` (after a build) for signatures.
+
+## Signer storage
+
+A wrapped signer's seed is ciphertext at rest under a key no script can read, so a dump of the app's storage yields neither. Each signature decrypts the seed, copies it into Wasm memory, overwrites the JavaScript buffer in the same task, signs, and wipes the seed and the expanded key.
+
+> [!WARNING]
+> Code running in your origin (XSS, a compromised dependency) can ask WebCrypto to decrypt the seed and take it. Wiping the JavaScript side is best effort: WebCrypto's own buffers and copies the engine made are out of reach. Running Keyhive in a dedicated Worker keeps the seed out of the page's memory, but not out of reach of code in the same origin.
 
 ## Building
 
