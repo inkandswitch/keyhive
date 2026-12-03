@@ -10,8 +10,11 @@
 //! across more than one core, such as reading public contexts;
 //! [`Keyhive::core`] reaches the core directly.
 //!
-//! The crates in [the dependency graph](#reexports) are re-exported, so this
-//! crate is the only dependency an application needs.
+//! This crate is the only dependency an application needs. The types
+//! `Keyhive`'s methods take and return are at the crate root ([`DocumentId`],
+//! [`Power`], [`ContactCard`], …), and their errors in [`error`]. Everything
+//! else is reached through the re-exported crates ([`keyline`],
+//! [`keyhive_crypto`], …), which are the versions `Keyhive` is built against.
 //!
 //! # Example
 //!
@@ -59,61 +62,76 @@ pub use keyhive_crypto;
 pub use keyline;
 pub use keyline_memory;
 
-use beekem::{keys::LeafKeyPair, operation::CgkaOperation, pcs_key::PcsKey};
-use dupe::Dupe;
-use future_form::{FutureForm, Sendable};
-use futures::lock::Mutex;
-use keyhive_codec::traits::{Decode, Encode};
-use keyhive_content::{
-    encrypted::EncryptedContent,
-    envelope::Envelope,
-    reference::ContentRef,
-    store::{
-        memory::MemoryCiphertextStore, CausalDecryptionError, CausalDecryptionState,
-        CiphertextStore, CiphertextStoreExt,
-    },
+pub use keyhive_content::{
+    encrypted::EncryptedContent, envelope::Envelope, reference::ContentRef,
+    store::CausalDecryptionState,
 };
-use keyhive_core::{
-    all_agent_events::{AllAgentEvents, EventDigest},
+pub use keyhive_core::{
     archive::Archive,
-    certificate::KeylineStorageError,
     contact_card::ContactCard,
     content::heads::ContentHeads,
-    error::not_found::NotFound,
     event::{static_event::StaticEvent, Event},
-    keyhive::{
-        CausalDecryptError, EncryptContentError, GenerateGroupError, KeyhiveCore,
-        ReceiveCertificateError, ReceiveCgkaOpError, ReceiveStaticEventError, TryFromArchiveError,
-    },
-    listener::{membership::MembershipListener, no_listener::NoListener},
     principal::{
-        active::ImportPrekeySecretsError,
-        document::{
-            id::DocumentId, AddMemberError, DecryptError, Document, EncryptError,
-            EncryptedContentWithUpdate, GenerateDocError,
-        },
-        group::{id::GroupId, Group, RevokeMemberError},
-        individual::{
-            id::IndividualId,
-            op::{add_key::AddKeyOp, rotate_key::RotateKeyOp},
-            Individual, IndividualState, ReceivePrekeyOpError,
-        },
+        document::{id::DocumentId, Document, EncryptedContentWithUpdate},
+        group::{id::GroupId, Group},
+        individual::{id::IndividualId, Individual, IndividualState},
         membered::id::MemberedId,
         Principal,
     },
     stats::Stats,
     update::{AddMemberUpdate, AddMembersUpdate, RevokeMemberUpdate},
 };
+pub use keyhive_crypto::{
+    identifier::Identifier, share_key::ShareKey, symmetric_key::SymmetricKey, verified::Verified,
+};
+pub use keyline::{delegation::Delegation, power::Power};
+
+/// The errors [`Keyhive`]'s methods return.
+pub mod error {
+    pub use keyhive_content::store::CausalDecryptionError;
+    pub use keyhive_core::{
+        certificate::KeylineStorageError,
+        error::not_found::NotFound,
+        keyhive::{
+            CausalDecryptError, EncryptContentError, GenerateGroupError, ReceiveCertificateError,
+            ReceiveCgkaOpError, ReceiveStaticEventError, TryFromArchiveError,
+        },
+        principal::{
+            active::ImportPrekeySecretsError,
+            document::{AddMemberError, DecryptError, EncryptError, GenerateDocError},
+            group::RevokeMemberError,
+            individual::ReceivePrekeyOpError,
+        },
+    };
+    pub use keyhive_crypto::verified::SignError;
+}
+
+use beekem::{keys::LeafKeyPair, operation::CgkaOperation, pcs_key::PcsKey};
+use dupe::Dupe;
+use error::{
+    AddMemberError, CausalDecryptError, CausalDecryptionError, DecryptError, EncryptContentError,
+    EncryptError, GenerateDocError, GenerateGroupError, ImportPrekeySecretsError,
+    KeylineStorageError, NotFound, ReceiveCertificateError, ReceiveCgkaOpError,
+    ReceivePrekeyOpError, ReceiveStaticEventError, RevokeMemberError, SignError,
+    TryFromArchiveError,
+};
+use future_form::{FutureForm, Sendable};
+use futures::lock::Mutex;
+use keyhive_codec::traits::{Decode, Encode};
+use keyhive_content::store::{memory::MemoryCiphertextStore, CiphertextStore, CiphertextStoreExt};
+use keyhive_core::{
+    all_agent_events::{AllAgentEvents, EventDigest},
+    keyhive::KeyhiveCore,
+    listener::{membership::MembershipListener, no_listener::NoListener},
+    principal::individual::op::{add_key::AddKeyOp, rotate_key::RotateKeyOp},
+};
 use keyhive_crypto::{
     bytes::Bytes,
     digest::Digest,
-    identifier::Identifier,
-    share_key::ShareKey,
     signer::{async_signer::AsyncSigner, memory::MemorySigner},
-    symmetric_key::SymmetricKey,
-    verified::{self, SignError, Verified},
+    verified,
 };
-use keyline::{certificate::Certificate, contract::Keyline, delegation::Delegation, power::Power};
+use keyline::{certificate::Certificate, contract::Keyline};
 use keyline_memory::MemoryKeyline;
 use nonempty::NonEmpty;
 use rand::{rand_core::UnwrapErr, rngs::SysRng};
