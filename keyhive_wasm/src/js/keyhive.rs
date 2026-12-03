@@ -389,7 +389,10 @@ impl JsKeyhive {
         access: &JsPower,
     ) -> Result<JsSignedDelegation, JsAddMemberError> {
         init_span!("JsKeyhive::add_member");
-        let res = self.0.add_member(to_add.0.dupe(), membered_id.0.dupe(), access.0).await?;
+        let res = self
+            .0
+            .add_member(to_add.0.dupe(), membered_id.0.dupe(), access.0)
+            .await?;
 
         Ok(JsSignedDelegation(res.delegation.signed().dupe()))
     }
@@ -435,7 +438,11 @@ impl JsKeyhive {
         init_span!("JsKeyhive::revoke_member");
         let res = self
             .0
-            .revoke_member(to_revoke.0.dupe(), retain_all_other_members, membered_id.0.dupe())
+            .revoke_member(
+                to_revoke.0.dupe(),
+                retain_all_other_members,
+                membered_id.0.dupe(),
+            )
             .await?;
 
         Ok(res
@@ -892,7 +899,10 @@ mod tests {
         #[allow(unused)]
         async fn test_length() {
             let bh = setup().await;
-            assert_eq!(bh.id().to_bytes().len(), 32);
+            assert_eq!(
+                bh.id().to_bytes().len(),
+                keyhive_crypto::identifier::Identifier::LEN
+            );
         }
     }
 

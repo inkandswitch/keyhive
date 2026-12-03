@@ -1,6 +1,6 @@
-use dupe::Dupe;
 use super::{document_id::JsDocumentId, group_id::JsGroupId};
 use crate::js::identifier::JsIdentifier;
+use dupe::Dupe;
 use keyhive_core::principal::membered::id::MemberedId;
 use keyhive_crypto::identifier::Identifier;
 use wasm_bindgen::prelude::*;

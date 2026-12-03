@@ -958,6 +958,7 @@ impl BeeKem {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::slice;
     use keyhive_crypto::digest::Digest;
     use rand::{rngs::StdRng, SeedableRng};
 
@@ -1017,10 +1018,14 @@ mod tests {
             .expect("the joiner was just added");
         resolve(
             &mut still_present,
-            &[joiner.clone()],
+            slice::from_ref(&joiner),
             &[(joiner.clone(), 3)],
         );
-        resolve(&mut already_gone, &[joiner.clone()], &[(joiner.clone(), 3)]);
+        resolve(
+            &mut already_gone,
+            slice::from_ref(&joiner),
+            &[(joiner.clone(), 3)],
+        );
         assert_eq!(
             still_present, already_gone,
             "a member added and removed in one batch resolved differently \
@@ -1039,7 +1044,7 @@ mod tests {
         placed_last.add_leaf(joiner.clone(), joiner_pk, origin(0));
         resolve(
             &mut placed_first,
-            &[joiner.clone()],
+            slice::from_ref(&joiner),
             &[(x.clone(), x_idx), (y.clone(), y_idx)],
         );
         resolve(&mut placed_last, &[joiner], &[(x, x_idx), (y, y_idx)]);

@@ -1,5 +1,5 @@
-use dupe::Dupe;
 use super::{change_id::JsChangeId, document_id::JsDocumentId, identifier::JsIdentifier};
+use dupe::Dupe;
 use keyhive_core::content::heads::ContentHeads;
 use keyhive_crypto::identifier::Identifier;
 use keyline::revocation::Revocation;

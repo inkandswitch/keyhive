@@ -180,8 +180,8 @@ async fn a_member_with_no_live_prekeys_is_delegated_but_not_added_to_the_cgka_gr
         add_key::AddKeyOp, rotate_key::RotateKeyOp, KeyOp,
     };
     use keyhive_crypto::{
-        identifier::Identifier, share_key::ShareSecretKey, signer::memory::MemorySigner,
-        verifiable::Verifiable, verified::Verified,
+        share_key::ShareSecretKey, signer::memory::MemorySigner, verifiable::Verifiable,
+        verified::Verified,
     };
 
     let mut ctx = TestContext::new().await;
@@ -204,7 +204,7 @@ async fn a_member_with_no_live_prekeys_is_delegated_but_not_added_to_the_cgka_gr
     ] {
         alice.receive_prekey_op(&op).await?;
     }
-    let carol_id = Identifier::try_from(carol.verifying_key())?;
+    let carol_id = carol.verifying_key();
     assert!(ctx
         .prekeys_of(&alice, carol_id.dupe().into())
         .await?

@@ -1,5 +1,5 @@
-use dupe::Dupe;
 use super::{identifier::JsIdentifier, power::JsPower};
+use dupe::Dupe;
 use keyhive_crypto::identifier::Identifier;
 use keyline::delegation::Delegation;
 use wasm_bindgen::prelude::*;

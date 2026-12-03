@@ -91,7 +91,7 @@ async fn a_forged_prekey_op_cannot_turn_a_group_into_an_individual() -> TestResu
 async fn a_prekey_op_carrying_a_small_order_key_is_refused() -> TestResult {
     let alice = make_simple_keyhive().await?;
     let signer = MemorySigner::generate(&mut UnwrapErr(SysRng));
-    let issuer = Identifier::try_from(signer.verifying_key())?;
+    let issuer = signer.verifying_key();
     // The u-coordinate 0 is a point of small order: a key agreement with it
     // gives a secret anyone can compute. The issuer genuinely signs it.
     let payload = vec![0; 32];
@@ -154,10 +154,7 @@ fn an_individual_decodes_only_from_one_issuers_operations() -> TestResult {
     let mut state = PrekeyState::new(add(&alice));
     state.insert_op(add(&alice));
     let individual = IndividualState::decode(&frames(&state))?;
-    assert_eq!(
-        Identifier::from(individual.id()),
-        Identifier::try_from(alice.verifying_key())?
-    );
+    assert_eq!(Identifier::from(individual.id()), alice.verifying_key());
     assert_eq!(individual.prekeys().len(), 2);
     assert_eq!(individual.encode().into_bytes(), frames(&state));
 

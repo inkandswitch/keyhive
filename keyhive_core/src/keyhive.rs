@@ -5571,7 +5571,7 @@ mod tests {
             },
         };
         let listing_bob = hive
-            .sign_cgka_op(remove.clone()(
+            .sign_cgka_op(remove(
                 heads,
                 BTreeSet::from([beekem::operation::RemovedMember {
                     id: beekem::id::MemberId::from(bob_id),

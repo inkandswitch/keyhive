@@ -1,5 +1,5 @@
-use dupe::Dupe;
 use super::{change_id::JsChangeId, document_id::JsDocumentId};
+use dupe::Dupe;
 use keyhive_codec::traits::{Decode, Encode};
 use keyhive_content::{encrypted::EncryptedContent, envelope::Envelope};
 use keyhive_crypto::symmetric_key::SymmetricKey;

@@ -439,10 +439,7 @@ mod tests {
     }
 
     fn doc() -> DocumentId {
-        DocumentId(
-            Identifier::try_from(MemorySigner::generate(&mut rand::rng()).verifying_key())
-                .expect("a generated key is a valid id"),
-        )
+        DocumentId(MemorySigner::generate(&mut rand::rng()).verifying_key())
     }
 
     #[test]

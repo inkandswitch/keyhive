@@ -1,8 +1,8 @@
-use dupe::Dupe;
 use super::{
     document_id::JsDocumentId, identifier::JsIdentifier, individual_id::JsIndividualId,
     keyhive::InnerKeyhive, principal::JsPrincipal, share_key::JsShareKey,
 };
+use dupe::Dupe;
 use keyhive_core::principal::individual::Individual;
 use wasm_bindgen::prelude::*;
 

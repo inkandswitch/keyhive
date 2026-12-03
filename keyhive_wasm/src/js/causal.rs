@@ -2,12 +2,12 @@
 //! and the traversal behind `Keyhive.tryCausalDecrypt` and
 //! `Keyhive.tryCausalDecryptFrom`.
 
-use dupe::Dupe;
 use super::{
     ancestor::JsAncestor, causal_decryption::JsCausalDecryption, change_id::JsChangeId,
     decrypt_failure::JsDecryptFailure, decrypted_content::JsDecryptedContent,
     document_id::JsDocumentId, keyhive::JsKeyhive,
 };
+use dupe::Dupe;
 use future_form::{FutureForm, Local};
 use keyhive_codec::traits::Decode;
 use keyhive_content::{

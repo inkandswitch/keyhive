@@ -1,10 +1,10 @@
 //! The direct members of a group or document, read from Keyline.
 
-use dupe::Dupe;
 use super::{
     capability::Capability, keyhive::InnerKeyhive, keyline_storage_error::JsKeylineStorageError,
     signed_delegation::JsSignedDelegation,
 };
+use dupe::Dupe;
 use keyhive_core::{certificate::decode_stored, principal::membered::id::MemberedId};
 use keyhive_crypto::identifier::Identifier;
 use keyline::delegation::Delegation;

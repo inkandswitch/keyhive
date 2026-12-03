@@ -1,5 +1,5 @@
-use dupe::Dupe;
 use super::{keyhive::InnerKeyhive, power::JsPower, principal::JsPrincipal};
+use dupe::Dupe;
 use keyhive_core::principal::individual::id::IndividualId;
 use keyhive_crypto::identifier::Identifier;
 use keyline::power::Power;
