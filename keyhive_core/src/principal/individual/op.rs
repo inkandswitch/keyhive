@@ -6,7 +6,6 @@ pub mod rotate_key;
 use self::{add_key::AddKeyOp, rotate_key::RotateKeyOp};
 use crate::util::content_addressed_map::{CaMap, ContentAddressed};
 use dupe::Dupe;
-use ed25519_dalek::{Signature, VerifyingKey};
 use keyhive_codec::{
     error::DecodeError,
     traits::{decode_exact, Decode, Encode, StreamDecode},
@@ -16,6 +15,7 @@ use keyhive_crypto::{
     identifier::Identifier,
     share_key::ShareKey,
     signable::Kind,
+    signature::Signature,
     verifiable::Verifiable,
     verified::{header, Signed, Verified, VerifyError},
 };
@@ -117,7 +117,7 @@ impl Dupe for KeyOp {
 }
 
 impl Verifiable for KeyOp {
-    fn verifying_key(&self) -> VerifyingKey {
+    fn verifying_key(&self) -> Identifier {
         match self {
             KeyOp::Add(add) => add.verifying_key(),
             KeyOp::Rotate(rot) => rot.verifying_key(),
@@ -339,7 +339,7 @@ mod tests {
     }
 
     fn fixtures() -> (MemorySigner, AddKeyOp, RotateKeyOp) {
-        let signer = MemorySigner::from(ed25519_dalek::SigningKey::from_bytes(&[7; 32]));
+        let signer = MemorySigner::from(keyhive_crypto::signer::SigningKey::from_seed(&[7; 32].into()));
         let mut rng = StdRng::seed_from_u64(7);
         let mut key = || ShareSecretKey::generate(&mut rng).share_key();
         let add = AddKeyOp { share_key: key() };
@@ -352,30 +352,37 @@ mod tests {
 
     /// Pins the frame of one add and one rotation signed by a fixed key: the
     /// `KH` tag, the kind (`P`, `T`), version 0, the issuer, the length, the
-    /// payload and the signature. Changing the codec, the kind or the version
-    /// must change this test on purpose.
+    /// payload and the signature. The layout is checked piece by piece and the
+    /// whole frame by its BLAKE3 hash (ML-DSA signing here is deterministic).
+    /// Changing the codec, the kind or the version must change this test on
+    /// purpose.
     #[test]
     fn known_answer() {
         let (signer, add, rotate) = fixtures();
         let add = Verified::sign_sync(&add, &signer).expect("signs");
         let rotate = Verified::sign_sync(&rotate, &signer).expect("signs");
-        assert_eq!(
-            hex(add.signed().encode().as_bytes()),
-            "4b485000ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea69\
-             1446d22c20414862f45ddcdf54660ce2951e78dd540fb5060ffe366887286325\
-             1bb0cf77588d981f5142a39189773693227dca627b81019a4c757f6bcab80b9c\
-             c8704537b5c588c0184b605c6f3d4c48cdd3868315f5861c4cd145083d40b2cb\
-             7fbc4ee809"
-        );
-        assert_eq!(
-            hex(rotate.signed().encode().as_bytes()),
-            "4b485400ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea69\
-             1446d22c40414862f45ddcdf54660ce2951e78dd540fb5060ffe366887286325\
-             1bb0cf7758547f19d4b013292048886978e9076fcc375719fb4247a7fe9edcdb\
-             560a26ba688b4bd82b65ca76644632734befd3afc71801d0cb7c1ddd40e7715a\
-             a2cb8094ce09699ed9d69614dc5aea6ab8963e93c2b12a6f60b06ed6fee1ad84\
-             dd11224209"
-        );
+        for (frame, kind, payload_len, digest) in [
+            (
+                add.signed().encode().into_bytes(),
+                b'P',
+                32,
+                "2b606f397e90756f560b48e69a6107bcd6fe0a34695fc19691ce29913628a302",
+            ),
+            (
+                rotate.signed().encode().into_bytes(),
+                b'T',
+                64,
+                "be78e5332a50ff71601374b91bbdbfb0627faf12f74e02e02689b1e5a2d355c7",
+            ),
+        ] {
+            let (head, rest) = frame.split_at(4);
+            assert_eq!(head, [b'K', b'H', kind, 0]);
+            let (issuer, rest) = rest.split_at(Identifier::LEN);
+            assert_eq!(issuer, signer.verifying_key().as_bytes());
+            assert_eq!(rest[0], payload_len, "a one-byte bijou64 length");
+            assert_eq!(rest.len(), 1 + usize::from(payload_len) + Signature::LEN);
+            assert_eq!(blake3::hash(&frame).to_hex().as_str(), digest);
+        }
     }
 
     #[test]
@@ -450,7 +457,7 @@ mod tests {
         let forged = SignedKeyOp::Add(Signed::new(
             op.issuer(),
             add.encode(),
-            Signature::from_bytes(&[0; 64]),
+            Signature::from_bytes([0; Signature::LEN]),
         ));
         let decoded = SignedKeyOp::decode(forged.encode().as_bytes()).expect("decodes");
         assert!(decoded.verify().is_err());

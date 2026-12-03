@@ -414,7 +414,6 @@ mod tests {
     use super::*;
     use crate::{application_secret::GroupSecret, encrypted::PredecessorRefs, padding::PaddedBody};
     use alloc::collections::BTreeMap;
-    use ed25519_dalek::SigningKey;
     use keyhive_crypto::share_key::ShareSecretKey;
     use rand::{rand_core::UnwrapErr, rngs::SysRng};
     use std::{
@@ -481,7 +480,7 @@ mod tests {
     #[tokio::test]
     async fn removing_a_ciphertext_returns_it_and_forgets_it() -> TestResult {
         let mut csprng = UnwrapErr(SysRng);
-        let doc_id = Identifier::from(&SigningKey::generate(&mut csprng));
+        let doc_id = Identifier::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng));
         let origin: Digest<GroupSecretOrigin> = [9u8; 32].into();
         let (one, _) = setup(
             "one".to_string(),
@@ -509,7 +508,7 @@ mod tests {
         test_utils::init_logging();
 
         let mut csprng = UnwrapErr(SysRng);
-        let doc_id = Identifier::from(&SigningKey::generate(&mut csprng));
+        let doc_id = Identifier::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng));
         let group_secret_origin_hash: Digest<GroupSecretOrigin> = Digest {
             raw: blake3::hash(b"PcsOp"),
             _phantom: PhantomData,
@@ -551,7 +550,7 @@ mod tests {
     #[tokio::test]
     async fn a_wrong_ancestor_key_in_an_envelope_does_not_decrypt_the_ancestor() -> TestResult {
         let mut csprng = UnwrapErr(SysRng);
-        let doc_id = Identifier::from(&SigningKey::generate(&mut csprng));
+        let doc_id = Identifier::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng));
         let origin: Digest<GroupSecretOrigin> = [9u8; 32].into();
         let (one_ref, two_ref) = ([0u8; 32], [1u8; 32]);
         let wrong_key = SymmetricKey::generate(&mut csprng);
@@ -597,7 +596,7 @@ mod tests {
     #[tokio::test]
     async fn a_causal_decrypt_from_known_keys_reads_each_start_or_reports_why_not() -> TestResult {
         let mut csprng = UnwrapErr(SysRng);
-        let doc_id = Identifier::from(&SigningKey::generate(&mut csprng));
+        let doc_id = Identifier::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng));
         let origin: Digest<GroupSecretOrigin> = [9u8; 32].into();
         let (parent_ref, read_ref, absent_ref, refused_ref) =
             ([0u8; 32], [1u8; 32], [2u8; 32], [3u8; 32]);
@@ -657,7 +656,7 @@ mod tests {
     #[tokio::test]
     async fn a_malformed_body_is_reported_as_malformed() -> TestResult {
         let mut csprng = UnwrapErr(SysRng);
-        let doc_id = Identifier::from(&SigningKey::generate(&mut csprng));
+        let doc_id = Identifier::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng));
         let group_secret: GroupSecret = ShareSecretKey::generate(&mut csprng).into();
         let origin: Digest<GroupSecretOrigin> = [9u8; 32].into();
         let (unpadded_ref, not_envelope_ref) = ([0u8; 32], [1u8; 32]);
@@ -713,7 +712,7 @@ mod tests {
     #[tokio::test]
     async fn a_causal_decrypt_from_known_keys_that_reads_every_start_is_ok() -> TestResult {
         let mut csprng = UnwrapErr(SysRng);
-        let doc_id = Identifier::from(&SigningKey::generate(&mut csprng));
+        let doc_id = Identifier::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng));
         let (only, only_key) = setup(
             "only".to_string(),
             [0u8; 32],
@@ -789,7 +788,7 @@ mod tests {
     async fn an_ancestor_that_cannot_be_fetched_is_kept_for_a_retry_and_its_block_read_once(
     ) -> TestResult {
         let mut csprng = UnwrapErr(SysRng);
-        let doc_id = Identifier::from(&SigningKey::generate(&mut csprng));
+        let doc_id = Identifier::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng));
         let (block_ref, unavailable_ref) = ([0u8; 32], [1u8; 32]);
         let key = SymmetricKey::generate(&mut csprng);
         let group_secret: GroupSecret = ShareSecretKey::generate(&mut csprng).into();

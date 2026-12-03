@@ -952,7 +952,6 @@ impl BeeKem {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ed25519_dalek::SigningKey;
     use keyhive_crypto::digest::Digest;
     use rand::{rngs::StdRng, SeedableRng};
 
@@ -973,7 +972,7 @@ mod tests {
         rng: &mut StdRng,
         sks: &mut ShareKeyMap,
     ) -> (MemberId, ShareKey) {
-        let id = MemberId::from(&SigningKey::generate(rng));
+        let id = MemberId::from(&keyhive_crypto::signer::generate_signing_key(rng));
         let sk = ShareSecretKey::generate(rng);
         let pk = sk.share_key();
         sks.insert(pk, sk);
@@ -1095,7 +1094,7 @@ mod tests {
     }
 
     fn one_member_tree(rng: &mut StdRng, sks: &mut ShareKeyMap) -> (BeeKem, MemberId) {
-        let doc_id = TreeId::from(&SigningKey::generate(rng));
+        let doc_id = TreeId::from(&keyhive_crypto::signer::generate_signing_key(rng));
         let (owner, owner_pk) = join_new_member_to_share_key_map(rng, sks);
         let mut tree = BeeKem::new(doc_id);
         tree.add_leaf(owner, owner_pk, origin(0));
@@ -1106,13 +1105,13 @@ mod tests {
     /// by the member at leaf 0 but not yet applied.
     fn seeded() -> (BeeKem, [MemberId; 4], PathChange) {
         fn member(rng: &mut StdRng) -> (MemberId, ShareKey, ShareSecretKey) {
-            let id = MemberId::from(&SigningKey::generate(rng));
+            let id = MemberId::from(&keyhive_crypto::signer::generate_signing_key(rng));
             let sk = ShareSecretKey::generate(rng);
             (id, sk.share_key(), sk)
         }
 
         let mut rng = StdRng::seed_from_u64(0);
-        let doc_id = TreeId::from(&SigningKey::generate(&mut rng));
+        let doc_id = TreeId::from(&keyhive_crypto::signer::generate_signing_key(&mut rng));
         let (owner, owner_pk, owner_sk) = member(&mut rng);
         let mut tree = BeeKem::new(doc_id);
         tree.add_leaf(owner, owner_pk, origin(0));

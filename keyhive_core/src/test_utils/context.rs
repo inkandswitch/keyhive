@@ -174,7 +174,6 @@ other_from!(
     CgkaError,
     CertificateError,
     KeylineStorageError<Infallible>,
-    keyhive_crypto::identifier::InvalidIdentifier,
     ReceiveCertificateError<Infallible>,
     ReceivePrekeyOpError,
     SigningError,

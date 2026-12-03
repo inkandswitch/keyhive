@@ -154,7 +154,7 @@ impl<W: Decode> Decode for Revocation<W> {
         let mut previous: Option<Identifier> = None;
         for _ in 0..count {
             let subject =
-                Identifier::decode_field(slice_at(bytes, at, Identifier::LEN)?, "retain subject")?;
+                Identifier::decode(slice_at(bytes, at, Identifier::LEN)?)?;
             if previous.is_some_and(|p| p >= subject) {
                 return Err(DecodeError::UnsortedKeys);
             }
@@ -267,7 +267,7 @@ mod tests {
         );
     }
 
-    const KNOWN_DIGEST: &str = "32de113d53e8397022058bc3ddf65d574cc92cbf0ca2687ed741b236dc7f07b7";
+    const KNOWN_DIGEST: &str = "4e7519406514d7a8dbf6de53102e0b2fe98c3dd44c16ecb0f53a9babfae4e54c";
 
     #[test]
     fn rejects_wrong_lengths() {

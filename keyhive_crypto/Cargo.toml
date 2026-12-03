@@ -12,12 +12,11 @@ rust-version.workspace = true
 [dependencies]
 blake3 = { workspace = true }
 chacha20poly1305 = { workspace = true }
-ed25519-dalek = { workspace = true, features = ["alloc", "rand_core", "zeroize"] }
 future_form = { workspace = true }
 futures = { workspace = true }
 keyhive_codec = { workspace = true }
+ml-dsa = { workspace = true }
 rand = { workspace = true }
-signature = { workspace = true }
 subtle = { workspace = true }
 tracing = { workspace = true, features = ["attributes"] }
 x25519-dalek = { workspace = true }
@@ -39,6 +38,7 @@ arbitrary = { workspace = true, optional = true }
 [dev-dependencies]
 arbitrary = { workspace = true }
 bolero = { workspace = true }
+# X25519 small-order tests in `share_key`, until BeeKEM moves to ML-KEM.
 curve25519-dalek = { workspace = true }
 keyhive_codec = { workspace = true, features = ["laws"] }
 rand = { workspace = true, features = ["sys_rng", "thread_rng"] }

@@ -195,7 +195,7 @@ mod tests {
     use super::*;
     use crate::{application_secret::GroupSecret, encrypted::PredecessorRefs, padding::MARKER};
     use alloc::vec;
-    use ed25519_dalek::SigningKey;
+    use keyhive_crypto::signer::SigningKey;
     use keyhive_crypto::share_key::ShareSecretKey;
 
     type Env = Envelope<[u8; 32], Vec<u8>>;
@@ -309,7 +309,7 @@ mod tests {
 
     fn encrypt(body: &PaddedBody) -> (Encrypted, SymmetricKey, Identifier) {
         let key = SymmetricKey::from([1; 32]);
-        let doc_id = Identifier::from(&SigningKey::from_bytes(&[2; 32]));
+        let doc_id = Identifier::from(&SigningKey::from_seed(&[2; 32].into()));
         let encrypted = EncryptedContent::encrypt(
             &key,
             doc_id,
@@ -331,7 +331,7 @@ mod tests {
         bolero::check!()
             .with_arbitrary::<(Vec<u8>, Vec<u8>, u8)>()
             .for_each(|(ancestor_refs, payload, last)| {
-                let doc_id = Identifier::from(&SigningKey::from_bytes(&[2; 32]));
+                let doc_id = Identifier::from(&SigningKey::from_seed(&[2; 32].into()));
                 let ancestors: Vec<_> = ancestor_refs
                     .iter()
                     .map(|&n| AncestorKey::new([n; 32], doc_id, SymmetricKey::from([n ^ 1; 32])))

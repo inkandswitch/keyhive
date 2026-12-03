@@ -20,13 +20,12 @@ use crate::{
     },
 };
 use dupe::Dupe;
-use ed25519_dalek::VerifyingKey;
 use future_form::FutureForm;
 use futures::{lock::Mutex, prelude::*};
 use keyhive_codec::{error::DecodeError, traits::Decode};
 use keyhive_content::reference::ContentRef;
 use keyhive_crypto::{
-    identifier::InvalidIdentifier,
+    identifier::Identifier,
     share_key::{ShareKey, ShareSecretKey},
     signer::async_signer::AsyncSigner,
     verifiable::Verifiable,
@@ -293,24 +292,20 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
         }
     }
 
-    /// Deserialize from storage. Fails if the signer's key is not a valid id.
-    pub fn from_archive(
-        archive: &ActiveArchive,
-        signer: S,
-        listener: L,
-    ) -> Result<Self, InvalidIdentifier> {
+    /// Deserialize from storage.
+    pub fn from_archive(archive: &ActiveArchive, signer: S, listener: L) -> Self {
         tracing::trace!(
             num_key_pairs = archive.key_pairs.len(),
             "loaded from archive"
         );
-        Ok(Self {
-            id: IndividualId::try_from(signer.verifying_key())?,
+        Self {
+            id: IndividualId::from(signer.verifying_key()),
             key_pairs: Arc::new(Mutex::new(archive.key_pairs.clone())),
             individual: Arc::new(Mutex::new(archive.individual.clone())),
             signer,
             listener,
             _phantom: PhantomData,
-        })
+        }
     }
 }
 
@@ -352,7 +347,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> fmt:
 impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Verifiable
     for Active<F, S, T, L>
 {
-    fn verifying_key(&self) -> VerifyingKey {
+    fn verifying_key(&self) -> Identifier {
         self.signer.verifying_key()
     }
 }

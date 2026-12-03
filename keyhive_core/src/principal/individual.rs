@@ -14,7 +14,6 @@ use crate::{
     transact::{fork::Fork, merge::Merge},
     util::content_addressed_map::CaMap,
 };
-use ed25519_dalek::VerifyingKey;
 use future_form::FutureForm;
 use id::IndividualId;
 use keyhive_codec::{
@@ -108,7 +107,7 @@ impl IndividualState {
             PrekeyState::generate::<F, _, _>(signer, NonZeroUsize::new(8).unwrap(), csprng).await?;
 
         Ok(Self {
-            id: IndividualId::try_from(signer.verifying_key())?,
+            id: IndividualId::from(signer.verifying_key()),
             prekeys: prekey_state.build(),
             prekey_state,
         })
@@ -278,7 +277,7 @@ impl Ord for IndividualState {
 }
 
 impl Verifiable for IndividualState {
-    fn verifying_key(&self) -> VerifyingKey {
+    fn verifying_key(&self) -> Identifier {
         self.id.verifying_key()
     }
 }

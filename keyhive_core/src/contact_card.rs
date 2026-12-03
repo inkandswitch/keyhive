@@ -3,14 +3,15 @@ use crate::principal::individual::{
     op::{KeyOp, SignedKeyOp},
     IndividualState,
 };
-use ed25519_dalek::{Signature, VerifyingKey};
 use keyhive_codec::{
     error::DecodeError,
     traits::{Decode, Encode},
 };
 use keyhive_crypto::{
     hex::{self, ToHexString},
+    identifier::Identifier,
     share_key::ShareKey,
+    signature::Signature,
     verifiable::Verifiable,
     verified::VerifyError,
 };
@@ -89,7 +90,7 @@ impl From<ContactCard> for IndividualState {
 }
 
 impl Verifiable for ContactCard {
-    fn verifying_key(&self) -> VerifyingKey {
+    fn verifying_key(&self) -> Identifier {
         self.0.verifying_key()
     }
 }

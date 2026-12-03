@@ -1,4 +1,4 @@
-use ed25519_dalek::SigningKey;
+use keyhive_crypto::signer::SigningKey;
 use keyhive_core::{
     content::heads::ContentHeads,
     event::{static_event::StaticEvent, Event},
@@ -28,7 +28,7 @@ async fn a_revocation_issued_by_an_outsider_does_not_deadlock_the_receiver() -> 
     alice.add_member(bob.id(), design_doc, Read).await?;
 
     // An outsider, holding no power over the document, delegates and revokes.
-    let outsider_key = SigningKey::from([9u8; 32]);
+    let outsider_key = SigningKey::from_seed(&[9u8; 32].into());
     let dlg = Verified::sign_sync(
         &Delegation::new(
             Identifier::from(bob.id()),

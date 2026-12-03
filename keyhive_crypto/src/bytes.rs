@@ -64,7 +64,7 @@ mod tests {
         identifier::Identifier,
         verified::{Signed, Verified, VerifyError},
     };
-    use ed25519_dalek::SigningKey;
+    use crate::signer::SigningKey;
     use keyhive_codec::encoded::Encoded;
 
     /// Stands in for any other kind: its decoder accepts whatever bytes it is
@@ -97,7 +97,7 @@ mod tests {
 
     #[test]
     fn signed_bytes_verify_and_read_back_from_their_frame() {
-        let key = SigningKey::from_bytes(&[1; 32]);
+        let key = SigningKey::from_seed(&[1; 32].into());
         let verified =
             Verified::sign_sync(&Bytes::from(&b"hello"[..]), &key).expect("a valid key signs");
         assert_eq!(verified.payload().as_slice(), b"hello");
@@ -118,7 +118,7 @@ mod tests {
         bolero::check!()
             .with_arbitrary::<Vec<u8>>()
             .for_each(|payload| {
-                let key = SigningKey::from_bytes(&[2; 32]);
+                let key = SigningKey::from_seed(&[2; 32].into());
                 let signed = Verified::sign_sync(&Bytes::from(payload.clone()), &key)
                     .expect("a valid key signs")
                     .signed()

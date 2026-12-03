@@ -211,7 +211,7 @@ mod tests {
     /// intact through the wire form and verification.
     #[test]
     fn rides_in_a_signed_revocation() {
-        use ed25519_dalek::SigningKey;
+        use keyhive_crypto::signer::SigningKey;
         use keyhive_crypto::{digest::Digest, identifier::Identifier, verified::Verified};
         use keyline::{
             certificate::{Certificate, VerifiedCertificate},
@@ -220,9 +220,9 @@ mod tests {
             revocation::Revocation,
         };
 
-        let key = SigningKey::from_bytes(&[7; 32]);
+        let key = SigningKey::from_seed(&[7; 32].into());
         let issuer = Identifier::from(&key);
-        let document = Identifier::from(&SigningKey::from_bytes(&[8; 32]));
+        let document = Identifier::from(&SigningKey::from_seed(&[8; 32].into()));
         let target = Delegation::new(document, document, Power::Read);
         let heads: ContentHeads<[u8; 32]> = [[3; 32], [4; 32]].into_iter().collect();
 

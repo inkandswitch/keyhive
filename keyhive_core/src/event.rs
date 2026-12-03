@@ -193,12 +193,11 @@ mod tests {
         id::{MemberId, TreeId},
         operation::CgkaChange,
     };
-    use ed25519_dalek::{SigningKey, VerifyingKey};
     use future_form::Sendable;
     use keyhive_content::{padding::PaddedBody, store::memory::MemoryCiphertextStore};
     use keyhive_crypto::{
-        identifier::Identifier, share_key::ShareKey, signer::memory::MemorySigner,
-        symmetric_key::SymmetricKey, verifiable::Verifiable, verified::Verified,
+        share_key::ShareKey, signer::memory::MemorySigner, symmetric_key::SymmetricKey,
+        verifiable::Verifiable, verified::Verified,
     };
     use keyline::power::Power;
     use rand::{rand_core::UnwrapErr, rngs::SysRng};
@@ -220,7 +219,7 @@ mod tests {
                 doc_id: TreeId::from(doc_id1),
                 predecessors: Default::default(),
                 change: CgkaChange::Add {
-                    added_id: MemberId::from(&SigningKey::generate(&mut csprng)),
+                    added_id: MemberId::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng)),
                     pk: ShareKey::generate(&mut csprng),
                     invitation: None,
                     key_proof: None,
@@ -247,7 +246,7 @@ mod tests {
                 doc_id: TreeId::from(doc_id1),
                 predecessors: Default::default(),
                 change: CgkaChange::Add {
-                    added_id: MemberId::from(&SigningKey::generate(&mut csprng)),
+                    added_id: MemberId::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng)),
                     pk: ShareKey::generate(&mut csprng),
                     invitation: None,
                     key_proof: None,
@@ -261,13 +260,10 @@ mod tests {
         let hash2 = cgka_op_2.digest();
         let hash3 = cgka_op_3.digest();
 
-        let id = |key: VerifyingKey| {
-            Identifier::try_from(key).expect("a generated key is a valid point")
-        };
         let delegation = Verified::sign_sync(
             &Delegation::new(
-                id(IndividualId::generate(&mut csprng).verifying_key()),
-                id(doc_id1.verifying_key()),
+                IndividualId::generate(&mut csprng).verifying_key(),
+                doc_id1.verifying_key(),
                 Power::Read,
             ),
             &signer,

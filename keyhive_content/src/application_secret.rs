@@ -224,7 +224,7 @@ mod tests {
     }
 
     fn doc(n: u8) -> Identifier {
-        Identifier::from(&ed25519_dalek::SigningKey::from_bytes(&[n; 32]))
+        Identifier::from(&keyhive_crypto::signer::SigningKey::from_seed(&[n; 32].into()))
     }
 
     fn ancestor(content_ref: u8, doc_id: Identifier) -> AncestorKey<[u8; 32]> {

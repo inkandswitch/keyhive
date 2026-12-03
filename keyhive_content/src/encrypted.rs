@@ -480,12 +480,12 @@ fn chunk_count(len: usize) -> Option<usize> {
 mod tests {
     use super::*;
     use alloc::vec;
-    use ed25519_dalek::SigningKey;
+    use keyhive_crypto::signer::SigningKey;
 
     type Content = EncryptedContent<Vec<u8>, [u8; 32]>;
 
     fn doc(n: u8) -> Identifier {
-        Identifier::from(&SigningKey::from_bytes(&[n; 32]))
+        Identifier::from(&SigningKey::from_seed(&[n; 32].into()))
     }
 
     fn key(n: u8) -> SymmetricKey {
@@ -725,7 +725,7 @@ mod tests {
         bolero::check!()
             .with_arbitrary::<(Vec<u8>, [u8; 32], [u8; 32])>()
             .for_each(|(plaintext, content_ref, doc_seed)| {
-                let doc = Identifier::from(&SigningKey::from_bytes(doc_seed));
+                let doc = Identifier::from(&SigningKey::from_seed(&(*doc_seed).into()));
                 let content: Content = EncryptedContent::encrypt(
                     &key(1),
                     doc,
@@ -770,7 +770,7 @@ mod tests {
         let content = encrypt(b"keyhive");
         assert_eq!(
             blake3::hash(content.encode().as_bytes()).to_hex().as_str(),
-            "1490e23b1965731687859d2eadea14cdebe0ce4edf330cd7ae0150cbf5d12a64"
+            "bd937597e37a6a854c40a1eb7d2c0e917d548a698c47f36bdd9312140d117a5a"
         );
         assert_eq!(
             PredecessorRefs::digest(&[[3u8; 32]]).raw.to_hex().as_str(),

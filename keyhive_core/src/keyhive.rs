@@ -62,7 +62,7 @@ use keyhive_content::{
 use keyhive_crypto::{
     bytes::Bytes,
     digest::Digest,
-    identifier::{Identifier, InvalidIdentifier},
+    identifier::Identifier,
     share_key::{ShareKey, ShareSecretKey},
     signable::Signable,
     signer::{async_signer::AsyncSigner, ephemeral::EphemeralSigner, SigningError},
@@ -3499,14 +3499,14 @@ where
         csprng: Arc<Mutex<R>>,
         authorize: bool,
     ) -> Result<Self, TryFromArchiveError<K::Error>> {
-        let signer_id = IndividualId::try_from(signer.verifying_key())?;
+        let signer_id = IndividualId::from(signer.verifying_key());
         if signer_id != archive.id() {
             return Err(TryFromArchiveError::NotTheSigner {
                 archive: archive.id(),
                 signer: signer_id,
             });
         }
-        let raw_active = Active::from_archive(&archive.active, signer, listener.clone())?;
+        let raw_active = Active::from_archive(&archive.active, signer, listener.clone());
 
         let mut individuals = HashMap::new();
         for indie in archive.individuals.values() {
@@ -4204,7 +4204,7 @@ impl<
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
     > Verifiable for Keyhive<F, S, T, P, C, L, R, K>
 {
-    fn verifying_key(&self) -> ed25519_dalek::VerifyingKey {
+    fn verifying_key(&self) -> Identifier {
         self.active.verifying_key()
     }
 }
@@ -4289,10 +4289,6 @@ impl<F: FutureForm, T: ContentRef, P, C: CiphertextStore<F, T, P>>
 /// Why an archive could not be loaded.
 #[derive(Debug, Error)]
 pub enum TryFromArchiveError<E: core::error::Error + 'static> {
-    /// The signer's key is not a valid id.
-    #[error("the signer's key is not a valid id: {0}")]
-    InvalidSigner(#[from] InvalidIdentifier),
-
     /// A certificate in it did not verify.
     #[error(transparent)]
     Certificate(#[from] VerifyError),
@@ -5654,7 +5650,7 @@ mod tests {
         let forged = StaticEvent::Delegated(verified::Signed::new(
             issuer,
             Delegation::new(issuer, issuer, Power::Read).encode(),
-            ed25519_dalek::Signature::from_bytes(&[0; 64]),
+            keyhive_crypto::signature::Signature::from_bytes([0; keyhive_crypto::signature::Signature::LEN]),
         ));
         archive.pending_events.extend([genuine.clone(), forged]);
 

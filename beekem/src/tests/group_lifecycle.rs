@@ -354,7 +354,7 @@ fn an_earlier_secret_that_was_not_recorded_is_found() {
 struct FailingSigner(MemorySigner);
 
 impl Verifiable for FailingSigner {
-    fn verifying_key(&self) -> ed25519_dalek::VerifyingKey {
+    fn verifying_key(&self) -> keyhive_crypto::identifier::Identifier {
         self.0.verifying_key()
     }
 }
@@ -363,10 +363,9 @@ impl AsyncSigner<Local> for FailingSigner {
     fn try_sign_bytes_async<'a>(
         &'a self,
         _payload_bytes: &'a [u8],
-    ) -> <Local as FutureForm>::Future<'a, Result<ed25519_dalek::Signature, SigningError>> {
-        Local::ready(Err(SigningError::SigningFailed(
-            ed25519_dalek::SignatureError::new(),
-        )))
+    ) -> <Local as FutureForm>::Future<'a, Result<keyhive_crypto::signature::Signature, SigningError>>
+    {
+        Local::ready(Err(SigningError::Unavailable))
     }
 }
 

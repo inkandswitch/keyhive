@@ -30,6 +30,9 @@ impl<'a> arbitrary::Arbitrary<'a> for ShareKey {
 }
 
 impl ShareKey {
+    /// Length of an X25519 public key, in bytes.
+    pub const LEN: usize = 32;
+
     #[instrument(skip_all)]
     pub fn generate<R: rand::CryptoRng>(csprng: &mut R) -> Self {
         Self(x25519_dalek::PublicKey::from(

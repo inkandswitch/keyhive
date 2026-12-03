@@ -1,9 +1,5 @@
 use dupe::Dupe;
-use ed25519_dalek::{SigningKey, VerifyingKey};
-use keyhive_crypto::{
-    identifier::{Identifier, InvalidIdentifier},
-    verifiable::Verifiable,
-};
+use keyhive_crypto::{identifier::Identifier, signer::SigningKey, verifiable::Verifiable};
 use std::fmt;
 
 /// A group identifier.
@@ -16,11 +12,11 @@ impl GroupId {
         Self(id)
     }
 
-    pub fn to_bytes(&self) -> [u8; 32] {
+    pub fn to_bytes(&self) -> [u8; Identifier::LEN] {
         self.0.to_bytes()
     }
 
-    pub fn as_bytes(&self) -> &[u8; 32] {
+    pub fn as_bytes(&self) -> &[u8; Identifier::LEN] {
         self.0.as_bytes()
     }
 
@@ -49,17 +45,9 @@ impl From<&SigningKey> for GroupId {
     }
 }
 
-impl TryFrom<VerifyingKey> for GroupId {
-    type Error = InvalidIdentifier;
-
-    fn try_from(key: VerifyingKey) -> Result<Self, InvalidIdentifier> {
-        Identifier::try_from(key).map(GroupId)
-    }
-}
-
 impl Verifiable for GroupId {
-    fn verifying_key(&self) -> VerifyingKey {
-        self.0.verifying_key()
+    fn verifying_key(&self) -> Identifier {
+        self.0
     }
 }
 

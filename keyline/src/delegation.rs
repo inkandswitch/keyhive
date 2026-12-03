@@ -113,8 +113,8 @@ impl Decode for Delegation {
         }
 
         let (ids, rest) = bytes.split_at(Identifier::LEN * 2);
-        let audience = Identifier::decode_field(&ids[..Identifier::LEN], "audience")?;
-        let subject = Identifier::decode_field(&ids[Identifier::LEN..], "subject")?;
+        let audience = Identifier::decode(&ids[..Identifier::LEN])?;
+        let subject = Identifier::decode(&ids[Identifier::LEN..])?;
         let power = Power::decode(&rest[..1])?;
 
         let citation = match rest[1] {
@@ -248,13 +248,16 @@ mod tests {
         let d = Delegation::new(id(2), id(3), Power::Edit);
         assert_eq!(
             hex(d.encode().as_bytes()),
-            "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\
-             ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1\
-             4500"
+            alloc::format!("{}{}4500", hex(id(2).as_bytes()), hex(id(3).as_bytes()))
+        );
+        assert_eq!(
+            hex(&id(2).as_bytes()[..32]),
+            "c95b0e20064e7dae9788b62cfd14619bdad987a08046bab6d4c83739965cf53b",
+            "ML-DSA-44 key generation from the seed [2; 32]"
         );
         assert_eq!(
             hex(Digest::of(&id(1), &d.encode()).as_slice()),
-            "e1ee04162147ce5f19a3c1635496c7eb22cd9b4ef9430b266973ad6535416145"
+            "e7db6c03c74cdf9cf9a213ca8b1d0da1a1a120014f1d57cf5fbc360a5acc1136"
         );
     }
 }

@@ -569,7 +569,7 @@ async fn an_operation_in_the_graph_is_skipped_whatever_signature_it_carries() ->
     let resigned = Signed::new(
         known.issuer(),
         known.signed().encoded().clone(),
-        ed25519_dalek::Signature::from_bytes(&[7; 64]),
+        keyhive_crypto::signature::Signature::from_bytes([7; keyhive_crypto::signature::Signature::LEN]),
     );
     assert_eq!(resigned.digest(), known.digest());
 
@@ -1132,7 +1132,7 @@ impl RationedSigner {
 }
 
 impl Verifiable for RationedSigner {
-    fn verifying_key(&self) -> ed25519_dalek::VerifyingKey {
+    fn verifying_key(&self) -> keyhive_crypto::identifier::Identifier {
         self.inner.verifying_key()
     }
 }
@@ -1141,15 +1141,14 @@ impl AsyncSigner<Sendable> for RationedSigner {
     fn try_sign_bytes_async<'a>(
         &'a self,
         payload_bytes: &'a [u8],
-    ) -> <Sendable as FutureForm>::Future<'a, Result<ed25519_dalek::Signature, SigningError>> {
+    ) -> <Sendable as FutureForm>::Future<'a, Result<keyhive_crypto::signature::Signature, SigningError>>
+    {
         let allowed = self
             .allowed
             .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
         Sendable::ready(match allowed {
             Ok(_) => self.inner.try_sign_bytes_sync(payload_bytes),
-            Err(_) => Err(SigningError::SigningFailed(
-                ed25519_dalek::SignatureError::new(),
-            )),
+            Err(_) => Err(SigningError::Unavailable),
         })
     }
 }
@@ -1516,7 +1515,7 @@ async fn a_forged_copy_of_a_pending_event_never_displaces_it() -> TestResult {
     let forged = Signed::new(
         genuine.issuer(),
         genuine.encoded().clone(),
-        ed25519_dalek::Signature::from_bytes(&[0; 64]),
+        keyhive_crypto::signature::Signature::from_bytes([0; keyhive_crypto::signature::Signature::LEN]),
     );
     let event = |op| StaticEvent::CgkaOperation(Box::new(op));
     let expected = vec![Arc::new(event(genuine.clone()))];

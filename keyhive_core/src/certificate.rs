@@ -1,11 +1,11 @@
 //! Keyline certificates in `keyhive_core`: signing root edges, finding the
 //! routes certificates open, and the errors membership writes share.
 
-use ed25519_dalek::{Signature, VerifyingKey};
 use future_form::FutureForm;
 use keyhive_codec::{error::DecodeError, traits::Decode};
 use keyhive_crypto::{
     identifier::Identifier,
+    signature::Signature,
     signer::{sync_signer::SyncSignerBasic, SigningError},
     verifiable::Verifiable,
     verified::{SignError, Signed, Verified},
@@ -285,8 +285,8 @@ impl SyncSignerBasic for Ephemeral<'_> {
 }
 
 impl Verifiable for Ephemeral<'_> {
-    fn verifying_key(&self) -> VerifyingKey {
-        self.subject.verifying_key()
+    fn verifying_key(&self) -> Identifier {
+        self.subject
     }
 }
 
@@ -343,7 +343,7 @@ impl<E: core::error::Error + 'static> KeylineStorageError<E> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ed25519_dalek::SigningKey;
+    use keyhive_crypto::signer::SigningKey;
     use future_form::Sendable;
     use keyhive_crypto::digest::Digest;
     use keyline::{
@@ -358,9 +358,9 @@ mod tests {
     /// audience, and verify.
     #[test]
     fn root_edges_are_admin_from_the_subject() {
-        let subject = SigningKey::from_bytes(&[1; 32]);
+        let subject = SigningKey::from_seed(&[1; 32].into());
         let creators: Vec<Identifier> = [[2; 32], [3; 32]]
-            .map(|seed| Identifier::from(&SigningKey::from_bytes(&seed)))
+            .map(|seed| Identifier::from(&SigningKey::from_seed(&seed.into())))
             .into();
         let edges = root_edges(&subject, Identifier::from(&subject), creators.clone())
             .expect("valid keys sign");
@@ -567,7 +567,7 @@ mod tests {
         let garbage: Signed<Delegation> = Signed::new(
             id(1),
             Encoded::from_bytes_unchecked(vec![0xff; 3]),
-            Signature::from_bytes(&[0; 64]),
+            Signature::from_bytes([0; Signature::LEN]),
         );
         let result = decode_stored::<Delegation, std::convert::Infallible>(&garbage);
         assert!(

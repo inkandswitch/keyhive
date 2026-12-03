@@ -11,6 +11,7 @@ use keyhive_codec::{
 };
 use keyhive_crypto::{
     context::Context,
+    identifier::Identifier,
     share_key::{ShareKey, ShareSecretKey},
     symmetric_key::SymmetricKey,
 };
@@ -179,13 +180,22 @@ impl<T: Sealable> PairedKey<T> {
 
 /// `tree_id ‖ encrypter_pk ‖ paired_pk`, the associated data a node secret is
 /// sealed under.
-fn node_secret_aad(doc_id: TreeId, encrypter_pk: &ShareKey, paired_pk: &ShareKey) -> [u8; 96] {
-    let mut aad = [0; 96];
-    aad[..32].copy_from_slice(doc_id.as_bytes());
-    aad[32..64].copy_from_slice(encrypter_pk.as_bytes());
-    aad[64..].copy_from_slice(paired_pk.as_bytes());
+fn node_secret_aad(
+    doc_id: TreeId,
+    encrypter_pk: &ShareKey,
+    paired_pk: &ShareKey,
+) -> [u8; NODE_SECRET_AAD_LEN] {
+    const PK: usize = ShareKey::LEN;
+    let mut aad = [0; NODE_SECRET_AAD_LEN];
+    let (tree, keys) = aad.split_at_mut(Identifier::LEN);
+    tree.copy_from_slice(doc_id.as_bytes());
+    keys[..PK].copy_from_slice(encrypter_pk.as_bytes());
+    keys[PK..].copy_from_slice(paired_pk.as_bytes());
     aad
 }
+
+/// [`node_secret_aad`]'s length: a tree id and two share keys.
+const NODE_SECRET_AAD_LEN: usize = Identifier::LEN + 2 * ShareKey::LEN;
 
 /// Up to a few blocks of arbitrary sealed bytes, never shorter than a nonce
 /// and a tag, so that every value has an encoding that decodes.
@@ -274,12 +284,12 @@ mod tests {
     use super::*;
     #[cfg(feature = "std")]
     use core::hash::{Hash, Hasher};
-    use ed25519_dalek::SigningKey;
+    use keyhive_crypto::signer::SigningKey;
     #[cfg(feature = "std")]
     use std::collections::hash_map::DefaultHasher;
 
     fn doc(n: u8) -> TreeId {
-        TreeId::from(&SigningKey::from_bytes(&[n; 32]))
+        TreeId::from(&SigningKey::from_seed(&[n; 32].into()))
     }
 
     fn share_sk(n: u8) -> ShareSecretKey {

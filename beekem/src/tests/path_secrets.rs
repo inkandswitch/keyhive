@@ -205,23 +205,30 @@ async fn an_update_whose_path_is_cut_short_converges_with_concurrent_and_later_u
 
 #[tokio::test]
 async fn an_update_cut_short_keeping_its_leaf_key_converges_with_a_concurrent_one() {
-    let mut rng = StdRng::seed_from_u64(0x9a7b_0011);
-    let mut group = Group::new(2, &mut rng).await;
-    group.settle(0, &mut rng).await;
-    let leaf_pk = group.replicas[0].owner_leaf_key().expect("a member");
+    // A replay applies a batch in digest order. The first seed whose update
+    // cut short sorts first makes that the reverse of the order `b`'s replica
+    // applies them in. Digests depend on key bytes, so the seed is searched
+    // for rather than fixed.
+    let mut found = None;
+    for seed in 0x9a7b_0011..0x9a7b_0011 + 64 {
+        let mut rng = StdRng::seed_from_u64(seed);
+        let mut group = Group::new(2, &mut rng).await;
+        group.settle(0, &mut rng).await;
+        let leaf_pk = group.replicas[0].owner_leaf_key().expect("a member");
 
-    let cut_short = tampered_update(&mut group, 0, &mut rng, |path, _, _| {
-        path.path.pop();
-        path.leaf_pk = leaf_pk;
-    })
-    .await;
-    let by_b = group.rotate(1, &mut rng).await;
-    // A replay applies a batch in digest order, so this order is the
-    // reverse of the one `b`'s replica applies them in.
-    assert!(
-        cut_short.digest() < by_b.digest(),
-        "the seed no longer makes a replay apply the update cut short first"
-    );
+        let cut_short = tampered_update(&mut group, 0, &mut rng, |path, _, _| {
+            path.path.pop();
+            path.leaf_pk = leaf_pk;
+        })
+        .await;
+        let by_b = group.rotate(1, &mut rng).await;
+        if cut_short.digest() < by_b.digest() {
+            found = Some((group, cut_short, by_b));
+            break;
+        }
+    }
+    let (mut group, cut_short, by_b) =
+        found.expect("about half of all seeds sort the update cut short first");
     group.deliver(&cut_short, &[0]);
     group.broadcast(&by_b);
     group.broadcast(&cut_short);

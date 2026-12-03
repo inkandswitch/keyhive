@@ -2,7 +2,7 @@
 //! issuer, the first one for an identifier included, whichever way it
 //! arrives: as an event, in a contact card, or in an archive.
 
-use ed25519_dalek::Signature;
+use keyhive_crypto::signature::Signature;
 use keyhive_codec::{
     encoded::Encoded,
     prefixed::encode_list,
@@ -38,7 +38,7 @@ fn forged_add(victim: Identifier) -> Signed<AddKeyOp> {
     let op = AddKeyOp {
         share_key: ShareSecretKey::generate(&mut UnwrapErr(SysRng)).share_key(),
     };
-    Signed::new(victim, op.encode(), Signature::from_bytes(&[0; 64]))
+    Signed::new(victim, op.encode(), Signature::from_bytes([0; Signature::LEN]))
 }
 
 fn add(signer: &MemorySigner) -> KeyOp {

@@ -1,18 +1,13 @@
 //! Identity newtypes for BeeKEM tree members and documents.
 //!
-//! Both wrap a validated [`Identifier`]: a canonical Ed25519 verifying key
-//! outside the small-order subgroup.
+//! Both wrap an [`Identifier`]: an ML-DSA-44 verifying key.
 
 use core::fmt;
-use ed25519_dalek::{SigningKey, VerifyingKey};
 use keyhive_codec::{
     error::DecodeError,
     traits::{decode_exact, Decode, Encode, StreamDecode},
 };
-use keyhive_crypto::{
-    identifier::{Identifier, InvalidIdentifier},
-    verifiable::Verifiable,
-};
+use keyhive_crypto::{identifier::Identifier, signer::SigningKey, verifiable::Verifiable};
 
 /// A group member: the individual at a leaf of the tree.
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -24,11 +19,11 @@ impl MemberId {
         self.0
     }
 
-    pub fn to_bytes(&self) -> [u8; 32] {
+    pub fn to_bytes(&self) -> [u8; Identifier::LEN] {
         self.0.to_bytes()
     }
 
-    pub fn as_bytes(&self) -> &[u8; 32] {
+    pub fn as_bytes(&self) -> &[u8; Identifier::LEN] {
         self.0.as_bytes()
     }
 
@@ -53,8 +48,8 @@ impl fmt::Display for MemberId {
 }
 
 impl Verifiable for MemberId {
-    fn verifying_key(&self) -> VerifyingKey {
-        self.0.verifying_key()
+    fn verifying_key(&self) -> Identifier {
+        self.0
     }
 }
 
@@ -70,24 +65,9 @@ impl From<MemberId> for Identifier {
     }
 }
 
-/// A signing key's verifying key is always a valid [`Identifier`].
 impl From<&SigningKey> for MemberId {
     fn from(key: &SigningKey) -> Self {
         Self(Identifier::from(key))
-    }
-}
-
-impl TryFrom<VerifyingKey> for MemberId {
-    type Error = InvalidIdentifier;
-
-    fn try_from(key: VerifyingKey) -> Result<Self, InvalidIdentifier> {
-        Identifier::try_from(key).map(Self)
-    }
-}
-
-impl From<MemberId> for VerifyingKey {
-    fn from(member: MemberId) -> Self {
-        member.0.verifying_key()
     }
 }
 
@@ -105,19 +85,14 @@ impl Decode for MemberId {
 
 impl StreamDecode for MemberId {
     fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), DecodeError> {
-        let (id, rest) = Identifier::decode_next(bytes).map_err(|e| match e {
-            DecodeError::InvalidField(_) => DecodeError::InvalidField("member_id"),
-            other => other,
-        })?;
-        Ok((Self(id), rest))
+        Identifier::decode_next(bytes).map(|(id, rest)| (Self(id), rest))
     }
 }
 
 #[cfg(any(test, feature = "arbitrary"))]
 impl<'a> arbitrary::Arbitrary<'a> for MemberId {
     fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
-        let seed: [u8; 32] = u.arbitrary()?;
-        Ok(Self::from(&SigningKey::from_bytes(&seed)))
+        u.arbitrary().map(Self)
     }
 }
 
@@ -131,11 +106,11 @@ impl TreeId {
         self.0
     }
 
-    pub fn to_bytes(&self) -> [u8; 32] {
+    pub fn to_bytes(&self) -> [u8; Identifier::LEN] {
         self.0.to_bytes()
     }
 
-    pub fn as_bytes(&self) -> &[u8; 32] {
+    pub fn as_bytes(&self) -> &[u8; Identifier::LEN] {
         self.0.as_bytes()
     }
 
@@ -160,8 +135,8 @@ impl fmt::Display for TreeId {
 }
 
 impl Verifiable for TreeId {
-    fn verifying_key(&self) -> VerifyingKey {
-        self.0.verifying_key()
+    fn verifying_key(&self) -> Identifier {
+        self.0
     }
 }
 
@@ -177,24 +152,9 @@ impl From<TreeId> for Identifier {
     }
 }
 
-/// A signing key's verifying key is always a valid [`Identifier`].
 impl From<&SigningKey> for TreeId {
     fn from(key: &SigningKey) -> Self {
         Self(Identifier::from(key))
-    }
-}
-
-impl TryFrom<VerifyingKey> for TreeId {
-    type Error = InvalidIdentifier;
-
-    fn try_from(key: VerifyingKey) -> Result<Self, InvalidIdentifier> {
-        Identifier::try_from(key).map(Self)
-    }
-}
-
-impl From<TreeId> for VerifyingKey {
-    fn from(tree: TreeId) -> Self {
-        tree.0.verifying_key()
     }
 }
 
@@ -212,19 +172,14 @@ impl Decode for TreeId {
 
 impl StreamDecode for TreeId {
     fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), DecodeError> {
-        let (id, rest) = Identifier::decode_next(bytes).map_err(|e| match e {
-            DecodeError::InvalidField(_) => DecodeError::InvalidField("tree_id"),
-            other => other,
-        })?;
-        Ok((Self(id), rest))
+        Identifier::decode_next(bytes).map(|(id, rest)| (Self(id), rest))
     }
 }
 
 #[cfg(any(test, feature = "arbitrary"))]
 impl<'a> arbitrary::Arbitrary<'a> for TreeId {
     fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
-        let seed: [u8; 32] = u.arbitrary()?;
-        Ok(Self::from(&SigningKey::from_bytes(&seed)))
+        u.arbitrary().map(Self)
     }
 }
 
@@ -243,31 +198,22 @@ mod tests {
     }
 
     /// A key comes back out as it went in, through `verifying_key` and
-    /// through the conversion, for members and trees alike.
+    /// through the conversions, for members and trees alike.
     #[test]
     fn keys_round_trip() {
         bolero::check!().with_type::<[u8; 32]>().for_each(|seed| {
-            let key = SigningKey::from_bytes(seed);
-            let vk = key.verifying_key();
+            let key = SigningKey::from_seed(&(*seed).into());
+            let id = Identifier::from(&key);
 
             let member = MemberId::from(&key);
-            assert_eq!(member.verifying_key(), vk);
-            assert_eq!(VerifyingKey::from(member), vk);
-            assert_eq!(MemberId::try_from(vk), Ok(member));
+            assert_eq!(member.verifying_key(), id);
+            assert_eq!(Identifier::from(member), id);
+            assert_eq!(MemberId::from(id), member);
 
             let tree = TreeId::from(&key);
-            assert_eq!(tree.verifying_key(), vk);
-            assert_eq!(VerifyingKey::from(tree), vk);
-            assert_eq!(TreeId::try_from(vk), Ok(tree));
+            assert_eq!(tree.verifying_key(), id);
+            assert_eq!(Identifier::from(tree), id);
+            assert_eq!(TreeId::from(id), tree);
         });
-    }
-
-    #[test]
-    fn a_small_order_key_is_not_a_member() {
-        use curve25519_dalek::constants::EIGHT_TORSION;
-        let weak = VerifyingKey::from_bytes(&EIGHT_TORSION[1].compress().to_bytes())
-            .expect("a small-order point decompresses");
-        assert_eq!(MemberId::try_from(weak), Err(InvalidIdentifier::SmallOrder));
-        assert_eq!(TreeId::try_from(weak), Err(InvalidIdentifier::SmallOrder));
     }
 }

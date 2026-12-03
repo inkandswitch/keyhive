@@ -375,10 +375,10 @@ impl ImplicitRemovesProtocol for KeylineImplicitRemovesProtocol {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ed25519_dalek::SigningKey;
+    use keyhive_crypto::signer::SigningKey;
 
     fn id(n: u8) -> Identifier {
-        Identifier::from(&SigningKey::from([n; 32]))
+        Identifier::from(&SigningKey::from_seed(&[n; 32].into()))
     }
 
     fn key(set: u8) -> MembersKey {

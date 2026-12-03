@@ -14,7 +14,7 @@ use crate::{
     treemath::TreeNodeIndex,
 };
 use alloc::{collections::BTreeMap, vec::Vec};
-use ed25519_dalek::SigningKey;
+use keyhive_crypto::signer::SigningKey;
 use keyhive_codec::{
     error::DecodeError,
     laws::{canonical_near, round_trip, stream},
@@ -33,7 +33,7 @@ fn key(n: u8) -> ShareKey {
 fn sealed(n: u8) -> EncryptedSecret<ShareSecretKey> {
     let mut rng = StdRng::seed_from_u64(u64::from(n) + 1000);
     encrypt_secret(
-        TreeId::from(&SigningKey::from_bytes(&[n; 32])),
+        TreeId::from(&SigningKey::from_seed(&[n; 32].into())),
         &ShareSecretKey::generate(&mut rng),
         &ShareSecretKey::generate(&mut rng),
         &key(n),
@@ -159,11 +159,11 @@ mod layout {
     use keyhive_crypto::digest::Digest;
 
     pub(super) fn doc() -> TreeId {
-        TreeId::from(&SigningKey::from_bytes(&[1; 32]))
+        TreeId::from(&SigningKey::from_seed(&[1; 32].into()))
     }
 
     pub(super) fn member() -> MemberId {
-        MemberId::from(&SigningKey::from_bytes(&[2; 32]))
+        MemberId::from(&SigningKey::from_seed(&[2; 32].into()))
     }
 
     pub(super) fn share_key(n: u8) -> ShareKey {
