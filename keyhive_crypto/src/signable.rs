@@ -56,7 +56,7 @@ impl Kind {
     /// A change to a BeeKEM tree: an add, a remove or an update.
     pub const CGKA_OPERATION: Kind = Kind(b'C');
 
-    /// A share key (`X` for key exchange): hashed to name the key a secret
+    /// A share key (`X`, for key encapsulation): hashed to name the key a secret
     /// is sealed to, never signed or sent on its own.
     pub const SHARE_KEY: Kind = Kind(b'X');
 

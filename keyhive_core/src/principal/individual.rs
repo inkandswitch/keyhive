@@ -14,7 +14,7 @@ use crate::{
     transact::{fork::Fork, merge::Merge},
     util::content_addressed_map::CaMap,
 };
-use dupe::Dupe;
+use dupe::{Dupe, OptionDupedExt};
 use future_form::FutureForm;
 use id::IndividualId;
 use keyhive_codec::{
@@ -350,7 +350,7 @@ where
             return self.keyhive.active().pick_prekey(doc).await;
         }
         let state = self.keyhive.individual_state(self.id.dupe()).await?;
-        let prekey = state.lock().await.pick_prekey(doc).copied();
+        let prekey = state.lock().await.pick_prekey(doc).duped();
         prekey
     }
 
@@ -494,7 +494,7 @@ mod tests {
         let signer = MemorySigner::generate(&mut rand::rng());
         let keys: Vec<ShareKey> = (0..12).map(|_| key()).collect();
         let build = |order: &[usize]| {
-            let mut ops = order.iter().map(|&i| add(&signer, keys[i]));
+            let mut ops = order.iter().map(|&i| add(&signer, keys[i].dupe()));
             let mut individual = IndividualState::new(ops.next().expect("nonempty"));
             for op in ops {
                 individual.receive_prekey_op(op).expect("same issuer");
@@ -515,7 +515,12 @@ mod tests {
         let signer = MemorySigner::generate(&mut rand::rng());
         let individual = with_prekeys(&signer, 8);
         let picked: BTreeSet<ShareKey> = (0..200)
-            .map(|_| *individual.pick_prekey(doc()).expect("it has prekeys"))
+            .map(|_| {
+                individual
+                    .pick_prekey(doc())
+                    .expect("it has prekeys")
+                    .dupe()
+            })
             .collect();
         // Missing one of 8 keys in 200 uniform picks has probability below 1e-10.
         assert_eq!(picked.len(), 8);
@@ -528,10 +533,10 @@ mod tests {
         let alice = MemorySigner::generate(&mut rand::rng());
         let mallory = MemorySigner::generate(&mut rand::rng());
         let (a, b) = (key(), key());
-        let mut ours = IndividualState::new(add(&alice, a));
+        let mut ours = IndividualState::new(add(&alice, a.dupe()));
 
-        ours.merge(IndividualState::new(add(&alice, b)));
-        assert_eq!(ours.prekeys(), &HashSet::from([a, b]));
+        ours.merge(IndividualState::new(add(&alice, b.dupe())));
+        assert_eq!(ours.prekeys(), &HashSet::from([a.dupe(), b.dupe()]));
 
         ours.merge(IndividualState::new(add(&mallory, key())));
         assert_eq!(ours.prekeys(), &HashSet::from([a, b]));
@@ -547,9 +552,9 @@ mod tests {
     fn an_individual_with_no_live_prekeys_has_none_to_pick() {
         let signer = MemorySigner::generate(&mut rand::rng());
         let (a, b) = (key(), key());
-        let mut individual = IndividualState::new(add(&signer, a));
+        let mut individual = IndividualState::new(add(&signer, a.dupe()));
         individual
-            .receive_prekey_op(rotate(&signer, a, b))
+            .receive_prekey_op(rotate(&signer, a.dupe(), b.dupe()))
             .expect("same issuer");
         individual
             .receive_prekey_op(rotate(&signer, b, a))

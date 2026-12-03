@@ -10,7 +10,7 @@ _Keyline_ is the design, `keyline` is the crate, and `Keyline` is the trait.
 
 | `keyline` knows                    | `keyline` does not know                        |
 |------------------------------------|------------------------------------------------|
-| `Identifier` (a verifying key)     | prekeys, `ShareKey`, any X25519 material       |
+| `Identifier` (a verifying key)     | prekeys, `ShareKey`, any ML-KEM material       |
 | `Delegation`, `Revocation`         | BeeKEM, CGKA operations, key rotation          |
 | `Power`                            | the difference between a document and a group  |
 | the certificate set and its digest | content references, `after_content`, causality |

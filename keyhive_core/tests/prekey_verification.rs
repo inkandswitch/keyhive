@@ -88,13 +88,18 @@ async fn a_forged_prekey_op_cannot_turn_a_group_into_an_individual() -> TestResu
 }
 
 #[tokio::test]
-async fn a_prekey_op_carrying_a_small_order_key_is_refused() -> TestResult {
+async fn a_prekey_op_carrying_a_malformed_key_is_refused() -> TestResult {
     let alice = make_simple_keyhive().await?;
     let signer = MemorySigner::generate(&mut UnwrapErr(SysRng));
     let issuer = signer.verifying_key();
-    // The u-coordinate 0 is a point of small order: a key agreement with it
-    // gives a secret anyone can compute. The issuer genuinely signs it.
-    let payload = vec![0; 32];
+    // A full-length key whose first 12-bit coefficient is 4095, at or above
+    // q: outside FIPS 203's encoding, so decoding refuses it. The issuer
+    // genuinely signs it.
+    let mut payload = ShareSecretKey::generate(&mut UnwrapErr(SysRng))
+        .share_key()
+        .as_bytes()
+        .to_vec();
+    payload[..3].copy_from_slice(&[0xff; 3]);
     let signature = signer.try_sign_bytes_sync_basic(&message::<AddKeyOp>(&issuer, &payload))?;
     let signed = Signed::new(
         issuer.dupe(),

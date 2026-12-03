@@ -10,9 +10,9 @@ use keyhive_crypto::{
 
 /// Add a new key to the prekeys.
 ///
-/// Encoded as its share key (32 bytes), and signed under
+/// Encoded as its share key (1184 bytes), and signed under
 /// [`Kind::ADD_KEY`].
-#[derive(Debug, Clone, Copy, Dupe, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Dupe, PartialEq, Eq, Hash)]
 #[cfg_attr(any(test, feature = "arbitrary"), derive(arbitrary::Arbitrary))]
 pub struct AddKeyOp {
     /// The key to add.

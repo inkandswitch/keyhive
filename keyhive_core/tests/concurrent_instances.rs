@@ -1,13 +1,12 @@
 //! Two instances of one keyhive identity.
 
 use beekem::{
-    encrypted::encrypt_secret,
+    encrypted::SealedSecret,
     id::TreeId,
     operation::{CgkaChange, CgkaOperation},
     predecessors::Predecessors,
     secret_store::PathNode,
     tree::PathChange,
-    treemath::{LeafNodeIndex, TreeNodeIndex},
 };
 use dupe::Dupe;
 use keyhive_core::{
@@ -85,19 +84,21 @@ async fn a_forged_leaf_key_still_leaves_one_key_at_the_leaf() -> Result<()> {
     let mut new_path = an_update(&alice, design_doc.dupe()).await;
 
     // A peer can put whatever key it likes in a signed `PathChange`'s `leaf_pk`. The
-    // first node is then taken to be encrypted by that key, which takes no secret.
+    // first node's child seal is then taken to be under that key's secret, which
+    // the forger need not hold: here it is under the node's own secret.
     let forged_pk = own_prekey(&bob, design_doc.dupe()).await;
-    let leaf = TreeNodeIndex::from(LeafNodeIndex::new(new_path.leaf_idx));
     let node_sk = ShareSecretKey::generate(&mut UnwrapErr(SysRng));
-    let entry = encrypt_secret(
-        TreeId::from(design_doc.dupe()),
+    let node_pk = node_sk.share_key();
+    let child_seal = SealedSecret::seal_for_child(
+        &TreeId::from(design_doc.dupe()),
         &node_sk,
         &node_sk,
-        &forged_pk,
+        &node_pk,
     )?;
     new_path.path[0].1 = PathNode {
-        pk: node_sk.share_key(),
-        sk: BTreeMap::from([(leaf, entry)]),
+        pk: node_pk,
+        sk: BTreeMap::new(),
+        child_seal,
     };
     new_path.leaf_pk = forged_pk;
     let op = CgkaOperation {

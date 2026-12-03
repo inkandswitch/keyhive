@@ -3,6 +3,7 @@ use crate::{
     transact::{fork::Fork, merge::Merge},
     util::content_addressed_map::CaMap,
 };
+use dupe::Dupe;
 use future_form::FutureForm;
 use futures::{prelude::*, stream::FuturesUnordered};
 use keyhive_crypto::{
@@ -93,7 +94,7 @@ impl PrekeyState {
 
     /// A getter for the keys in the [`PrekeyState`].
     pub fn all_keys(&self) -> HashSet<ShareKey> {
-        self.ops.values().map(|op| *op.new_key()).collect()
+        self.ops.values().map(|op| op.new_key().dupe()).collect()
     }
 
     /// Insert a verified [`KeyOp`] into the [`PrekeyState`].
@@ -114,11 +115,11 @@ impl PrekeyState {
         for op in self.ops.values() {
             match op.as_ref() {
                 KeyOp::Add(add) => {
-                    keys.insert(add.payload().share_key);
+                    keys.insert(add.payload().share_key.dupe());
                 }
                 KeyOp::Rotate(rot) => {
-                    to_drop.push(rot.payload().old);
-                    keys.insert(rot.payload().new);
+                    to_drop.push(rot.payload().old.dupe());
+                    keys.insert(rot.payload().new.dupe());
                 }
             }
         }
@@ -191,7 +192,7 @@ mod tests {
         let op1 = KeyOp::Add(
             Verified::sign_sync(
                 &AddKeyOp {
-                    share_key: share_key_1,
+                    share_key: share_key_1.dupe(),
                 },
                 &signer,
             )
@@ -203,7 +204,7 @@ mod tests {
         let op2 = KeyOp::Add(
             Verified::sign_sync(
                 &AddKeyOp {
-                    share_key: share_key_2,
+                    share_key: share_key_2.dupe(),
                 },
                 &signer,
             )
@@ -213,8 +214,8 @@ mod tests {
         let op3 = KeyOp::Rotate(
             Verified::sign_sync(
                 &RotateKeyOp {
-                    old: share_key_1,
-                    new: share_key_3,
+                    old: share_key_1.dupe(),
+                    new: share_key_3.dupe(),
                 },
                 &signer,
             )
@@ -225,7 +226,7 @@ mod tests {
             Verified::sign_sync(
                 &RotateKeyOp {
                     old: share_key_1,
-                    new: share_key_4,
+                    new: share_key_4.dupe(),
                 },
                 &signer,
             )
@@ -236,7 +237,7 @@ mod tests {
             Verified::sign_sync(
                 &RotateKeyOp {
                     old: share_key_4,
-                    new: share_key_5,
+                    new: share_key_5.dupe(),
                 },
                 &signer,
             )

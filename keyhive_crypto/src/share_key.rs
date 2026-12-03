@@ -197,6 +197,9 @@ impl fmt::Debug for KemCiphertext {
 pub struct ShareSecretKey(Box<[u8; 32]>);
 
 impl ShareSecretKey {
+    /// Length of a secret, in bytes.
+    pub const LEN: usize = 32;
+
     #[instrument(skip_all)]
     pub fn generate<R: rand::CryptoRng>(csprng: &mut R) -> Self {
         let mut bytes = Zeroizing::new([0u8; 32]);

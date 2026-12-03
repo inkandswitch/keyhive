@@ -497,15 +497,15 @@ impl JsKeyhive {
     #[wasm_bindgen(js_name = rotatePrekey)]
     pub async fn rotate_prekey(&self, prekey: &JsShareKey) -> Result<JsShareKey, JsSigningError> {
         init_span!("JsKeyhive::rotate_prekey");
-        let op = self.0.rotate_prekey(prekey.0).await?;
-        Ok(JsShareKey(op.payload().new))
+        let op = self.0.rotate_prekey(prekey.0.dupe()).await?;
+        Ok(JsShareKey(op.payload().new.dupe()))
     }
 
     #[wasm_bindgen(js_name = expandPrekeys)]
     pub async fn expand_prekeys(&self) -> Result<JsShareKey, JsSigningError> {
         init_span!("JsKeyhive::expand_prekeys");
         let op = self.0.expand_prekeys().await?;
-        Ok(JsShareKey(op.payload().share_key))
+        Ok(JsShareKey(op.payload().share_key.dupe()))
     }
 
     #[wasm_bindgen(js_name = contactCard)]

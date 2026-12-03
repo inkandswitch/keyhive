@@ -203,22 +203,20 @@ pub enum ApplyPathOutcome {
 /// them in.
 ///
 /// Leaf nodes represent group members. Each member has a fixed identifier as well
-/// as a public key that is rotated over time. Each inner node stores one or more
-/// public keys and an encrypted secret used for (deriving a shared key for) decrypting
-/// its parent.
+/// as a share key that is rotated over time. Each inner node stores one or more
+/// share keys and its secret, sealed for the readers below it.
 ///
-/// During a key rotation, a leaf will update its public key and then encrypt its path
-/// to the root. For each parent it attempts to encrypt, it will encounter one of a few
-/// cases:
-/// * In the "normal" case, the child's sibling will have a single public key and a
-///   corresponding secret key. The child uses the public key of its sibling to derive
-///   a shared Diffie Hellman (DH) secret. It then uses this shared DH secret to
-///   encrypt the new parent secret.
-/// * In case of a blank or conflict sibling, the encrypting child encrypts the secret
-///   for each of the nodes in its sibling's resolution (which is the set of the highest
-///   descendants of the sibling that are neither blank nor conflicted inner nodes). This means a separate DH per
-///   node in that resolution. These encryptions of the secret are stored in a map at
-///   the parent.
+/// During a key rotation, a leaf will update its share key and then encrypt its path
+/// to the root. Each new parent secret is sealed for the child's own subtree under a
+/// key derived from the child's secret (the child seal), and encapsulated to the
+/// sibling's side:
+/// * In the "normal" case, the child's sibling has a single share key. The child
+///   encapsulates to it and seals the new parent secret under the derived key.
+/// * In case of a blank or conflict sibling, the encrypting child encapsulates to
+///   each of the nodes in its sibling's resolution (which is the set of the highest
+///   descendants of the sibling that are neither blank nor conflicted inner nodes).
+///   These encapsulations are stored in a map at the parent, by tree index. A
+///   blank sibling subtree has none, and the child seal is the only copy.
 ///
 /// [Causal TreeKEM]: https://mattweidner.com/assets/pdf/acs-dissertation.pdf
 /// [MLS]: https://messaginglayersecurity.rocks/
@@ -360,9 +358,9 @@ impl BeeKem {
     ///
     /// Starting from the owner's leaf, move up the tree toward the root (i.e., along the
     /// leaf's path). As you look at each parent node along the way, if the node is not
-    /// blank, look up the encrypted secret in the parent's secret store using your child
-    /// index. Derive a Diffie Hellman shared key using the encrypter public key stored in
-    /// the secret store and use that shared key to decrypt the secret key you looked up.
+    /// blank, decrypt its secret: open the child seal if you hold the encrypter child's
+    /// secret, or else decapsulate the entry in the parent's secret store for your child
+    /// index (or another index you have seen) with the secret of the key it names.
     ///
     /// Hold on to each idx you've seen along the way since ancestors might have been
     /// encrypted for any of these descendents (in cases like a blank node or

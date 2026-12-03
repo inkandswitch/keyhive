@@ -836,17 +836,21 @@ where
                 break;
             }
             stale = !cited.is_empty();
-            let made = state
-                .lock()
-                .await
-                .add_cgka_member(
-                    reader,
-                    prekey,
-                    Some(key_proof),
-                    std::mem::take(&mut cited),
-                    &signer,
-                )
-                .await?;
+            let made = {
+                let mut locked_csprng = self.csprng.lock().await;
+                state
+                    .lock()
+                    .await
+                    .add_cgka_member(
+                        reader,
+                        prekey,
+                        Some(key_proof),
+                        std::mem::take(&mut cited),
+                        &signer,
+                        &mut *locked_csprng,
+                    )
+                    .await?
+            };
             fresh.extend(made.into_iter().map(Arc::new));
         }
         Ok(ImpliedCgkaOpsOutcome::Success)
@@ -860,7 +864,7 @@ where
         doc_id: DocumentId,
     ) -> Option<(ShareKey, Vec<u8>)> {
         let individual = self.individual_state(reader.dupe()).await?;
-        let prekey = individual.lock().await.pick_prekey(doc_id).copied()?;
+        let prekey = individual.lock().await.pick_prekey(doc_id).duped()?;
         let key_proof = self.key_proof(reader, &prekey).await?;
         Some((prekey, key_proof))
     }
@@ -1413,7 +1417,7 @@ where
                     .key_proof(owner.dupe(), &owner_pk)
                     .await
                     .ok_or(GenerateDocError::OwnerPrekeyUnproven)?;
-                (owner_pk, key_proof)
+                (owner_pk.dupe(), key_proof)
             } else {
                 let Some(addable) = self.addable_key(reader.dupe(), doc_id.dupe()).await else {
                     continue; // no live prekeys to add them with
@@ -2072,7 +2076,9 @@ where
             locked.pcs_update(&signer, &mut *locked_csprng).await?
         };
         let (pk, sk) = &new_key_pair;
-        self.active.insert_rotated_secret(*pk, sk.clone()).await;
+        self.active
+            .insert_rotated_secret(pk.dupe(), sk.clone())
+            .await;
         Ok((op, new_key_pair))
     }
 
@@ -3397,10 +3403,18 @@ where
             }
             let signer = self.active.signer.clone();
             let made = {
+                let mut locked_csprng = self.csprng.lock().await;
                 let mut locked = state.lock().await;
-                locked.cgka_mut().owner_sks_mut().insert(prekey, sk);
+                locked.cgka_mut().owner_sks_mut().insert(prekey.dupe(), sk);
                 locked
-                    .add_cgka_member(me, prekey, Some(key_proof), cited, &signer)
+                    .add_cgka_member(
+                        me,
+                        prekey,
+                        Some(key_proof),
+                        cited,
+                        &signer,
+                        &mut *locked_csprng,
+                    )
                     .await?
             };
             if held.is_none() {
@@ -4423,10 +4437,10 @@ fn merge_one<E: core::error::Error + 'static>(
 fn own_cgka_keys(op: &Verified<CgkaOperation>, me: IndividualId) -> Vec<ShareKey> {
     match &op.payload().change {
         CgkaChange::Add { added_id, pk, .. } if IndividualId::from(added_id.clone()) == me => {
-            vec![*pk]
+            vec![pk.dupe()]
         }
         CgkaChange::Update { new_path, .. } if IndividualId::from(op.issuer()) == me => {
-            vec![new_path.leaf_pk]
+            vec![new_path.leaf_pk.dupe()]
         }
         _ => Vec::new(),
     }
@@ -4447,7 +4461,7 @@ fn apply_one<E: core::error::Error + 'static, M: ImplicitRemovesProtocol>(
     secrets: &BTreeMap<ShareKey, ShareSecretKey>,
 ) -> Result<bool, ReceiveCgkaOpError<E>> {
     if let CgkaChange::Add { added_id, pk, .. } = &op.payload().change {
-        let (added, pk) = (IndividualId::from(added_id.clone()), *pk);
+        let (added, pk) = (IndividualId::from(added_id.clone()), pk.dupe());
         if added == me {
             let sk = secrets
                 .get(&pk)
@@ -6199,7 +6213,7 @@ mod tests {
         bob.ingest_event_table(events).await.unwrap();
 
         // Now create a new prekey op by rotating on bob
-        let rotate_op = bob.rotate_prekey(*add_op.new_key()).await.unwrap();
+        let rotate_op = bob.rotate_prekey(add_op.new_key().dupe()).await.unwrap();
 
         // Create a new document (on a new keyhive) and share it with bob using the rotated key
         let charlie = make_keyhive().await;
@@ -6232,11 +6246,11 @@ mod tests {
 
         let bob_add_op = bob.expand_prekeys().await.unwrap();
         let bob_rotate_op1 = bob
-            .rotate_prekey(bob_add_op.payload().share_key)
+            .rotate_prekey(bob_add_op.payload().share_key.dupe())
             .await
             .unwrap();
         let bob_rotate_op2 = bob
-            .rotate_prekey(bob_rotate_op1.payload().new)
+            .rotate_prekey(bob_rotate_op1.payload().new.dupe())
             .await
             .unwrap();
 
@@ -6297,8 +6311,10 @@ mod tests {
         // Register all individuals on alice, with varying numbers of prekey rotations
         // so that op counts differ across agents.
         let bob_add_op = bob.expand_prekeys().await?;
-        let bob_rot1 = bob.rotate_prekey(bob_add_op.payload().share_key).await?;
-        let bob_rot2 = bob.rotate_prekey(bob_rot1.payload().new).await?;
+        let bob_rot1 = bob
+            .rotate_prekey(bob_add_op.payload().share_key.dupe())
+            .await?;
+        let bob_rot2 = bob.rotate_prekey(bob_rot1.payload().new.dupe()).await?;
         let mut bob_individual = IndividualState::new(KeyOp::Add(bob_add_op));
         bob_individual.receive_prekey_op(KeyOp::Rotate(bob_rot1))?;
         bob_individual.receive_prekey_op(KeyOp::Rotate(bob_rot2))?;
@@ -6308,7 +6324,7 @@ mod tests {
 
         let carol_add_op = carol.expand_prekeys().await?;
         let carol_rot1 = carol
-            .rotate_prekey(carol_add_op.payload().share_key)
+            .rotate_prekey(carol_add_op.payload().share_key.dupe())
             .await?;
         let mut carol_individual = IndividualState::new(KeyOp::Add(carol_add_op));
         carol_individual.receive_prekey_op(KeyOp::Rotate(carol_rot1))?;
@@ -6322,9 +6338,11 @@ mod tests {
             .await?;
 
         let eve_add_op = eve.expand_prekeys().await?;
-        let eve_rot1 = eve.rotate_prekey(eve_add_op.payload().share_key).await?;
-        let eve_rot2 = eve.rotate_prekey(eve_rot1.payload().new).await?;
-        let eve_rot3 = eve.rotate_prekey(eve_rot2.payload().new).await?;
+        let eve_rot1 = eve
+            .rotate_prekey(eve_add_op.payload().share_key.dupe())
+            .await?;
+        let eve_rot2 = eve.rotate_prekey(eve_rot1.payload().new.dupe()).await?;
+        let eve_rot3 = eve.rotate_prekey(eve_rot2.payload().new.dupe()).await?;
         let mut eve_individual = IndividualState::new(KeyOp::Add(eve_add_op));
         eve_individual.receive_prekey_op(KeyOp::Rotate(eve_rot1))?;
         eve_individual.receive_prekey_op(KeyOp::Rotate(eve_rot2))?;
@@ -6337,9 +6355,9 @@ mod tests {
         let frank = make_keyhive().await;
         let frank_add_op = frank.expand_prekeys().await?;
         let frank_rot1 = frank
-            .rotate_prekey(frank_add_op.payload().share_key)
+            .rotate_prekey(frank_add_op.payload().share_key.dupe())
             .await?;
-        let frank_rot2 = frank.rotate_prekey(frank_rot1.payload().new).await?;
+        let frank_rot2 = frank.rotate_prekey(frank_rot1.payload().new.dupe()).await?;
         let frank_indie = IndividualState::new(KeyOp::Add(frank_add_op));
         assert!(alice.register_individual(frank_indie.clone()).await);
         let frank_id = frank_indie.id();
@@ -6887,16 +6905,16 @@ mod tests {
             .iter()
             .find(|op| invites(op.payload(), bob.dupe()))
             .expect("bob is invited");
-        let CgkaChange::Add { pk, .. } = invitation.payload().change else {
+        let CgkaChange::Add { pk, .. } = &invitation.payload().change else {
             unreachable!("an invitation is an add")
         };
-        assert_eq!(own_cgka_keys(invitation, bob.dupe()), vec![pk]);
+        assert_eq!(own_cgka_keys(invitation, bob.dupe()), vec![pk.dupe()]);
         assert_eq!(own_cgka_keys(invitation, me.dupe()), Vec::new());
 
         let CgkaChange::Update { new_path, .. } = &update.payload().change else {
             unreachable!("a PCS update is an update")
         };
-        assert_eq!(own_cgka_keys(&update, me), vec![new_path.leaf_pk]);
+        assert_eq!(own_cgka_keys(&update, me), vec![new_path.leaf_pk.dupe()]);
         assert_eq!(own_cgka_keys(&update, bob), Vec::new());
 
         Ok(())

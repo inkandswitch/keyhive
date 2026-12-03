@@ -83,7 +83,7 @@ async fn learn(observer: &Hive, who: &Hive) -> IndividualId {
 /// A fresh prekey of `who`'s, and the key proof an add of `who` contains.
 async fn proven_prekey(who: &Hive) -> (ShareKey, Vec<u8>) {
     let op = who.expand_prekeys().await.expect("prekeys expand");
-    (op.payload().share_key, KeyOp::Add(op).to_key_proof())
+    (op.payload().share_key.dupe(), KeyOp::Add(op).to_key_proof())
 }
 
 /// Alice creates a document and adds Bob as a reader.
@@ -400,12 +400,12 @@ async fn an_add_whose_key_its_member_did_not_publish_is_denied() -> TestResult {
     let mut forged_proof = alices_proof.clone();
     forged_proof[at..at + carols_key.len()].copy_from_slice(&carols_key);
     for (case, key) in [
-        ("no proof", (carols_pk, None)),
+        ("no proof", (carols_pk.dupe(), None)),
         (
             "a proof of another key",
-            (carols_pk, Some(carols_other_proof)),
+            (carols_pk.dupe(), Some(carols_other_proof)),
         ),
-        ("someone else's key", (alices_pk, Some(alices_proof))),
+        ("someone else's key", (alices_pk.dupe(), Some(alices_proof))),
         (
             "someone else's proof claiming her as its issuer",
             (alices_pk, Some(forged_proof)),
@@ -542,7 +542,7 @@ async fn an_update_whose_path_is_malformed_is_denied() -> TestResult {
     let (alice, _bob, doc_id) = doc_with_alice_and_bob().await?;
     let mut new_path = update_path(&alice, doc_id.dupe()).await;
     // A node's new key may not repeat the leaf's.
-    new_path.path[0].1.pk = new_path.leaf_pk;
+    new_path.path[0].1.pk = new_path.leaf_pk.dupe();
     let op = CgkaOperation {
         doc_id: TreeId::from(doc_id.dupe()),
         predecessors: cgka_heads(&alice, doc_id).await,
@@ -878,12 +878,12 @@ async fn a_member_added_under_a_key_it_rotated_away_rotates_before_writing() -> 
     // it leaked. Her key proof for it is still valid, so a member can add
     // her under it.
     let (retired, proof) = proven_prekey(&carol).await;
-    carol.rotate_prekey(retired).await?;
+    carol.rotate_prekey(retired.dupe()).await?;
     let add = add_op(
         &alice,
         doc_id.dupe(),
         carol_id.dupe(),
-        (retired, Some(proof)),
+        (retired.dupe(), Some(proof)),
         cites(&[&grant]),
     )
     .await;

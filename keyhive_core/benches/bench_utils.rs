@@ -55,7 +55,7 @@ pub async fn setup_scenario(n_peers: usize, prekey_rotations_per_peer: usize) ->
                 .unwrap();
 
             let rot_op = peer
-                .rotate_prekey(add_op.payload().share_key)
+                .rotate_prekey(add_op.payload().share_key.dupe())
                 .await
                 .unwrap();
             alice

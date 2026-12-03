@@ -141,9 +141,9 @@ impl<T: ContentRef> DocumentState<T> {
     ) -> Result<(Self, Vec<Verified<CgkaOperation>>), GenerateDocError<E>> {
         let (owner, owner_pk, _, _) = founders.head.clone();
         let mut owner_sks = ShareKeyMap::new();
-        owner_sks.insert(owner_pk, owner_sk.clone());
+        owner_sks.insert(owner_pk.dupe(), owner_sk.clone());
         let mut cgka = Cgka::new(id.dupe(), owner, owner_sks, implicit_removes_protocol);
-        let mut ops = cgka.add_multiple(founders, signer).await?;
+        let mut ops = cgka.add_multiple(founders, signer, csprng).await?;
         let (_pcs_key, update_op, _new_key_pair) =
             cgka.update(owner_pk, owner_sk, signer, csprng).await?;
         ops.push(update_op);
@@ -160,15 +160,18 @@ impl<T: ContentRef> DocumentState<T> {
     /// Add `id` to this document's [`Cgka`] with key `pk`, which `key_proof`
     /// shows `id` published. Returns `None` if `id` is already a CGKA group member.
     #[instrument(skip_all)]
-    pub(crate) async fn add_cgka_member<F: FutureForm, S: AsyncSigner<F>>(
+    pub(crate) async fn add_cgka_member<F: FutureForm, S: AsyncSigner<F>, R: CryptoRng>(
         &mut self,
         id: IndividualId,
         pk: ShareKey,
         key_proof: Option<Vec<u8>>,
         citations: BTreeSet<CitationId>,
         signer: &S,
+        csprng: &mut R,
     ) -> Result<Option<Verified<CgkaOperation>>, CgkaError> {
-        self.cgka.add(id, pk, key_proof, citations, signer).await
+        self.cgka
+            .add(id, pk, key_proof, citations, signer, csprng)
+            .await
     }
 
     /// Create a [`CgkaChange::Remove`] without explicitly listing

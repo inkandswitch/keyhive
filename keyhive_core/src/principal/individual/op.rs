@@ -342,7 +342,7 @@ mod tests {
         let mut key = || ShareSecretKey::generate(&mut rng).share_key();
         let add = AddKeyOp { share_key: key() };
         let rotate = RotateKeyOp {
-            old: add.share_key,
+            old: add.share_key.dupe(),
             new: key(),
         };
         (signer, add, rotate)
@@ -363,22 +363,24 @@ mod tests {
             (
                 add.signed().encode().into_bytes(),
                 b'P',
-                32,
-                "40bc0d46ca39834c3b2ad4e54aa37e10363175b5040d793c7fd94dc381b8fd06",
+                ShareKey::LEN,
+                "bbda525dc17679a9d37e7657e94db7a396caeb1fe6645d2df1d0db30a9221825",
             ),
             (
                 rotate.signed().encode().into_bytes(),
                 b'T',
-                64,
-                "1171524efb80e431af7f1bedefe9119a5fec15af572c5863a2ff6cab36cacab7",
+                2 * ShareKey::LEN,
+                "764da71782b2cd4e44dd0a3f6fa0a24b9dae566d7ea185032829eedbb379ed49",
             ),
         ] {
             let (head, rest) = frame.split_at(4);
             assert_eq!(head, [b'K', b'H', kind, 0]);
             let (issuer, rest) = rest.split_at(Identifier::LEN);
             assert_eq!(issuer, signer.verifying_key().as_bytes());
-            assert_eq!(rest[0], payload_len, "a one-byte bijou64 length");
-            assert_eq!(rest.len(), 1 + usize::from(payload_len) + Signature::LEN);
+            let len = (payload_len as u64).encode();
+            let (len_prefix, rest) = rest.split_at(len.len());
+            assert_eq!(len_prefix, len.as_bytes(), "the bijou64 payload length");
+            assert_eq!(rest.len(), payload_len + Signature::LEN);
             assert_eq!(blake3::hash(&frame).to_hex().as_str(), digest);
         }
     }
@@ -387,7 +389,7 @@ mod tests {
     fn a_rotation_to_the_same_key_does_not_decode() {
         let (_, add, _) = fixtures();
         let same = RotateKeyOp {
-            old: add.share_key,
+            old: add.share_key.dupe(),
             new: add.share_key,
         };
         assert_eq!(

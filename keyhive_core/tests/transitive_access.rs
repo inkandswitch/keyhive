@@ -387,7 +387,7 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
     // causal root of the operation graph.
     {
         let bob_active_id = bob.active().id();
-        let bob_pk = bob_prekey_op.payload().share_key;
+        let bob_pk = bob_prekey_op.payload().share_key.dupe();
         // Bob's founding delegation: the document's Keyline root edge to him.
         let doc_kl = Identifier::from(doc_id.dupe());
         let bob_founding: [u8; 32] = Keyline::<Sendable>::delegations_to(
@@ -410,12 +410,13 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
             beekem::cgka::NoImplicitRemoves,
         );
         let bob_add = bob_tree
-            .add::<Sendable, _>(
+            .add::<Sendable, _, _>(
                 bob_active_id,
                 bob_pk,
                 Some(KeyOp::Add(bob_prekey_op.clone()).to_key_proof()),
                 [CitationId(bob_founding)].into(),
                 &bob_signer,
+                &mut UnwrapErr(SysRng),
             )
             .await?
             .ok_or("bob is not yet in his own CGKA group, so adding him yields an op")?;

@@ -50,7 +50,7 @@ fn reachable_prekey_ops_for_agent(bencher: Bencher, (n_peers, n_docs): (usize, u
                     .unwrap();
 
                 let rot_op = peer
-                    .rotate_prekey(add_op.payload().share_key)
+                    .rotate_prekey(add_op.payload().share_key.dupe())
                     .await
                     .unwrap();
                 alice

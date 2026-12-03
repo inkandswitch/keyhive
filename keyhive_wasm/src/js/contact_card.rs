@@ -1,3 +1,4 @@
+use dupe::Dupe;
 use keyhive_core::{contact_card::ContactCard, event::Event};
 use keyhive_crypto::{identifier::Identifier, verifiable::Verifiable};
 use wasm_bindgen::prelude::*;
@@ -25,7 +26,7 @@ impl JsContactCard {
 
     #[wasm_bindgen(getter, js_name = "shareKey")]
     pub fn share_key(&self) -> JsShareKey {
-        (*self.0.share_key()).into()
+        self.0.share_key().dupe().into()
     }
 
     #[wasm_bindgen(getter)]

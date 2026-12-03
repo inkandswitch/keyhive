@@ -58,11 +58,11 @@ impl Fixture {
         let adds = NonEmpty::from_vec(
             members
                 .iter()
-                .map(|m| (m.id.clone(), m.pk, None, NO_CITATIONS))
+                .map(|m| (m.id.clone(), m.pk.dupe(), None, NO_CITATIONS))
                 .collect::<Vec<_>>(),
         )
         .expect("at least one member");
-        block_on(tree.add_multiple::<Local, _>(adds, &members[0].signer))
+        block_on(tree.add_multiple::<Local, _, _>(adds, &members[0].signer, &mut rng))
             .expect("adding new members succeeds");
         let mut fixture = Fixture {
             tree,
@@ -102,12 +102,13 @@ impl Fixture {
             .map(|author| {
                 let added = member(&mut fixture.rng);
                 let mut replica = fixture.replica(author);
-                let op = block_on(replica.add::<Local, _>(
+                let op = block_on(replica.add::<Local, _, _>(
                     added.id.clone(),
-                    added.pk,
+                    added.pk.dupe(),
                     None,
                     NO_CITATIONS,
                     &fixture.members[author].signer,
+                    &mut fixture.rng,
                 ))
                 .expect("adding succeeds")
                 .expect("the member is new");
@@ -180,7 +181,7 @@ impl Fixture {
 /// `m`'s secret for the key it joins with.
 fn leaf_secret(m: &Member) -> ShareKeyMap {
     let mut secrets = ShareKeyMap::new();
-    secrets.insert(m.pk, m.sk.clone());
+    secrets.insert(m.pk.dupe(), m.sk.clone());
     secrets
 }
 

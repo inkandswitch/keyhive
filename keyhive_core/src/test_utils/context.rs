@@ -314,7 +314,7 @@ impl<T: ContentRef> From<&StaticEvent<T>> for EventKind {
 }
 
 /// The prekey operation, as a value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PrekeyOp {
     Added { new: ShareKey },
     Rotated { old: ShareKey, new: ShareKey },
@@ -324,7 +324,7 @@ impl PrekeyOp {
     /// The key this operation introduced.
     pub fn new_key(&self) -> ShareKey {
         match self {
-            PrekeyOp::Added { new } | PrekeyOp::Rotated { new, .. } => *new,
+            PrekeyOp::Added { new } | PrekeyOp::Rotated { new, .. } => new.dupe(),
         }
     }
 }
@@ -701,11 +701,11 @@ impl TestContext {
             .values()
             .map(|op| match op.as_ref() {
                 KeyOp::Add(add) => PrekeyOp::Added {
-                    new: add.payload().share_key,
+                    new: add.payload().share_key.dupe(),
                 },
                 KeyOp::Rotate(rot) => PrekeyOp::Rotated {
-                    old: rot.payload().old,
-                    new: rot.payload().new,
+                    old: rot.payload().old.dupe(),
+                    new: rot.payload().new.dupe(),
                 },
             })
             .collect())
