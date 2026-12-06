@@ -60,6 +60,8 @@ features = [
 optional = true
 
 [dev-dependencies]
+# The `costs` report, run in Wasm by `src/costs.rs`.
+keyhive_crypto = { workspace = true, features = ["costs", "std"] }
 wasm-bindgen-test = { workspace = true }
 
 [dev-dependencies.web-sys]

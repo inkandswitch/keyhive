@@ -3,6 +3,9 @@
 pub(crate) mod macros;
 
 pub mod js;
+
+#[cfg(all(test, target_arch = "wasm32"))]
+mod costs;
 pub use js::keyhive::JsKeyhive;
 
 use tracing::Level;

@@ -19,6 +19,8 @@ extern crate std;
 
 pub mod bytes;
 pub mod context;
+#[cfg(feature = "costs")]
+pub mod costs;
 pub mod digest;
 pub mod hex;
 pub mod identifier;
