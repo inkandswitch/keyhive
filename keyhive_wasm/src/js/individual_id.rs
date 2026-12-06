@@ -1,7 +1,7 @@
 use crate::js::identifier::{parse_identifier, CannotParseIdentifier, JsIdentifier};
 use dupe::Dupe;
 use keyhive_core::principal::individual::id::IndividualId;
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = IndividualId)]
@@ -10,7 +10,7 @@ pub struct JsIndividualId(pub(crate) IndividualId);
 
 #[wasm_bindgen(js_class = IndividualId)]
 impl JsIndividualId {
-    /// Build an individual id from its encoded key (1952 bytes).
+    /// Build an individual id from its encoded composite verifying key (2049 bytes).
     #[wasm_bindgen(constructor)]
     pub fn new(bytes: Vec<u8>) -> Result<Self, CannotParseIdentifier> {
         let id = parse_identifier(&bytes)?;
@@ -29,7 +29,7 @@ impl JsIndividualId {
 
     #[wasm_bindgen(js_name = toIdentifier)]
     pub fn to_identifier(&self) -> JsIdentifier {
-        JsIdentifier(Identifier::from(self.0.dupe()))
+        JsIdentifier(VerifyingKey::from(self.0.dupe()))
     }
 }
 

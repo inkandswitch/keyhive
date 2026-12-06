@@ -1,17 +1,17 @@
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
 use wasm_refgen::wasm_refgen;
 
 #[wasm_bindgen(js_name = Identifier)]
 #[derive(Debug, Clone)]
-pub struct JsIdentifier(pub(crate) Identifier);
+pub struct JsIdentifier(pub(crate) VerifyingKey);
 
 #[wasm_refgen(js_ref = JsIdentifierRef)]
 #[wasm_bindgen(js_class = Identifier)]
 impl JsIdentifier {
-    /// Build an identifier from an encoded ML-DSA-65 verifying key (1952
-    /// bytes).
+    /// Build an identifier from an encoded composite verifying key: the
+    /// 1952-byte ML-DSA-65 key, then the 97-byte uncompressed P-384 point.
     #[wasm_bindgen(constructor)]
     pub fn new(bytes: Vec<u8>) -> Result<Self, CannotParseIdentifier> {
         parse_identifier(&bytes).map(JsIdentifier)
@@ -28,15 +28,16 @@ impl JsIdentifier {
     }
 }
 
-/// An [`Identifier`] from its encoded key; any other length is refused.
-pub(crate) fn parse_identifier(bytes: &[u8]) -> Result<Identifier, CannotParseIdentifier> {
-    <&[u8; Identifier::LEN]>::try_from(bytes)
-        .map(Identifier::from_ref)
+/// A [`VerifyingKey`] from its encoded key; any other length, or a P-384 point
+/// off the curve, is refused.
+pub(crate) fn parse_identifier(bytes: &[u8]) -> Result<VerifyingKey, CannotParseIdentifier> {
+    <&[u8; VerifyingKey::LEN]>::try_from(bytes)
         .map_err(|_| CannotParseIdentifier)
+        .and_then(|bytes| VerifyingKey::try_from_ref(bytes).map_err(|_| CannotParseIdentifier))
 }
 
-impl From<Identifier> for JsIdentifier {
-    fn from(id: Identifier) -> Self {
+impl From<VerifyingKey> for JsIdentifier {
+    fn from(id: VerifyingKey) -> Self {
         JsIdentifier(id)
     }
 }

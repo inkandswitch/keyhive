@@ -9,6 +9,7 @@ members = [
   "keyhive_wasm",
   "keyline",
   "keyline_memory",
+  "mlkem768_p384",
   "test-utils",
 ]
 
@@ -63,7 +64,10 @@ lazy_static = "1.5"
 ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc", "zeroize"] }
 # `zeroize` wipes decapsulation keys on drop (and reaches `module-lattice`).
 ml-kem = { version = "0.3.4", default-features = false, features = ["alloc", "zeroize"] }
+mlkem768_p384 = { version = "0.1.0", path = "mlkem768_p384", default-features = false }
 nonempty = { version = "0.12.0", default-features = false }
+# Secret keys and scalars are wiped on drop by `elliptic-curve` itself.
+p384 = { version = "0.14.0", default-features = false }
 nu-ansi-term = "0.50.1"
 num = { version = "0.4.3", features = ["num-bigint"] }
 once_cell = { version = "1.21", default-features = false, features = ["alloc", "race"] }
@@ -73,6 +77,8 @@ prettytable-rs = "0.10.0"
 proptest = "1.12"
 proptest-derive = "0.9.0"
 rand = { version = "0.10.4", default-features = false }
+sha2 = { version = "0.11", default-features = false }
+sha3 = { version = "0.12", default-features = false }
 signature = "3.0"
 subtle = { version = "2.6", default-features = false }
 test-utils = { path = "test-utils" }
@@ -145,6 +151,25 @@ opt-level = 3
 [profile.wasm-release.package.poly1305]
 opt-level = 3
 
+# P-384 (both composites' classical halves) and the hashes around it.
+[profile.wasm-release.package.crypto-bigint]
+opt-level = 3
+
+[profile.wasm-release.package.p384]
+opt-level = 3
+
+[profile.wasm-release.package.primefield]
+opt-level = 3
+
+[profile.wasm-release.package.primeorder]
+opt-level = 3
+
+[profile.wasm-release.package.sha2]
+opt-level = 3
+
+[profile.wasm-release.package.sha3]
+opt-level = 3
+
 # Debug variant of the npm package, exposed as `@keyhive/keyhive/debug`.
 # `nix build .#keyhive-js` passes `--debug-profile wasm-debug` to wasm-bodge,
 # which skips wasm-opt for it (binaryen corrupts wasm-bindgen's DWARF).
@@ -185,6 +210,46 @@ opt-level = 3
 opt-level = 3
 
 [profile.wasm-debug.package.module-lattice]
+opt-level = 3
+
+[profile.wasm-debug.package.crypto-bigint]
+opt-level = 3
+
+[profile.wasm-debug.package.p384]
+opt-level = 3
+
+[profile.wasm-debug.package.primefield]
+opt-level = 3
+
+[profile.wasm-debug.package.primeorder]
+opt-level = 3
+
+# Tests and debug builds: unoptimized lattice and curve arithmetic dominates
+# every test that signs or encapsulates (a P-384 scalar multiplication takes
+# tens of milliseconds, and BeeKEM does one per entry), so the crypto crates
+# are optimized even in `dev`.
+[profile.dev.package.crypto-bigint]
+opt-level = 3
+
+[profile.dev.package.keccak]
+opt-level = 3
+
+[profile.dev.package.ml-dsa]
+opt-level = 3
+
+[profile.dev.package.ml-kem]
+opt-level = 3
+
+[profile.dev.package.module-lattice]
+opt-level = 3
+
+[profile.dev.package.p384]
+opt-level = 3
+
+[profile.dev.package.primefield]
+opt-level = 3
+
+[profile.dev.package.primeorder]
 opt-level = 3
 
 # Property tests: optimized (the conformance laws evaluate each generated set

@@ -29,6 +29,7 @@ bolero = { workspace = true }
 futures = { workspace = true }
 keyhive_codec = { workspace = true, features = ["laws"] }
 keyhive_crypto = { workspace = true, features = ["unchecked"] }
+rand = { workspace = true }
 
 [features]
 default = ["std"]

@@ -1,10 +1,12 @@
-//! BeeKEM's key encapsulation: [ML-KEM-768] share keys, their secrets, and
-//! the ciphertexts that carry a shared secret from one to the other.
+//! BeeKEM's key encapsulation: [`MLKEM768-ECDH-P384`] share keys, their
+//! secrets, and the ciphertexts that carry a shared secret from one to the
+//! other.
 //!
 //! A [`ShareSecretKey`] is 32 secret bytes. It expands, under
-//! [`Context::SHARE_KEY_SEED`], to the 64-byte ML-KEM seed (FIPS 203 `d ‖ z`)
-//! whose decapsulation key it stands for, so secrets stay 32 bytes wherever
-//! they are stored or sealed. Its [`ShareKey`] is the encapsulation key.
+//! [`Context::SHARE_KEY_SEED`], to the 64-byte ML-KEM-768 seed (FIPS 203
+//! `d ‖ z`) and 72 bytes reduced to the P-384 scalar of the composite
+//! decapsulation key it stands for, so secrets stay 32 bytes wherever they are
+//! stored or sealed. Its [`ShareKey`] is the composite encapsulation key.
 //!
 //! A sender encapsulates to a share key and derives a [`SymmetricKey`] from
 //! the shared secret ([`ShareKey::encapsulate_key`]); the holder of the
@@ -12,7 +14,7 @@
 //! ([`ShareSecretKey::decapsulate_key`]). Both bind the ciphertext and the
 //! recipient's key into the derivation.
 //!
-//! [ML-KEM-768]: https://csrc.nist.gov/pubs/fips/203/final
+//! [`MLKEM768-ECDH-P384`]: mlkem768_p384
 
 use super::{
     context::Context,
@@ -29,24 +31,23 @@ use keyhive_codec::{
     error::DecodeError,
     traits::{decode_exact, Decode, Encode, StreamDecode},
 };
-use ml_kem::{
-    ml_kem_768::{Ciphertext, DecapsulationKey, EncapsulationKey},
-    Decapsulate, Encapsulate, KeyExport, Seed,
-};
+use mlkem768_p384::{Ciphertext, DecapsulationKey, EncapsulationKey, WIDE_SCALAR_LEN};
 use tracing::instrument;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
-/// An ML-KEM-768 encapsulation key: what a sender encapsulates to.
+/// A composite `MLKEM768-ECDH-P384` encapsulation key: what a sender
+/// encapsulates to.
 ///
-/// Held as its 1184-byte encoding behind an [`Arc`], so a clone is a
-/// reference count. Every constructor checks the encoding (FIPS 203's
-/// modulus check), so a `ShareKey` always encapsulates.
+/// Held behind an [`Arc`], so a clone is a reference count. Every
+/// constructor checks both halves (FIPS 203's modulus check, and that the
+/// P-384 point is on the curve), so a `ShareKey` always encapsulates.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ShareKey(Arc<[u8; Self::LEN]>);
+pub struct ShareKey(Arc<EncapsulationKey>);
 
 impl ShareKey {
-    /// Length of an encoded ML-KEM-768 encapsulation key, in bytes.
-    pub const LEN: usize = 1184;
+    /// Length of an encoded key: the 1184-byte ML-KEM-768 key, then the
+    /// 97-byte uncompressed P-384 point.
+    pub const LEN: usize = EncapsulationKey::LEN;
 
     /// Bytes shown by [`Debug`](fmt::Debug).
     const DEBUG_PREFIX: usize = 8;
@@ -62,13 +63,13 @@ impl ShareKey {
 
     /// The encoded key.
     pub fn as_bytes(&self) -> &[u8; Self::LEN] {
-        &self.0
+        self.0.as_bytes()
     }
 
     /// The key's name in sealed secrets: BLAKE3 over its encoding, under
     /// [`Kind::SHARE_KEY`].
     pub fn digest(&self) -> Digest<ShareKey> {
-        Digest::of_bytes(self.0.as_slice())
+        Digest::of_bytes(self.as_bytes())
     }
 
     /// Encapsulate to this key and derive the key for `context` from the
@@ -78,33 +79,34 @@ impl ShareKey {
     /// derive_key(context, shared_secret ‖ ciphertext ‖ digest(self))
     /// ```
     ///
+    /// The encapsulation's randomness is hedged: it is derived from fresh
+    /// bytes from `csprng`, from `hedge`, and from this key, so a weak RNG
+    /// alone does not give the shared secret away. `hedge` should be a secret
+    /// the sender holds, such as the secret being sealed.
+    ///
     /// The holder of this key's secret derives the same key from the
     /// ciphertext with [`ShareSecretKey::decapsulate_key`].
     #[instrument(skip_all)]
     pub fn encapsulate_key<R: rand::CryptoRng>(
         &self,
         context: Context,
+        hedge: &[u8],
         csprng: &mut R,
     ) -> (KemCiphertext, SymmetricKey) {
-        let (ciphertext, shared) = self.ml_kem().encapsulate_with_rng(csprng);
-        let shared = Zeroizing::new(shared);
-        let ciphertext = KemCiphertext::from(&ciphertext);
-        let key = kem_key(context, shared.as_slice(), &ciphertext, &self.digest());
+        let mut fresh = Zeroizing::new([0u8; 32]);
+        csprng.fill_bytes(fresh.as_mut_slice());
+        let mut coins = Zeroizing::new([0u8; EncapsulationKey::COINS_LEN]);
+        Context::SHARE_KEY_ENCAPSULATION_COINS
+            .hasher()
+            .update(fresh.as_slice())
+            .update(hedge)
+            .update(self.digest().as_slice())
+            .finalize_xof()
+            .fill(coins.as_mut_slice());
+        let (ciphertext, shared) = self.0.encapsulate_from_coins(&coins);
+        let ciphertext = KemCiphertext(Arc::new(ciphertext));
+        let key = kem_key(context, shared.as_bytes(), &ciphertext, &self.digest());
         (ciphertext, key)
-    }
-
-    /// The decoded key. Cannot fail: the bytes were checked when this key
-    /// was made.
-    fn ml_kem(&self) -> EncapsulationKey {
-        EncapsulationKey::new(<&ml_kem::Key<EncapsulationKey>>::from(&*self.0))
-            .expect("ShareKey bytes were checked at construction")
-    }
-
-    /// Check and wrap an encoded key.
-    fn from_checked(bytes: &[u8; Self::LEN]) -> Option<Self> {
-        EncapsulationKey::new(<&ml_kem::Key<EncapsulationKey>>::from(bytes))
-            .ok()
-            .map(|_| ShareKey(Arc::new(*bytes)))
     }
 }
 
@@ -120,15 +122,15 @@ impl Dupe for ShareKey {}
 /// The whole key in hex; `{:#x}` prefixes `0x`.
 impl fmt::LowerHex for ShareKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        crate::hex::bytes_as_hex(self.0.iter(), f)
+        crate::hex::bytes_as_hex(self.as_bytes().iter(), f)
     }
 }
 
-/// A prefix, like [`Identifier`](crate::identifier::Identifier)'s, so that
+/// A prefix, like [`VerifyingKey`](crate::verifying_key::VerifyingKey)'s, so that
 /// messages naming a key stay short. `{:x}` gives the whole key.
 impl fmt::Display for ShareKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for byte in &self.0[..Self::DISPLAY_PREFIX] {
+        for byte in &self.as_bytes()[..Self::DISPLAY_PREFIX] {
             write!(f, "{byte:02x}")?;
         }
         f.write_str("…")
@@ -139,41 +141,32 @@ impl fmt::Display for ShareKey {
 impl fmt::Debug for ShareKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("ShareKey(")?;
-        for byte in &self.0[..Self::DEBUG_PREFIX] {
+        for byte in &self.as_bytes()[..Self::DEBUG_PREFIX] {
             write!(f, "{byte:02x}")?;
         }
         f.write_str("…)")
     }
 }
 
-/// An ML-KEM-768 ciphertext (1088 bytes), as sent.
+/// A composite ciphertext (1185 bytes: the ML-KEM-768 ciphertext, then the
+/// sender's ephemeral P-384 point), as sent.
 ///
-/// Every 1088-byte string is a ciphertext: ML-KEM rejects implicitly, so
-/// decapsulating a malformed one yields a key that opens nothing.
+/// Decoding checks that the point is on the curve, so a `KemCiphertext`
+/// always decapsulates. A malformed ML-KEM half is not detected: ML-KEM
+/// rejects implicitly, so it decapsulates to a key that opens nothing.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct KemCiphertext(Arc<[u8; Self::LEN]>);
+pub struct KemCiphertext(Arc<Ciphertext>);
 
 impl KemCiphertext {
-    /// Length of an ML-KEM-768 ciphertext, in bytes.
-    pub const LEN: usize = 1088;
+    /// Length of a ciphertext, in bytes.
+    pub const LEN: usize = Ciphertext::LEN;
 
     /// Bytes shown by [`Debug`](fmt::Debug).
     const DEBUG_PREFIX: usize = 8;
 
     /// The ciphertext's bytes.
     pub fn as_bytes(&self) -> &[u8; Self::LEN] {
-        &self.0
-    }
-
-    fn to_ml_kem(&self) -> &Ciphertext {
-        <&Ciphertext>::from(&*self.0)
-    }
-}
-
-impl From<&Ciphertext> for KemCiphertext {
-    fn from(ciphertext: &Ciphertext) -> Self {
-        let bytes: &[u8; Self::LEN] = ciphertext.as_ref();
-        KemCiphertext(Arc::new(*bytes))
+        self.0.as_bytes()
     }
 }
 
@@ -184,7 +177,7 @@ impl Dupe for KemCiphertext {}
 impl fmt::Debug for KemCiphertext {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("KemCiphertext(")?;
-        for byte in &self.0[..Self::DEBUG_PREFIX] {
+        for byte in &self.as_bytes()[..Self::DEBUG_PREFIX] {
             write!(f, "{byte:02x}")?;
         }
         f.write_str("…)")
@@ -193,12 +186,12 @@ impl fmt::Debug for KemCiphertext {
 
 /// A share key's 32-byte secret, wiped when dropped.
 ///
-/// It stands for the ML-KEM-768 decapsulation key whose 64-byte seed it
-/// expands to under [`Context::SHARE_KEY_SEED`]. Not `Copy`: a copy needs an
-/// explicit `clone`, and a clone is wiped too. The bytes are in their own
-/// allocation, so moving a key, or a map of keys growing, does not copy them.
-/// Equality takes constant time. It cannot be printed: `Debug` is redacted,
-/// and there is no `Display`.
+/// It stands for the composite decapsulation key it expands to under
+/// [`Context::SHARE_KEY_SEED`]. Not `Copy`: a copy needs an explicit `clone`,
+/// and a clone is wiped too. The bytes are in their own allocation, so moving
+/// a key, or a map of keys growing, does not copy them. Equality takes
+/// constant time. It cannot be printed: `Debug` is redacted, and there is no
+/// `Display`.
 #[derive(Zeroize, ZeroizeOnDrop)]
 #[cfg_attr(any(test, feature = "arbitrary"), derive(arbitrary::Arbitrary))]
 pub struct ShareSecretKey(Box<[u8; 32]>);
@@ -216,8 +209,9 @@ impl ShareSecretKey {
 
     /// The encapsulation key for this secret.
     pub fn share_key(&self) -> ShareKey {
-        let encoded = self.ml_kem().encapsulation_key().to_bytes();
-        ShareKey(Arc::new(encoded.into()))
+        ShareKey(Arc::new(
+            self.decapsulation_key().encapsulation_key().clone(),
+        ))
     }
 
     /// The secret's bytes, borrowed: a copy of them would not be wiped.
@@ -230,10 +224,12 @@ impl ShareSecretKey {
     /// was not made for this key gives a key that opens nothing.
     #[instrument(skip_all)]
     pub fn decapsulate_key(&self, ciphertext: &KemCiphertext, context: Context) -> SymmetricKey {
-        let dk = self.ml_kem();
-        let shared = Zeroizing::new(dk.decapsulate(ciphertext.to_ml_kem()));
-        let mine = ShareKey(Arc::new(dk.encapsulation_key().to_bytes().into()));
-        kem_key(context, shared.as_slice(), ciphertext, &mine.digest())
+        let dk = self.decapsulation_key();
+        let shared = dk
+            .decapsulate(&ciphertext.0)
+            .expect("a KemCiphertext's point was checked when it was made");
+        let mine = ShareKey(Arc::new(dk.encapsulation_key().clone()));
+        kem_key(context, shared.as_bytes(), ciphertext, &mine.digest())
     }
 
     /// A symmetric key for `context` from this secret alone, for whoever
@@ -258,15 +254,16 @@ impl ShareSecretKey {
     }
 
     /// The decapsulation key this secret stands for.
-    fn ml_kem(&self) -> DecapsulationKey {
-        let mut seed = Zeroizing::new(Seed::default());
-        Context::SHARE_KEY_SEED
+    fn decapsulation_key(&self) -> DecapsulationKey {
+        let mut seed = Zeroizing::new([0u8; DecapsulationKey::ML_KEM_SEED_LEN]);
+        let mut wide = Zeroizing::new([0u8; WIDE_SCALAR_LEN]);
+        let mut xof = Context::SHARE_KEY_SEED
             .hasher()
             .update(self.as_slice())
-            .finalize_xof()
-            .fill(seed.as_mut_slice());
-        // `from_seed` takes the seed by value: that copy is not wiped.
-        DecapsulationKey::from_seed(*seed)
+            .finalize_xof();
+        xof.fill(seed.as_mut_slice());
+        xof.fill(wide.as_mut_slice());
+        DecapsulationKey::from_seeds(&seed, &wide)
     }
 }
 
@@ -298,9 +295,10 @@ impl fmt::Debug for ShareSecretKey {
     }
 }
 
-/// A share key encodes as its 1184-byte ML-KEM-768 encapsulation key.
-/// Decoding refuses an encoding that fails FIPS 203's modulus check (a
-/// coefficient not below q), so one key has one encoding.
+/// A share key encodes as its 1281 bytes. Decoding refuses an ML-KEM half
+/// that fails FIPS 203's modulus check (a coefficient not below q) and a
+/// P-384 half that is not an uncompressed point on the curve, so one key has
+/// one encoding.
 impl Encode for ShareKey {
     fn encode_into(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(self.as_bytes());
@@ -318,9 +316,9 @@ impl StreamDecode for ShareKey {
         let (raw, rest) = bytes
             .split_first_chunk::<{ ShareKey::LEN }>()
             .ok_or(DecodeError::UnexpectedEnd)?;
-        ShareKey::from_checked(raw)
-            .map(|key| (key, rest))
-            .ok_or(DecodeError::InvalidField("share_key"))
+        EncapsulationKey::from_bytes(raw)
+            .map(|key| (ShareKey(Arc::new(key)), rest))
+            .map_err(|_| DecodeError::InvalidField("share_key"))
     }
 }
 
@@ -331,7 +329,8 @@ impl<'a> arbitrary::Arbitrary<'a> for ShareKey {
     }
 }
 
-/// A ciphertext encodes as its 1088 bytes.
+/// A ciphertext encodes as its 1185 bytes. Decoding refuses a P-384 half
+/// that is not an uncompressed point on the curve.
 impl Encode for KemCiphertext {
     fn encode_into(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(self.as_bytes());
@@ -349,14 +348,21 @@ impl StreamDecode for KemCiphertext {
         let (raw, rest) = bytes
             .split_first_chunk::<{ KemCiphertext::LEN }>()
             .ok_or(DecodeError::UnexpectedEnd)?;
-        Ok((KemCiphertext(Arc::new(*raw)), rest))
+        Ciphertext::try_from_bytes(*raw)
+            .map(|ct| (KemCiphertext(Arc::new(ct)), rest))
+            .map_err(|_| DecodeError::InvalidField("kem_ciphertext"))
     }
 }
 
 #[cfg(any(test, feature = "arbitrary"))]
 impl<'a> arbitrary::Arbitrary<'a> for KemCiphertext {
+    /// An encapsulation to an arbitrary key, with arbitrary coins.
     fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
-        u.arbitrary().map(|bytes| KemCiphertext(Arc::new(bytes)))
+        let key = ShareKey::arbitrary(u)?;
+        let coins: [u8; EncapsulationKey::COINS_LEN] = u.arbitrary()?;
+        Ok(KemCiphertext(Arc::new(
+            key.0.encapsulate_from_coins(&coins).0,
+        )))
     }
 }
 
@@ -503,7 +509,9 @@ mod tests {
             .with_arbitrary::<(ShareSecretKey, ShareSecretKey)>()
             .for_each(|(a, b)| {
                 let ctx = Context::CGKA_NODE_SECRET_KEY;
-                let (ct, key) = a.share_key().encapsulate_key(ctx, &mut rand::rng());
+                let (ct, key) = a
+                    .share_key()
+                    .encapsulate_key(ctx, b"hedge", &mut rand::rng());
                 assert_eq!(a.decapsulate_key(&ct, ctx), key);
                 assert_ne!(a.decapsulate_key(&ct, Context::CGKA_INVITATION_KEY), key);
                 if a != b {
@@ -516,11 +524,65 @@ mod tests {
     #[test]
     fn a_tampered_ciphertext_gives_another_key() {
         let ctx = Context::CGKA_NODE_SECRET_KEY;
-        let (ct, key) = secret(1).share_key().encapsulate_key(ctx, &mut rand::rng());
+        let (ct, key) = secret(1)
+            .share_key()
+            .encapsulate_key(ctx, b"hedge", &mut rand::rng());
         let mut bytes = *ct.as_bytes();
         bytes[0] ^= 1;
-        let tampered = KemCiphertext(Arc::new(bytes));
+        let tampered = KemCiphertext::decode(&bytes).expect("the point is unchanged");
         assert_ne!(secret(1).decapsulate_key(&tampered, ctx), key);
+    }
+
+    /// A ciphertext or share key whose P-384 point is off the curve does not
+    /// decode.
+    #[test]
+    fn refuses_a_point_off_the_curve() {
+        let ctx = Context::CGKA_NODE_SECRET_KEY;
+        let (ct, _) = secret(1)
+            .share_key()
+            .encapsulate_key(ctx, b"hedge", &mut rand::rng());
+        let mut bytes = *ct.as_bytes();
+        bytes[KemCiphertext::LEN - 1] ^= 1;
+        assert_eq!(
+            KemCiphertext::decode(&bytes),
+            Err(DecodeError::InvalidField("kem_ciphertext"))
+        );
+
+        let mut bytes = *secret(1).share_key().as_bytes();
+        bytes[ShareKey::LEN - 1] ^= 1;
+        assert_eq!(
+            ShareKey::decode(&bytes),
+            Err(DecodeError::InvalidField("share_key"))
+        );
+    }
+
+    /// The same fresh randomness with different hedges gives different
+    /// encapsulations: the hedge reaches the coins.
+    #[test]
+    fn the_hedge_reaches_the_coins() {
+        struct Constant;
+        impl rand::TryRng for Constant {
+            type Error = core::convert::Infallible;
+            fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+                Ok(0)
+            }
+            fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+                Ok(0)
+            }
+            fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
+                dst.fill(0);
+                Ok(())
+            }
+        }
+        impl rand::TryCryptoRng for Constant {}
+
+        let ctx = Context::CGKA_NODE_SECRET_KEY;
+        let pk = secret(1).share_key();
+        let (a, _) = pk.encapsulate_key(ctx, b"one", &mut rand::rand_core::UnwrapErr(Constant));
+        let (b, _) = pk.encapsulate_key(ctx, b"two", &mut rand::rand_core::UnwrapErr(Constant));
+        let (c, _) = pk.encapsulate_key(ctx, b"one", &mut rand::rand_core::UnwrapErr(Constant));
+        assert_ne!(a, b);
+        assert_eq!(a, c);
     }
 
     /// The key a secret derives for itself depends on the secret and the

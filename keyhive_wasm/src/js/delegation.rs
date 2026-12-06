@@ -1,6 +1,6 @@
 use super::{identifier::JsIdentifier, power::JsPower};
 use dupe::Dupe;
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 use keyline::delegation::Delegation;
 use wasm_bindgen::prelude::*;
 
@@ -9,7 +9,7 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen(js_name = Delegation)]
 #[derive(Debug, Clone)]
 pub struct JsDelegation {
-    pub(crate) issuer: Identifier,
+    pub(crate) issuer: VerifyingKey,
     pub(crate) delegation: Delegation,
 }
 

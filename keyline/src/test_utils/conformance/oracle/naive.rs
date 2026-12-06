@@ -16,7 +16,7 @@ use alloc::{
     collections::{BTreeMap, BTreeSet},
     vec::Vec,
 };
-use keyhive_crypto::{digest::Digest, identifier::Identifier};
+use keyhive_crypto::{digest::Digest, verifying_key::VerifyingKey};
 
 /// What the oracle derives from a set.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,14 +28,14 @@ pub struct Evaluation {
 }
 
 struct Facts {
-    nodes: BTreeSet<Identifier>,
+    nodes: BTreeSet<VerifyingKey>,
     dels: BTreeMap<Digest<Delegation>, Issued<Delegation>>,
     // Issuer and target only: `retain` has no bearing on authority, so the
     // oracle cannot read it even by accident.
-    revocations: Vec<(Identifier, Digest<Delegation>)>,
+    revocations: Vec<(VerifyingKey, Digest<Delegation>)>,
 }
 
-fn raise(m: &mut Levels, key: (Identifier, Identifier), l: Power) -> bool {
+fn raise(m: &mut Levels, key: (VerifyingKey, VerifyingKey), l: Power) -> bool {
     match m.get(&key) {
         Some(current) if *current >= l => false,
         _ => {
@@ -50,7 +50,7 @@ fn raise(m: &mut Levels, key: (Identifier, Identifier), l: Power) -> bool {
 /// `exclude = ∅`, every edge usable and `cap = power`, this is stratum 1.
 fn level(
     f: &Facts,
-    exclude: &BTreeSet<Identifier>,
+    exclude: &BTreeSet<VerifyingKey>,
     usable: &dyn Fn(&Digest<Delegation>) -> bool,
     cap: &dyn Fn(&Digest<Delegation>, &Issued<Delegation>) -> Power,
 ) -> Levels {
@@ -95,7 +95,7 @@ fn level(
 }
 
 fn facts<W>(set: &CertSet<W>) -> Facts {
-    let mut nodes: BTreeSet<Identifier> = ids().collect();
+    let mut nodes: BTreeSet<VerifyingKey> = ids().collect();
     let mut dels = BTreeMap::new();
     let mut revocations = Vec::new();
     for c in &set.certs {
@@ -129,8 +129,8 @@ pub fn evaluate<W>(set: &CertSet<W>) -> Evaluation {
     let none = BTreeSet::new();
 
     let reaches = level(&f, &none, &|_| true, &|_, d| d.power);
-    let admin_reach = |k: Identifier| -> BTreeSet<Identifier> {
-        let mut s: BTreeSet<Identifier> = f
+    let admin_reach = |k: VerifyingKey| -> BTreeSet<VerifyingKey> {
+        let mut s: BTreeSet<VerifyingKey> = f
             .nodes
             .iter()
             .filter(|n| reaches.get(&((*n).clone(), k.clone())) == Some(&Power::Admin))
@@ -139,14 +139,14 @@ pub fn evaluate<W>(set: &CertSet<W>) -> Evaluation {
         s.insert(k);
         s
     };
-    let mut covered: BTreeMap<Digest<Delegation>, BTreeSet<Identifier>> = BTreeMap::new();
+    let mut covered: BTreeMap<Digest<Delegation>, BTreeSet<VerifyingKey>> = BTreeMap::new();
     for (issuer, revoke) in &f.revocations {
         covered
             .entry(*revoke)
             .or_default()
             .extend(admin_reach(issuer.clone()));
     }
-    let revoked_by_audience = |h: &Digest<Delegation>, audience: Identifier| {
+    let revoked_by_audience = |h: &Digest<Delegation>, audience: VerifyingKey| {
         f.revocations
             .iter()
             .any(|(issuer, revoke)| revoke == h && *issuer == audience)

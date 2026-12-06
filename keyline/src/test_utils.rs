@@ -23,11 +23,11 @@ use core::ops::Deref;
 use keyhive_codec::traits::{Decode, Encode};
 use keyhive_crypto::{
     digest::Digest,
-    identifier::Identifier,
     signable::{message, Signable},
     signature::Signature,
     signer::SigningKey,
     verified::{Signed, Verified},
+    verifying_key::VerifyingKey,
 };
 
 /// A payload and the key that will sign it: a certificate before it is
@@ -37,7 +37,7 @@ use keyhive_crypto::{
 /// `d.issuer` alike.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Issued<T> {
-    pub issuer: Identifier,
+    pub issuer: VerifyingKey,
     pub payload: T,
 }
 
@@ -73,7 +73,7 @@ impl<W: Encode> Issued<Revocation<W>> {
 
 impl<W> Issued<Revocation<W>> {
     /// The same revocation, carrying retention watermarks.
-    pub fn retaining(self, retain: BTreeMap<Identifier, W>) -> Self {
+    pub fn retaining(self, retain: BTreeMap<VerifyingKey, W>) -> Self {
         Issued {
             issuer: self.issuer,
             payload: self.payload.retaining(retain),
@@ -83,9 +83,9 @@ impl<W> Issued<Revocation<W>> {
 
 /// `issuer` delegates `power` over `subject` to `audience`.
 pub fn delegation(
-    issuer: Identifier,
-    audience: Identifier,
-    subject: Identifier,
+    issuer: VerifyingKey,
+    audience: VerifyingKey,
+    subject: VerifyingKey,
     power: Power,
 ) -> Issued<Delegation> {
     Issued {
@@ -95,7 +95,7 @@ pub fn delegation(
 }
 
 /// `issuer` revokes the delegation with digest `revoke`.
-pub fn revocation<W>(issuer: Identifier, revoke: Digest<Delegation>) -> Issued<Revocation<W>> {
+pub fn revocation<W>(issuer: VerifyingKey, revoke: Digest<Delegation>) -> Issued<Revocation<W>> {
     Issued {
         issuer,
         payload: Revocation::new(revoke),
@@ -112,7 +112,7 @@ pub enum Statement<W> {
 
 impl<W> Statement<W> {
     /// Who will sign it.
-    pub fn issuer(&self) -> Identifier {
+    pub fn issuer(&self) -> VerifyingKey {
         match self {
             Statement::Delegation(d) => d.issuer.clone(),
             Statement::Revocation(r) => r.issuer.clone(),
@@ -150,12 +150,12 @@ impl<W> From<Issued<Revocation<W>>> for Statement<W> {
 
 /// A deterministic signing key derived from a small integer.
 pub fn signing_key(n: u8) -> SigningKey {
-    SigningKey::from_seed(&[n; 32].into())
+    SigningKey::from_seed(&[n; 32])
 }
 
-/// The [`Identifier`] of [`signing_key`]`(n)`.
-pub fn id(n: u8) -> Identifier {
-    Identifier::from(&signing_key(n))
+/// The [`VerifyingKey`] of [`signing_key`]`(n)`.
+pub fn id(n: u8) -> VerifyingKey {
+    VerifyingKey::from(&signing_key(n))
 }
 
 /// Wrap a statement as a [`VerifiedCertificate`] without signing it.
@@ -169,7 +169,7 @@ pub fn assume_verified<W: Encode + Decode, X: Into<Statement<W>>>(
         Verified::assume(Signed::new(
             issued.issuer.clone(),
             issued.payload.encode(),
-            Signature::from_bytes([0u8; Signature::LEN]),
+            Signature::filled(0),
         ))
     }
     match statement.into() {
@@ -212,15 +212,11 @@ pub fn resigned<W: Encode + Decode, X: Into<Statement<W>>>(
     salt: u8,
 ) -> VerifiedCertificate<W> {
     fn sign<T: Signable>(payload: &T, key: &SigningKey, salt: u8) -> Verified<T> {
-        let issuer = Identifier::from(key);
+        let issuer = VerifyingKey::from(key);
         let encoded = payload.encode();
         let message = message::<T>(&issuer, encoded.as_bytes());
-        // FIPS 204 `ML-DSA.Sign`'s M′ for an empty context: a zero domain
-        // byte, a zero context length, then the message.
-        let signature = key
-            .expanded_key()
-            .sign_internal(&[&[0, 0], &message], &[salt; 32].into());
-        Signed::new(issuer, encoded, Signature::from(&signature))
+        let signature = key.sign_hedged(&message, &[salt; 32]).expect("a key signs");
+        Signed::new(issuer, encoded, signature)
             .verify()
             .expect("a signature with any nonce verifies")
     }
@@ -232,10 +228,10 @@ pub fn resigned<W: Encode + Decode, X: Into<Statement<W>>>(
     }
 }
 
-/// The fixture signing key whose `Identifier` is `issuer`.
-fn issuer_key(issuer: Identifier) -> SigningKey {
+/// The fixture signing key whose `VerifyingKey` is `issuer`.
+fn issuer_key(issuer: VerifyingKey) -> SigningKey {
     (0..=u8::MAX)
         .map(signing_key)
-        .find(|k| Identifier::from(k) == issuer)
+        .find(|k| VerifyingKey::from(k) == issuer)
         .expect("issuer is a fixture identity")
 }

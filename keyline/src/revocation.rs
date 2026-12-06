@@ -8,8 +8,8 @@ use keyhive_codec::{
 };
 use keyhive_crypto::{
     digest::Digest,
-    identifier::Identifier,
     signable::{Kind, Kinded},
+    verifying_key::VerifyingKey,
 };
 
 /// A signed statement that a delegation no longer holds.
@@ -45,7 +45,7 @@ pub struct Revocation<W> {
     pub revoke: Digest<Delegation>,
 
     /// Per-subject retention watermarks. Ignored by evaluation.
-    pub retain: BTreeMap<Identifier, W>,
+    pub retain: BTreeMap<VerifyingKey, W>,
 }
 
 impl<W> Revocation<W> {
@@ -59,7 +59,7 @@ impl<W> Revocation<W> {
     }
 
     /// The same revocation, carrying retention watermarks.
-    pub fn retaining(self, retain: BTreeMap<Identifier, W>) -> Self {
+    pub fn retaining(self, retain: BTreeMap<VerifyingKey, W>) -> Self {
         Revocation { retain, ..self }
     }
 }
@@ -89,7 +89,7 @@ const FIXED_LEN: usize = Digest::<Delegation>::LEN;
 
 /// The smallest an entry can be: a subject and a one-byte length, with an
 /// empty value.
-const MIN_ENTRY_LEN: usize = Identifier::LEN + 1;
+const MIN_ENTRY_LEN: usize = VerifyingKey::LEN + 1;
 
 /// `bytes[at..at + len]`, or `UnexpectedEnd`.
 ///
@@ -151,14 +151,14 @@ impl<W: Decode> Decode for Revocation<W> {
         }
 
         let mut retain = BTreeMap::new();
-        let mut previous: Option<Identifier> = None;
+        let mut previous: Option<VerifyingKey> = None;
         for _ in 0..count {
-            let subject = Identifier::decode(slice_at(bytes, at, Identifier::LEN)?)?;
+            let subject = VerifyingKey::decode(slice_at(bytes, at, VerifyingKey::LEN)?)?;
             if previous.is_some_and(|p| p >= subject) {
                 return Err(DecodeError::UnsortedKeys);
             }
             previous = Some(subject.clone());
-            at += Identifier::LEN;
+            at += VerifyingKey::LEN;
 
             let (len, value_at) = len_at(bytes, at)?;
             retain.insert(subject, W::decode(slice_at(bytes, value_at, len)?)?);
@@ -237,7 +237,7 @@ mod tests {
         // count, then 2 entries: (id + len + 3) + (id + len + 0)
         assert_eq!(
             encoded.len(),
-            FIXED_LEN + 1 + (Identifier::LEN + 1 + 3) + (Identifier::LEN + 1)
+            FIXED_LEN + 1 + (VerifyingKey::LEN + 1 + 3) + (VerifyingKey::LEN + 1)
         );
         assert_ne!(
             Digest::of(&id(1), &sample().encode()),
@@ -266,7 +266,7 @@ mod tests {
         );
     }
 
-    const KNOWN_DIGEST: &str = "d10364d737b60a4534c4b1e51a4703c4f842dab7851ae5e18e95822f22ff9761";
+    const KNOWN_DIGEST: &str = "e1a5be06750bbe47a232560feb7165d7030564f2dc0c06a29376576b106f6507";
 
     #[test]
     fn rejects_wrong_lengths() {
@@ -293,7 +293,7 @@ mod tests {
         ]));
         let good = r.encode().into_bytes();
         let entries = &good[FIXED_LEN + 1..];
-        let entry = Identifier::LEN + 1 + 1;
+        let entry = VerifyingKey::LEN + 1 + 1;
         let (first, second) = entries.split_at(entry);
 
         // Entries transposed: descending rather than ascending.
@@ -324,7 +324,7 @@ mod tests {
     fn rejects_oversized_entry_length() {
         let r = sample().retaining(BTreeMap::from([(id(2), alloc::vec![7])]));
         let good = r.encode().into_bytes();
-        let len_at = FIXED_LEN + 1 + Identifier::LEN;
+        let len_at = FIXED_LEN + 1 + VerifyingKey::LEN;
 
         let mut huge = good[..len_at].to_vec();
         bijoux::u32::encode(u32::MAX, &mut huge);

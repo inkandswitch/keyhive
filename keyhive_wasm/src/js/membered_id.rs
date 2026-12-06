@@ -2,7 +2,7 @@ use super::{document_id::JsDocumentId, group_id::JsGroupId};
 use crate::js::identifier::JsIdentifier;
 use dupe::Dupe;
 use keyhive_core::principal::membered::id::MemberedId;
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 use wasm_bindgen::prelude::*;
 use wasm_refgen::wasm_refgen;
 
@@ -46,6 +46,6 @@ impl JsMemberedId {
 
     #[wasm_bindgen(js_name = toIdentifier)]
     pub fn to_identifier(&self) -> JsIdentifier {
-        JsIdentifier(Identifier::from(self.0.dupe()))
+        JsIdentifier(VerifyingKey::from(self.0.dupe()))
     }
 }

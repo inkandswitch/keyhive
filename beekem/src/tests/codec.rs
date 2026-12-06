@@ -37,7 +37,7 @@ fn sealed(n: u8) -> EncryptedSecret<ShareSecretKey> {
     let secret = ShareSecretKey::generate(&mut rng);
     let encrypter_pk = ShareKey::generate(&mut rng);
     EncryptedSecret::encrypt(
-        &TreeId::from(&SigningKey::from_seed(&[n; 32].into())),
+        &TreeId::from(&SigningKey::from_seed(&[n; 32])),
         &secret,
         &encrypter_pk,
         &key(n),
@@ -158,11 +158,11 @@ mod layout {
     use keyhive_crypto::digest::Digest;
 
     pub(super) fn doc() -> TreeId {
-        TreeId::from(&SigningKey::from_seed(&[1; 32].into()))
+        TreeId::from(&SigningKey::from_seed(&[1; 32]))
     }
 
     pub(super) fn member() -> MemberId {
-        MemberId::from(&SigningKey::from_seed(&[2; 32].into()))
+        MemberId::from(&SigningKey::from_seed(&[2; 32]))
     }
 
     pub(super) fn share_key(n: u8) -> ShareKey {

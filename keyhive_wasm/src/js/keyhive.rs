@@ -1,4 +1,4 @@
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     convert::Infallible,
@@ -619,7 +619,7 @@ impl JsKeyhive {
         }
 
         fn hashes_per_source(
-            sources: &HashMap<Identifier, Vec<EventDigest<JsChangeId>>>,
+            sources: &HashMap<VerifyingKey, Vec<EventDigest<JsChangeId>>>,
         ) -> js_sys::Map {
             let map = js_sys::Map::new();
             for (source_id, digests) in sources {
@@ -635,7 +635,7 @@ impl JsKeyhive {
             map
         }
 
-        fn sources_per_agent(index: &HashMap<Identifier, HashSet<Identifier>>) -> js_sys::Map {
+        fn sources_per_agent(index: &HashMap<VerifyingKey, HashSet<VerifyingKey>>) -> js_sys::Map {
             let map = js_sys::Map::new();
             for (agent_id, source_ids) in index {
                 let arr = js_sys::Array::new();
@@ -907,7 +907,7 @@ mod tests {
             let bh = setup().await;
             assert_eq!(
                 bh.id().to_bytes().len(),
-                keyhive_crypto::identifier::Identifier::LEN
+                keyhive_crypto::verifying_key::VerifyingKey::LEN
             );
         }
     }
@@ -918,7 +918,7 @@ mod tests {
         use keyhive_core::principal::individual::{op::KeyOp, IndividualState};
         use keyline::power::Power;
 
-        async fn introduce(observer: &JsKeyhive, who: &JsKeyhive) -> Identifier {
+        async fn introduce(observer: &JsKeyhive, who: &JsKeyhive) -> VerifyingKey {
             let op = who.0.expand_prekeys().await.expect("prekeys expand");
             let indie = IndividualState::new(KeyOp::Add(op));
             let id = indie.id();

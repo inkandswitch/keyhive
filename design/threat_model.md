@@ -11,13 +11,13 @@ This document describes who Keyhive defends against, what it defends, and what i
 |-----------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
 | Document content (plaintext of CRDT operations)     | Causal encryption under BeeKEM application secrets                                                              |
 | Membership (who may read, edit, administer)         | Signed delegation / revocation graph ([Keyline])                                                                |
-| Integrity and authorship of membership certificates | ML-DSA-65 signatures; certificates content-addressed by the digest of their issuer and payload                  |
-| Signing keys and ML-KEM-768 share keys              | Out of scope (see [Non-Goals](#non-goals)); `AsyncSigner` lets hosts keep keys in WebCrypto, hardware, or a KMS |
+| Integrity and authorship of membership certificates | Composite ML-DSA-65 / ECDSA P-384 signatures; certificates content-addressed by the digest of their issuer and payload                  |
+| Signing keys and composite ML-KEM-768 share keys    | Out of scope (see [Non-Goals](#non-goals)); `AsyncSigner` lets hosts keep keys in WebCrypto, hardware, or a KMS |
 | Existence of documents; shape of the graph          | Not protected from `Relay` holders (see [T8](#t8-metadata))                                                     |
 
 ## Trust Assumptions
 
-- ML-DSA-65, ML-KEM-768, XChaCha20-Poly1305, and BLAKE3 are secure. The synthetic-nonce construction in [`ciphersuite.md`](./ciphersuite.md) is assumed secure pending review.
+- XChaCha20-Poly1305 and BLAKE3 are secure, and in each composite at least one half is: ML-DSA-65 or ECDSA P-384 for signatures, ML-KEM-768 or ECDH P-384 for key encapsulation. Once a quantum computer exists, both composites rest on module lattices alone. The synthetic-nonce construction in [`ciphersuite.md`](./ciphersuite.md) is assumed secure pending review.
 - Each replica's CSPRNG is sound. BeeKEM samples every path secret from it.
 - A replica's local storage is as trustworthy as the replica. There is no defence against an adversary who controls the host.
 - An adversary does not read a replica's memory while it holds a key. Keys are wiped when dropped (`zeroize`), as defence in depth against memory read later (a core dump, a later disclosure bug). Wiping clears RAM only: a page swapped out while it held a live key keeps that key on disk, and Keyhive does not lock memory. Keyhive's own key types (share secret keys, symmetric keys, and PCS and group secrets) keep their bytes in their own allocation, and the encodings that store or export secrets (prekey exports and `encode_key_pairs`, archives through `Archive::encode_zeroizing`, block bodies with their ancestors' keys) are written into buffers that never grow, so neither a resize nor a reallocation leaves a copy. The `Encode` impls of types that hold secrets are not wiped: their output is an ordinary `Vec`. Signing keys are `ml-dsa`'s: the seed and the expanded key are boxed and wiped when dropped. A share secret key is expanded to an `ml-kem` decapsulation key each time it is used, and that key is wiped when dropped. The browser's wrapped signer keeps its seed encrypted under a non-extractable WebCrypto key and decrypts it for each signature. Only keys are protected: decrypted content is returned in ordinary buffers and is not wiped. This is best effort: temporaries on the stack (including the 64-byte ML-KEM seed, which `ml-kem` takes by value) and blake3's hasher state are not wiped, nothing is wiped when a panic aborts (as it does in Wasm), secrets passed in from JS are copied into Wasm memory unwiped, and Keyhive cannot wipe what it hands to JS. A secret export is the caller's to protect once it has it.
@@ -68,7 +68,7 @@ _Mitigations_: unauthorised operations fail signature or capability checks. Dupl
 
 - Content is encrypted under per-chunk application secrets derived from the BeeKEM root secret.
 - Only members with `Read` or higher are seated as BeeKEM leaves. Not yet enforced against a revoked member ([G1](#g1-a-revoked-member-can-re-seat-a-key)) or an adder's choice of key ([G2](#g2-an-adds-key-is-not-bound-to-the-added-members-prekeys)).
-- A prekey operation counts only once its signature verifies against its issuer, and a prekey must be a well-formed ML-KEM-768 encapsulation key (FIPS 203's input check), so nobody can publish keys for an identity they do not hold, or a key with more than one encoding.
+- A prekey operation counts only once its signature verifies against its issuer, and a prekey must be a well-formed composite encapsulation key (FIPS 203's input check on the ML-KEM half, and a P-384 point on the curve), so nobody can publish keys for an identity they do not hold, or a key with more than one encoding.
 - Transitive access is clamped to the weakest link, so `Relay` on a group cannot become `Read` on a document.
 
 ### T2. Unauthorised write

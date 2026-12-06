@@ -376,12 +376,21 @@ fn an_earlier_secret_that_was_not_recorded_is_found() {
 struct FailingSigner(MemorySigner);
 
 impl Verifiable for FailingSigner {
-    fn verifying_key(&self) -> keyhive_crypto::identifier::Identifier {
+    fn verifying_key(&self) -> keyhive_crypto::verifying_key::VerifyingKey {
         self.0.verifying_key()
     }
 }
 
 impl AsyncSigner<Local> for FailingSigner {
+    type Ephemeral = keyhive_crypto::signer::SigningKey;
+
+    fn generate_ephemeral<R: rand::CryptoRng + ?Sized>(
+        &self,
+        csprng: &mut R,
+    ) -> <Local as FutureForm>::Future<'_, Result<Self::Ephemeral, SigningError>> {
+        Local::ready(Ok(keyhive_crypto::signer::generate_signing_key(csprng)))
+    }
+
     fn try_sign_bytes_async<'a>(
         &'a self,
         _payload_bytes: &'a [u8],

@@ -10,7 +10,7 @@
 use beekem::{cgka::ImplicitRemovesProtocol, id::MemberId, operation::CitationId};
 use dupe::Dupe;
 use imbl::OrdMap;
-use keyhive_crypto::{digest::Digest, identifier::Identifier, verified::Verified};
+use keyhive_crypto::{digest::Digest, verified::Verified, verifying_key::VerifyingKey};
 use keyline::{
     certificate::{CertificateId, VerifiedCertificate},
     contract::{set_digest, CertificateSet},
@@ -55,22 +55,22 @@ impl<W> From<&VerifiedCertificate<W>> for Cited {
 /// A persistent map so that [`CitedCertificates::cache`] can build each
 /// answer from the previous one and share storage with it.
 #[derive(Debug, Clone)]
-pub(crate) struct Members(OrdMap<Identifier, Power>);
+pub(crate) struct Members(OrdMap<VerifyingKey, Power>);
 
 // A clone of a persistent `OrdMap` shares the original's structure.
 impl Dupe for Members {}
 
 impl Deref for Members {
-    type Target = OrdMap<Identifier, Power>;
+    type Target = OrdMap<VerifyingKey, Power>;
 
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
 
-/// Caching key for `Identifier`s membership according to Keyline given the hashed
+/// Caching key for `VerifyingKey`s membership according to Keyline given the hashed
 /// certificate set.
-pub(crate) type MembersKey = (Digest<CertificateSet>, Identifier);
+pub(crate) type MembersKey = (Digest<CertificateSet>, VerifyingKey);
 
 /// A digest of an [ImplicitRemovesProtocol] query: the certificate set, resource and CGKA
 /// group members for the query.
@@ -115,13 +115,13 @@ pub(crate) struct CitedCertificates {
     members: HashMap<MembersKey, Members>,
 
     /// Each resource's cached answers, oldest first.
-    cached: HashMap<Identifier, VecDeque<MembersKey>>,
+    cached: HashMap<VerifyingKey, VecDeque<MembersKey>>,
 
     /// The last answer cached for each resource, which the next is built from.
-    latest: HashMap<Identifier, Members>,
+    latest: HashMap<VerifyingKey, Members>,
 
     /// How many replays of each resource are in progress.
-    replays: HashMap<Identifier, usize>,
+    replays: HashMap<VerifyingKey, usize>,
 
     /// The CGKA group members each certificate set asked about does not
     /// entitle to membership.
@@ -149,7 +149,7 @@ impl CitedCertificates {
 
     /// The delegation `citation` refers to and its issuer. Returns `None`
     /// if it is not recorded here or is not a delegation.
-    pub(crate) fn delegation(&self, citation: &CitationId) -> Option<(Identifier, &Delegation)> {
+    pub(crate) fn delegation(&self, citation: &CitationId) -> Option<(VerifyingKey, &Delegation)> {
         let d = self.certificates.get(citation)?.delegation.as_ref()?;
         Some((d.issuer(), d.payload()))
     }
@@ -172,7 +172,7 @@ impl CitedCertificates {
     pub(crate) fn key<'a>(
         &self,
         cited: impl IntoIterator<Item = &'a CitationId>,
-        resource: Identifier,
+        resource: VerifyingKey,
     ) -> MembersKey {
         (set_digest(self.certificate_ids_in(cited)), resource)
     }
@@ -201,7 +201,7 @@ impl CitedCertificates {
     pub(crate) fn cache(
         &mut self,
         key: MembersKey,
-        answer: BTreeMap<Identifier, Power>,
+        answer: BTreeMap<VerifyingKey, Power>,
     ) -> Members {
         if let Some(cached) = self.members.get(&key) {
             return cached.dupe();
@@ -245,13 +245,13 @@ impl CitedCertificates {
 
     /// Record that a replay of `resource` began. Its answers are kept until
     /// every replay of it has ended.
-    fn begin_replay(&mut self, resource: Identifier) {
+    fn begin_replay(&mut self, resource: VerifyingKey) {
         *self.replays.entry(resource).or_default() += 1;
     }
 
     /// Record that a replay of `resource` ended and evict its answers past
     /// the most recent few if no other replay of it is in progress.
-    fn end_replay(&mut self, resource: Identifier) {
+    fn end_replay(&mut self, resource: VerifyingKey) {
         if let Some(count) = self.replays.get_mut(&resource) {
             *count -= 1;
             if *count == 0 {
@@ -263,7 +263,7 @@ impl CitedCertificates {
 
     /// Evict `resource`'s answers past the most recent
     /// [`ANSWERS_PER_RESOURCE`] unless a replay of it is in progress.
-    fn evict(&mut self, resource: Identifier) {
+    fn evict(&mut self, resource: VerifyingKey) {
         if self.replays.contains_key(&resource) {
             return;
         }
@@ -279,7 +279,7 @@ impl CitedCertificates {
 
 /// `base` with only the entries that differ from `answer` changed. The
 /// result normally shares most of its structure with `base`.
-fn changed_to(base: &Members, answer: &BTreeMap<Identifier, Power>) -> Members {
+fn changed_to(base: &Members, answer: &BTreeMap<VerifyingKey, Power>) -> Members {
     let mut members = base.dupe().0;
     let mut old = base.iter().peekable();
     for (id, power) in answer {
@@ -307,7 +307,7 @@ impl SharedCitations {
     }
 
     /// Keep `resource`'s answers until the returned guard is dropped.
-    pub(crate) fn replaying(&self, resource: Identifier) -> Replaying {
+    pub(crate) fn replaying(&self, resource: VerifyingKey) -> Replaying {
         self.lock().begin_replay(resource.dupe());
         Replaying {
             citations: self.dupe(),
@@ -319,7 +319,7 @@ impl SharedCitations {
 /// A replay in progress, returned by [`SharedCitations::replaying`].
 pub(crate) struct Replaying {
     citations: SharedCitations,
-    resource: Identifier,
+    resource: VerifyingKey,
 }
 
 impl Drop for Replaying {
@@ -342,12 +342,12 @@ impl Drop for Replaying {
 /// neither cached.
 #[derive(Clone)]
 pub(crate) struct KeylineImplicitRemovesProtocol {
-    resource: Identifier,
+    resource: VerifyingKey,
     citations: SharedCitations,
 }
 
 impl KeylineImplicitRemovesProtocol {
-    pub(crate) fn new(resource: Identifier, citations: SharedCitations) -> Self {
+    pub(crate) fn new(resource: VerifyingKey, citations: SharedCitations) -> Self {
         Self {
             resource,
             citations,
@@ -380,8 +380,8 @@ mod tests {
     use super::*;
     use keyhive_crypto::signer::SigningKey;
 
-    fn id(n: u8) -> Identifier {
-        Identifier::from(&SigningKey::from_seed(&[n; 32].into()))
+    fn id(n: u8) -> VerifyingKey {
+        VerifyingKey::from(&SigningKey::from_seed(&[n; 32]))
     }
 
     fn key(set: u8) -> MembersKey {
@@ -390,9 +390,9 @@ mod tests {
 
     #[test]
     fn a_cached_answer_equals_keylines_answer_whatever_it_was_built_from() {
-        let mut ids: Vec<Identifier> = (1..=4).map(id).collect();
+        let mut ids: Vec<VerifyingKey> = (1..=4).map(id).collect();
         ids.sort();
-        let Ok([a, b, c, d]) = <[Identifier; 4]>::try_from(ids) else {
+        let Ok([a, b, c, d]) = <[VerifyingKey; 4]>::try_from(ids) else {
             unreachable!("four ids")
         };
         let first = BTreeMap::from([(a, Power::Admin), (b.dupe(), Power::Read), (c, Power::Edit)]);

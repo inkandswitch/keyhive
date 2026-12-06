@@ -32,7 +32,7 @@ pub trait ToHexString {
     fn to_hex_string(&self) -> String;
 }
 
-impl ToHexString for crate::identifier::Identifier {
+impl ToHexString for crate::verifying_key::VerifyingKey {
     fn to_hex_string(&self) -> String {
         bytes_to_hex_string(self.as_bytes())
     }

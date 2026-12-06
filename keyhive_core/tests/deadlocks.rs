@@ -4,7 +4,7 @@ use keyhive_core::{
     event::{static_event::StaticEvent, Event},
     test_utils::TestContext,
 };
-use keyhive_crypto::{identifier::Identifier, signer::SigningKey, verified::Verified};
+use keyhive_crypto::{signer::SigningKey, verified::Verified, verifying_key::VerifyingKey};
 use keyline::{
     certificate::Certificate, delegation::Delegation, power::Power::Read, revocation::Revocation,
 };
@@ -28,11 +28,11 @@ async fn a_revocation_issued_by_an_outsider_does_not_deadlock_the_receiver() -> 
     alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
 
     // An outsider, holding no power over the document, delegates and revokes.
-    let outsider_key = SigningKey::from_seed(&[9u8; 32].into());
+    let outsider_key = SigningKey::from_seed(&[9u8; 32]);
     let dlg = Verified::sign_sync(
         &Delegation::new(
-            Identifier::from(bob.id()),
-            Identifier::from(design_doc),
+            VerifyingKey::from(bob.id()),
+            VerifyingKey::from(design_doc),
             Read,
         ),
         &outsider_key,

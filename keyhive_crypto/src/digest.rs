@@ -1,9 +1,9 @@
 //! Helpers for working with hashes.
 
 use crate::{
-    identifier::Identifier,
     secret::ZeroizingHasher,
     signable::{head, Kinded, TAG},
+    verifying_key::VerifyingKey,
 };
 use alloc::vec::Vec;
 use core::{
@@ -41,7 +41,7 @@ impl<T: Kinded> Digest<T> {
     /// The identity of a signed statement: BLAKE3 over
     /// [`message`](crate::signable::message), the same bytes its signature
     /// covers, hashed incrementally.
-    pub fn of(issuer: &Identifier, encoded: &Encoded<T>) -> Self {
+    pub fn of(issuer: &VerifyingKey, encoded: &Encoded<T>) -> Self {
         let payload = encoded.as_bytes();
         let mut hasher = blake3::Hasher::new();
         hasher.update(&head::<T>(issuer, payload.len()));
@@ -281,8 +281,8 @@ mod tests {
         const VERSION: u8 = 7;
     }
 
-    fn issuer() -> Identifier {
-        Identifier::from(&crate::signer::SigningKey::from_seed(&[1u8; 32].into()))
+    fn issuer() -> VerifyingKey {
+        VerifyingKey::from(&crate::signer::SigningKey::from_seed(&[1u8; 32]))
     }
 
     #[test]

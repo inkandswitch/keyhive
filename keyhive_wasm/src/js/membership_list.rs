@@ -6,7 +6,7 @@ use super::{
 };
 use dupe::Dupe;
 use keyhive_core::{certificate::decode_stored, principal::membered::id::MemberedId};
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 use keyline::delegation::Delegation;
 use std::collections::BTreeMap;
 
@@ -20,8 +20,8 @@ pub(crate) async fn direct_members(
     subject: MemberedId,
 ) -> Result<Vec<Capability>, JsKeylineStorageError> {
     let held = keyhive.reachable_members(subject.dupe()).await?;
-    let subject_id = Identifier::from(subject.dupe());
-    let mut best: BTreeMap<Identifier, Capability> = BTreeMap::new();
+    let subject_id = VerifyingKey::from(subject.dupe());
+    let mut best: BTreeMap<VerifyingKey, Capability> = BTreeMap::new();
     for signed in keyhive.delegations_about(subject).await? {
         let (issuer, d): (_, Delegation) = decode_stored(&signed)?;
         let can = if issuer == subject_id {

@@ -33,10 +33,10 @@ use keyhive_content::{
     store::{memory::MemoryCiphertextStore, CausalDecryptionError, CausalDecryptionState},
 };
 use keyhive_crypto::{
-    identifier::Identifier,
     share_key::ShareKey,
     signer::{memory::MemorySigner, SigningError},
     symmetric_key::SymmetricKey,
+    verifying_key::VerifyingKey,
 };
 use keyline::{delegation::Delegation, power::Power};
 use keyline_memory::MemoryKeyline;
@@ -87,7 +87,7 @@ pub enum TestError {
 
     /// The instance has not received the events that would tell it this exists.
     #[error("{0} has not been received. Sync first, or check access.")]
-    NotSynced(Box<Identifier>),
+    NotSynced(Box<VerifyingKey>),
 
     /// Two things in one context cannot share a name.
     #[error("{name:?} is already the name of something in this TestContext")]
@@ -271,8 +271,8 @@ impl Instance {
     }
 }
 
-impl From<&Instance> for Identifier {
-    fn from(instance: &Instance) -> Identifier {
+impl From<&Instance> for VerifyingKey {
+    fn from(instance: &Instance) -> VerifyingKey {
         instance.id().into()
     }
 }
@@ -349,18 +349,18 @@ pub fn content_ref(content: &[u8]) -> [u8; 32] {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DelegationSummary {
     /// Who signed it.
-    pub issuer: Identifier,
+    pub issuer: VerifyingKey,
     /// Who received the access.
-    pub audience: Identifier,
+    pub audience: VerifyingKey,
     /// The group or document the access is over.
-    pub subject: Identifier,
+    pub subject: VerifyingKey,
     /// How much access it conveys before attenuation.
     pub can: Power,
 }
 
 impl DelegationSummary {
     /// `d`, as `issuer` signed it.
-    pub fn new(issuer: Identifier, d: &Delegation) -> Self {
+    pub fn new(issuer: VerifyingKey, d: &Delegation) -> Self {
         DelegationSummary {
             issuer,
             audience: d.audience.dupe(),
@@ -390,7 +390,7 @@ pub struct TestContext {
     stores: BTreeMap<InstanceId, Store>,
     /// One signing key per identity, so a second instance can be given the same one.
     signers: BTreeMap<IndividualId, MemorySigner>,
-    names: BTreeMap<Identifier, Arc<str>>,
+    names: BTreeMap<VerifyingKey, Arc<str>>,
     /// The digests each instance has received, so `sync_all_unsent` sends a delta.
     delivered: BTreeMap<InstanceId, BTreeSet<[u8; 32]>>,
     last_delivery: usize,
@@ -494,7 +494,7 @@ impl TestContext {
                 .get_group(coparent.dupe())
                 .await?
                 .ok_or("that coparent is not a group this instance knows")?;
-            peers.push(Identifier::from(coparent.dupe()));
+            peers.push(VerifyingKey::from(coparent.dupe()));
         }
         let id = owner.generate_doc(peers, nonempty![[0u8; 32]]).await?;
         self.names.insert(id.dupe().into(), name.into());
@@ -790,7 +790,7 @@ impl TestContext {
         &self,
         observer: &Instance,
         subject: impl Into<MemberedId>,
-    ) -> TestResult<BTreeMap<Identifier, Power>> {
+    ) -> TestResult<BTreeMap<VerifyingKey, Power>> {
         Ok(observer.revoked_members(subject).await?)
     }
 
@@ -801,7 +801,7 @@ impl TestContext {
         subject: impl Into<MemberedId>,
     ) -> TestResult<Vec<DelegationSummary>> {
         observer
-            .delegations_about(Identifier::from(subject.into()))
+            .delegations_about(VerifyingKey::from(subject.into()))
             .await?
             .iter()
             .map(|signed| {
@@ -847,9 +847,9 @@ impl TestContext {
 
     /// Rename the keys of a query result, so assertions can say "bob" rather than an id.
     ///
-    /// The library's queries are keyed by [`Identifier`]. Only the context
+    /// The library's queries are keyed by [`VerifyingKey`]. Only the context
     /// knows the names.
-    pub fn named<K: Into<Identifier>, V>(
+    pub fn named<K: Into<VerifyingKey>, V>(
         &self,
         raw: impl IntoIterator<Item = (K, V)>,
     ) -> BTreeMap<String, V> {
@@ -859,7 +859,7 @@ impl TestContext {
     }
 
     /// The name this context knows `id` by, or the id itself if it knows none.
-    pub fn name_of(&self, id: Identifier) -> Arc<str> {
+    pub fn name_of(&self, id: VerifyingKey) -> Arc<str> {
         self.names
             .get(&id)
             .cloned()
@@ -908,7 +908,7 @@ impl TestContext {
     async fn events_for(
         &self,
         from: &Instance,
-        who: impl Into<Identifier>,
+        who: impl Into<VerifyingKey>,
     ) -> TestResult<Vec<([u8; 32], StaticEvent<[u8; 32]>)>> {
         Ok(from
             .static_events_for_agent(who)

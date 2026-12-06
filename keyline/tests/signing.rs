@@ -9,7 +9,6 @@ use keyhive_codec::{
 };
 use keyhive_crypto::{
     digest::Digest,
-    identifier::Identifier,
     signable::{message, Kinded, Signable, TAG},
     signature::Signature,
     signer::{
@@ -18,6 +17,7 @@ use keyhive_crypto::{
     },
     verifiable::Verifiable,
     verified::{SignError, Signed, Verified, VerifyError},
+    verifying_key::VerifyingKey,
 };
 use keyline::{
     delegation::Delegation,
@@ -65,8 +65,8 @@ fn ready<T, Fut: Future<Output = T>>(future: Fut) -> T {
 struct Untagged(SigningKey);
 
 impl Verifiable for Untagged {
-    fn verifying_key(&self) -> Identifier {
-        Identifier::from(&self.0)
+    fn verifying_key(&self) -> VerifyingKey {
+        VerifyingKey::from(&self.0)
     }
 }
 
@@ -78,6 +78,15 @@ impl SyncSignerBasic for Untagged {
 
 #[future_form(Sendable, Local)]
 impl<F: FutureForm> AsyncSigner<F> for Untagged {
+    type Ephemeral = SigningKey;
+
+    fn generate_ephemeral<R: rand::CryptoRng + ?Sized>(
+        &self,
+        csprng: &mut R,
+    ) -> F::Future<'_, Result<SigningKey, SigningError>> {
+        F::ready(Ok(keyhive_crypto::signer::generate_signing_key(csprng)))
+    }
+
     fn try_sign_bytes_async<'a>(
         &'a self,
         bytes: &'a [u8],
@@ -90,8 +99,8 @@ impl<F: FutureForm> AsyncSigner<F> for Untagged {
 struct Broken(SigningKey);
 
 impl Verifiable for Broken {
-    fn verifying_key(&self) -> Identifier {
-        Identifier::from(&self.0)
+    fn verifying_key(&self) -> VerifyingKey {
+        VerifyingKey::from(&self.0)
     }
 }
 
@@ -103,6 +112,15 @@ impl SyncSignerBasic for Broken {
 
 #[future_form(Sendable, Local)]
 impl<F: FutureForm> AsyncSigner<F> for Broken {
+    type Ephemeral = SigningKey;
+
+    fn generate_ephemeral<R: rand::CryptoRng + ?Sized>(
+        &self,
+        csprng: &mut R,
+    ) -> F::Future<'_, Result<SigningKey, SigningError>> {
+        F::ready(Ok(keyhive_crypto::signer::generate_signing_key(csprng)))
+    }
+
     fn try_sign_bytes_async<'a>(
         &'a self,
         bytes: &'a [u8],
@@ -208,11 +226,7 @@ fn signature_without_the_header_fails() {
 #[test]
 fn identity_is_issuer_bytes_and_signature() {
     let a = signed_by(&sample(), &signing_key(1));
-    let forged = Signed::new(
-        a.issuer(),
-        a.encoded().clone(),
-        Signature::from_bytes([0u8; Signature::LEN]),
-    );
+    let forged = Signed::new(a.issuer(), a.encoded().clone(), Signature::filled(0));
     let read = Delegation::new(id(2), id(3), Power::Read);
     let other = signed_by(&read, &signing_key(1));
     assert_ne!(a, forged);
@@ -270,7 +284,7 @@ fn tampered_bytes_fail() {
     // check can reject it.
     let signed = signed_by(&sample(), &signing_key(1));
     let mut bytes = signed.encoded().clone().into_bytes();
-    bytes[Identifier::LEN * 2] = Power::Read as u8;
+    bytes[VerifyingKey::LEN * 2] = Power::Read as u8;
     assert!(Delegation::decode(&bytes).is_ok());
     let tampered = Signed::<Delegation>::new(
         id(1),
@@ -308,17 +322,17 @@ fn sign_verify_round_trip_property() {
     bolero::check!()
         .with_arbitrary::<(Delegation, Revocation<Vec<u8>>, [u8; 32])>()
         .for_each(|(d, r, seed)| {
-            let key = SigningKey::from_seed(&(*seed).into());
+            let key = SigningKey::from_seed(seed);
             let verified = Verified::sign_sync(d, &key).expect("any valid key signs");
             assert_eq!(
                 (verified.payload(), verified.issuer()),
-                (d, Identifier::from(&key))
+                (d, VerifyingKey::from(&key))
             );
 
             let verified = Verified::sign_sync(r, &key).expect("any valid key signs");
             assert_eq!(
                 (verified.payload(), verified.issuer()),
-                (r, Identifier::from(&key))
+                (r, VerifyingKey::from(&key))
             );
         });
 }
@@ -335,15 +349,15 @@ fn frame_round_trips() {
         [b'K', b'H', Delegation::KIND.to_u8(), Delegation::VERSION]
     );
     assert_eq!(
-        &bytes[HEADER_LEN..HEADER_LEN + Identifier::LEN],
+        &bytes[HEADER_LEN..HEADER_LEN + VerifyingKey::LEN],
         id(1).as_bytes()
     );
-    let at = HEADER_LEN + Identifier::LEN;
+    let at = HEADER_LEN + VerifyingKey::LEN;
     let len = (payload.len() as u64).encode();
     assert_eq!(&bytes[at..at + len.as_bytes().len()], len.as_bytes());
     let at = at + len.as_bytes().len();
     assert_eq!(&bytes[at..at + payload.len()], payload);
-    assert_eq!(&bytes[at + payload.len()..], &signed.signature().to_bytes());
+    assert_eq!(&bytes[at + payload.len()..], signed.signature().as_bytes());
     assert_eq!(Signed::<Delegation>::decode(&bytes), Ok(signed));
 }
 

@@ -14,7 +14,7 @@ use alloc::{
     collections::{BTreeMap, BTreeSet},
     vec::Vec,
 };
-use keyhive_crypto::{digest::Digest, identifier::Identifier};
+use keyhive_crypto::{digest::Digest, verifying_key::VerifyingKey};
 
 /// Every `(subject, node)` level a backend reports over the pool, plus the
 /// live status of every delegation: what the laws compare.
@@ -24,7 +24,7 @@ use keyhive_crypto::{digest::Digest, identifier::Identifier};
 /// `effective_power` agree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Observed {
-    pub levels: BTreeMap<(Identifier, Identifier), Power>,
+    pub levels: BTreeMap<(VerifyingKey, VerifyingKey), Power>,
     pub live: BTreeSet<Digest<Delegation>>,
 }
 
@@ -51,7 +51,7 @@ where
 }
 
 /// `members(s)` as an oracle's levels give it: every node but `s` with a level.
-fn members_of(levels: &Levels, s: Identifier) -> BTreeMap<Identifier, Power> {
+fn members_of(levels: &Levels, s: VerifyingKey) -> BTreeMap<VerifyingKey, Power> {
     levels
         .iter()
         .filter(|((s2, x), _)| *s2 == s && *x != s)

@@ -9,8 +9,8 @@ use keyhive_codec::{
 };
 use keyhive_crypto::{
     digest::Digest,
-    identifier::Identifier,
     signable::{Kind, Kinded},
+    verifying_key::VerifyingKey,
 };
 
 /// An edge in the authority graph.
@@ -38,13 +38,13 @@ use keyhive_crypto::{
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Delegation {
     /// The key the delegation is issued to.
-    pub audience: Identifier,
+    pub audience: VerifyingKey,
 
     /// Scope: which subject's routes this edge may participate in. A role key
     /// here is membership in that role. A delegation the subject itself signs
     /// is a root edge: the subject grounding its own authority, which the evaluator treats like any other
     /// edge because every subject stands at `Admin` over itself by axiom.
-    pub subject: Identifier,
+    pub subject: VerifyingKey,
 
     /// Requested level; clamped by the issuer's own level, never raised.
     pub power: Power,
@@ -56,7 +56,7 @@ pub struct Delegation {
 impl Delegation {
     /// A first issuance: `audience` may exercise `power` over `subject`, with no
     /// `citation`. Whoever signs it is the issuer.
-    pub fn new(audience: Identifier, subject: Identifier, power: Power) -> Self {
+    pub fn new(audience: VerifyingKey, subject: VerifyingKey, power: Power) -> Self {
         Delegation {
             audience,
             subject,
@@ -83,7 +83,7 @@ impl Kinded for Delegation {
 // Placeholder until the bespoke codec lands; see design/keyline/implementation.md.
 
 /// Encoded length without `citation`.
-const BASE_LEN: usize = Identifier::LEN * 2 + 1 + 1;
+const BASE_LEN: usize = VerifyingKey::LEN * 2 + 1 + 1;
 
 /// Encoded length with `citation`.
 const CITATION_LEN: usize = BASE_LEN + Digest::<RevocationId>::LEN;
@@ -112,9 +112,9 @@ impl Decode for Delegation {
             return Err(DecodeError::UnexpectedEnd);
         }
 
-        let (ids, rest) = bytes.split_at(Identifier::LEN * 2);
-        let audience = Identifier::decode(&ids[..Identifier::LEN])?;
-        let subject = Identifier::decode(&ids[Identifier::LEN..])?;
+        let (ids, rest) = bytes.split_at(VerifyingKey::LEN * 2);
+        let audience = VerifyingKey::decode(&ids[..VerifyingKey::LEN])?;
+        let subject = VerifyingKey::decode(&ids[VerifyingKey::LEN..])?;
         let power = Power::decode(&rest[..1])?;
 
         let citation = match rest[1] {
@@ -252,12 +252,12 @@ mod tests {
         );
         assert_eq!(
             hex(&id(2).as_bytes()[..32]),
-            "0a41f2500f7e596301af6e292029162b68ac35e5d53073e2ef90a055d4c7f92c",
-            "ML-DSA-65 key generation from the seed [2; 32]"
+            "8d7a1aaa9314266b107e8d1d9c053f78e094a9868b21a2bc9c6e26ea1a32cbc7",
+            "composite key generation from the seed [2; 32]"
         );
         assert_eq!(
             hex(Digest::of(&id(1), &d.encode()).as_slice()),
-            "9fd5ffe26689d1c96629fcb61c9c7223eb990cec37b3659a50009cbf03c8c636"
+            "e97d3d72519bbbd98c022f4ec75b4e2822e45d9331bbc848ed7150bcd47c5f05"
         );
     }
 }

@@ -43,7 +43,7 @@ use async_lock::RwLock;
 use core::convert::Infallible;
 use future_form::{future_form, FutureForm, Local, Sendable};
 use keyhive_codec::traits::{Decode, Encode};
-use keyhive_crypto::{digest::Digest, identifier::Identifier};
+use keyhive_crypto::{digest::Digest, verifying_key::VerifyingKey};
 use keyline::{
     certificate::{Certificate, CertificateId, VerifiedCertificate},
     contract::{CertificateSet, Keyline, Query, Version, Versioned},
@@ -134,32 +134,32 @@ impl<F: FutureForm, W: Encode + Decode> Keyline<F> for MemoryKeyline<W> {
 
     fn delegations_to(
         &self,
-        subject: Identifier,
-        audience: Identifier,
-    ) -> Query<'_, F, BTreeMap<Digest<Delegation>, (Identifier, Delegation)>, Infallible> {
+        subject: VerifyingKey,
+        audience: VerifyingKey,
+    ) -> Query<'_, F, BTreeMap<Digest<Delegation>, (VerifyingKey, Delegation)>, Infallible> {
         F::from_future(self.read(move |s| s.delegations_to(subject, audience)))
     }
 
     fn effective_power(
         &self,
-        subject: Identifier,
-        audience: Identifier,
+        subject: VerifyingKey,
+        audience: VerifyingKey,
     ) -> Query<'_, F, Option<Power>, Infallible> {
         F::from_future(self.read(move |s| s.effective_power(subject, audience)))
     }
 
     fn members(
         &self,
-        subject: Identifier,
-    ) -> Query<'_, F, BTreeMap<Identifier, Power>, Infallible> {
+        subject: VerifyingKey,
+    ) -> Query<'_, F, BTreeMap<VerifyingKey, Power>, Infallible> {
         F::from_future(self.read(move |s| s.members(subject)))
     }
 
     fn members_for_subset(
         &self,
         subset: BTreeSet<CertificateId>,
-        subject: Identifier,
-    ) -> Query<'_, F, BTreeMap<Identifier, Power>, Infallible> {
+        subject: VerifyingKey,
+    ) -> Query<'_, F, BTreeMap<VerifyingKey, Power>, Infallible> {
         F::from_future(async move {
             let Versioned { version, value } = self.read(|s| s.subset(&subset)).await?;
             Ok(Versioned {
@@ -169,7 +169,7 @@ impl<F: FutureForm, W: Encode + Decode> Keyline<F> for MemoryKeyline<W> {
         })
     }
 
-    fn subjects(&self) -> Query<'_, F, BTreeSet<Identifier>, Infallible> {
+    fn subjects(&self) -> Query<'_, F, BTreeSet<VerifyingKey>, Infallible> {
         F::from_future(self.read(State::subjects))
     }
 
@@ -186,13 +186,13 @@ impl<F: FutureForm, W: Encode + Decode> Keyline<F> for MemoryKeyline<W> {
 
     fn positive_power(
         &self,
-        subject: Identifier,
-        audience: Identifier,
+        subject: VerifyingKey,
+        audience: VerifyingKey,
     ) -> Query<'_, F, Option<Power>, Infallible> {
         F::from_future(self.read(move |s| s.positive_power(subject, audience)))
     }
 
-    fn closure(&self, subject: Identifier) -> Query<'_, F, Vec<Certificate<W>>, Infallible> {
+    fn closure(&self, subject: VerifyingKey) -> Query<'_, F, Vec<Certificate<W>>, Infallible> {
         F::from_future(self.read(move |s| s.closure(subject)))
     }
 

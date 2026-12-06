@@ -87,7 +87,7 @@ use keyhive_core::{
     content::heads::ContentHeads, keyhive::Keyhive, listener::no_listener::NoListener,
     principal::document::id::DocumentId,
 };
-use keyhive_crypto::{identifier::Identifier, signer::memory::MemorySigner};
+use keyhive_crypto::{signer::memory::MemorySigner, verifying_key::VerifyingKey};
 use keyline::power::Power;
 use keyline_memory::MemoryKeyline;
 use nonempty::nonempty;
@@ -114,9 +114,9 @@ async fn main() -> Result<(), Error> {
             .await?;
     }
     let names = [
-        ("Alice", Identifier::from(alice.id())),
-        ("Bob", Identifier::from(bob.id())),
-        ("Carol", Identifier::from(carol.id())),
+        ("Alice", VerifyingKey::from(alice.id())),
+        ("Bob", VerifyingKey::from(bob.id())),
+        ("Carol", VerifyingKey::from(carol.id())),
     ];
     println!("   Alice, Bob and Carol each made a signing key and swapped contact cards");
 
@@ -345,7 +345,7 @@ async fn sync(from: &Peer, to: &Peer) -> Result<(), Error> {
 async fn print_members(
     peer: &Peer,
     doc: DocumentId,
-    names: &[(&str, Identifier)],
+    names: &[(&str, VerifyingKey)],
 ) -> Result<(), Error> {
     let members = peer.reachable_members(doc).await?;
     let holders: Vec<String> = names

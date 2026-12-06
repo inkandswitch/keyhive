@@ -15,7 +15,7 @@ use keyhive_core::{
     principal::document::id::DocumentId,
     test_utils::{EventKind, Instance, TestContext, TestResult as Result},
 };
-use keyhive_crypto::{digest::Digest, identifier::Identifier};
+use keyhive_crypto::{digest::Digest, verifying_key::VerifyingKey};
 use keyline::{
     certificate::Certificate,
     delegation::Delegation,
@@ -330,8 +330,8 @@ async fn adoption_from_a_removed_relay_conveys_no_more_than_relay() -> Result<()
     ctx.sync_all_unsent().await?;
     let to_admitted = relay
         .sign_certificate(&Delegation::new(
-            Identifier::from(admitted.id()),
-            Identifier::from(design_doc.dupe()),
+            VerifyingKey::from(admitted.id()),
+            VerifyingKey::from(design_doc.dupe()),
             Admin,
         ))
         .await?;

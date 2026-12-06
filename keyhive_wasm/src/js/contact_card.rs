@@ -1,6 +1,6 @@
 use dupe::Dupe;
 use keyhive_core::{contact_card::ContactCard, event::Event};
-use keyhive_crypto::{identifier::Identifier, verifiable::Verifiable};
+use keyhive_crypto::{verifiable::Verifiable, verifying_key::VerifyingKey};
 use wasm_bindgen::prelude::*;
 
 use crate::js::{event::JsEvent, identifier::JsIdentifier};
@@ -15,7 +15,7 @@ pub struct JsContactCard(pub(crate) ContactCard);
 impl JsContactCard {
     #[wasm_bindgen(getter)]
     pub fn id(&self) -> JsIdentifier {
-        let identifier = Identifier::from(self.0.id());
+        let identifier = VerifyingKey::from(self.0.id());
         JsIdentifier(identifier)
     }
 
@@ -58,7 +58,7 @@ impl JsContactCard {
 }
 
 impl Verifiable for JsContactCard {
-    fn verifying_key(&self) -> Identifier {
+    fn verifying_key(&self) -> VerifyingKey {
         self.0.verifying_key()
     }
 }

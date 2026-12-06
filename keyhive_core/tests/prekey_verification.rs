@@ -21,13 +21,13 @@ use keyhive_core::{
     test_utils::make_simple_keyhive,
 };
 use keyhive_crypto::{
-    identifier::Identifier,
     share_key::ShareSecretKey,
     signable::message,
     signature::Signature,
     signer::{memory::MemorySigner, sync_signer::SyncSignerBasic},
     verifiable::Verifiable,
     verified::{Signed, Verified, VerifyError},
+    verifying_key::VerifyingKey,
 };
 use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use std::collections::BTreeMap;
@@ -35,15 +35,11 @@ use testresult::TestResult;
 
 /// An add claiming to be `victim`'s, carrying a fresh key and a garbage
 /// signature: nobody holding `victim`'s signing key took part.
-fn forged_add(victim: Identifier) -> Signed<AddKeyOp> {
+fn forged_add(victim: VerifyingKey) -> Signed<AddKeyOp> {
     let op = AddKeyOp {
         share_key: ShareSecretKey::generate(&mut UnwrapErr(SysRng)).share_key(),
     };
-    Signed::new(
-        victim,
-        op.encode(),
-        Signature::from_bytes([0; Signature::LEN]),
-    )
+    Signed::new(victim, op.encode(), Signature::filled(0))
 }
 
 fn add(signer: &MemorySigner) -> KeyOp {
@@ -159,7 +155,7 @@ fn an_individual_decodes_only_from_one_issuers_operations() -> TestResult {
     let mut state = PrekeyState::new(add(&alice));
     state.insert_op(add(&alice));
     let individual = IndividualState::decode(&frames(&state))?;
-    assert_eq!(Identifier::from(individual.id()), alice.verifying_key());
+    assert_eq!(VerifyingKey::from(individual.id()), alice.verifying_key());
     assert_eq!(individual.prekeys().len(), 2);
     assert_eq!(individual.encode().into_bytes(), frames(&state));
 

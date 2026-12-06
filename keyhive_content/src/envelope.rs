@@ -13,7 +13,7 @@ use keyhive_codec::{
     prefixed::decode_len,
     traits::{Decode, Encode},
 };
-use keyhive_crypto::{identifier::Identifier, symmetric_key::SymmetricKey};
+use keyhive_crypto::{symmetric_key::SymmetricKey, verifying_key::VerifyingKey};
 use thiserror::Error;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -143,7 +143,7 @@ impl<C: ContentRef> Envelope<C, Vec<u8>> {
     pub fn open<P>(
         encrypted: &EncryptedContent<P, C>,
         key: &SymmetricKey,
-        doc_id: Identifier,
+        doc_id: VerifyingKey,
     ) -> Result<(Self, AncestorKey<C>), OpenEnvelopeError> {
         let mut body = encrypted.try_decrypt(key, doc_id.clone())?;
         let unpadded = unpadded_len(&body).map_err(MalformedBody::from)?;
@@ -306,9 +306,9 @@ mod tests {
         );
     }
 
-    fn encrypt(body: &PaddedBody) -> (Encrypted, SymmetricKey, Identifier) {
+    fn encrypt(body: &PaddedBody) -> (Encrypted, SymmetricKey, VerifyingKey) {
         let key = SymmetricKey::from([1; 32]);
-        let doc_id = Identifier::from(&SigningKey::from_seed(&[2; 32].into()));
+        let doc_id = VerifyingKey::from(&SigningKey::from_seed(&[2; 32]));
         let encrypted = EncryptedContent::encrypt(
             &key,
             doc_id.clone(),
@@ -330,7 +330,7 @@ mod tests {
         bolero::check!()
             .with_arbitrary::<(Vec<u8>, Vec<u8>, u8)>()
             .for_each(|(ancestor_refs, payload, last)| {
-                let doc_id = Identifier::from(&SigningKey::from_seed(&[2; 32].into()));
+                let doc_id = VerifyingKey::from(&SigningKey::from_seed(&[2; 32]));
                 let ancestors: Vec<_> = ancestor_refs
                     .iter()
                     .map(|&n| {

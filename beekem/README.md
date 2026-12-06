@@ -7,7 +7,7 @@ A dynamic group of peers needs to maintain shared encryption keys over time, sup
 ## Tree Structure
 
 BeeKEM uses a binary tree:
-* Each leaf holds a member's identity and share key (an ML-KEM-768 encapsulation key) or, after concurrent rotations by its instances, several keys
+* Each leaf holds a member's identity and share key (a composite ML-KEM-768 / ECDH P-384 encapsulation key) or, after concurrent rotations by its instances, several keys
 * The root holds the group's shared encryption key (encrypted)
 * Each inner node holds a share key and encrypted secrets (which effectively function as the shared key for its subtree/subgroup)
 
@@ -43,7 +43,7 @@ Space is O(n log n) worst case for conflict key storage.
 
 * **No forward secrecy**: Old root and path secrets are kept so that earlier content stays decryptable; compromising a member reveals them. Application secrets are derived from the root secret with BLAKE3 `derive_key`, so compromising one application secret reveals neither the root secret nor other application secrets.
 * **Post-compromise security**: Leaf key rotation introduces fresh entropy and conflict key handling ensures an adversary with outdated leaf secrets can't decrypt new paths.
-* **Standard crypto only**: Unlike Causal TreeKEM (which requires commutative/associative primitives like BLS), BeeKEM uses only ML-KEM-768, BLAKE3, and XChaCha20-Poly1305.
+* **Standard crypto only**: Unlike Causal TreeKEM (which requires commutative/associative primitives like BLS), BeeKEM uses only a KEM (composite ML-KEM-768 / ECDH P-384), BLAKE3, and XChaCha20-Poly1305.
 
 # BeeKEM Deep Dive: The Algorithms
 
@@ -82,7 +82,7 @@ When a member rotates their leaf key, they encrypt a new secret at every ancesto
       * If the sibling has a single share key (the common case), the resolution is just that one node.
       * If the sibling is blank or has conflict keys, recursively descend into the sibling's subtree to find the highest descendants that are neither blank nor conflicted inner nodes.
 
-   d. **Encapsulate the new parent secret to each node in the sibling resolution.** For each resolved node, encapsulate to its share key with ML-KEM-768, derive a symmetric key from the shared secret, the ciphertext and the key, and encrypt the new parent secret under it (XChaCha20-Poly1305 with a synthetic nonce; see [`design/ciphersuite.md`](../design/ciphersuite.md)). Each entry carries its ciphertext and the digest of the key it was encapsulated to, so that a member can find which of its keys opens it. Store the entries in a map keyed by tree node index.
+   d. **Encapsulate the new parent secret to each node in the sibling resolution.** For each resolved node, encapsulate to its share key with the composite KEM, derive a symmetric key from the shared secret, the ciphertext and the key, and encrypt the new parent secret under it (XChaCha20-Poly1305 with a synthetic nonce; see [`design/ciphersuite.md`](../design/ciphersuite.md)). Each entry carries its ciphertext and the digest of the key it was encapsulated to, so that a member can find which of its keys opens it. Store the entries in a map keyed by tree node index.
 
    e. **Seal the new parent secret for the child's own subtree.** Derive a symmetric key from the child's secret and seal the parent secret under it: the child seal. A KEM is not symmetric the way Diffie-Hellman is, so the encrypter cannot open its own encapsulations to the sibling; whoever holds the child's secret opens the parent through the child seal instead. If the sibling's subtree is blank, the map is empty and the child seal is the only copy of the secret.
 

@@ -7,7 +7,7 @@ use keyhive_core::{
     principal::group::{id::GroupId, RevokeMemberError},
     test_utils::{make_simple_keyhive, Instance, TestContext, TestError, TestResult as Result},
 };
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 use keyline::{
     certificate::Certificate,
     delegation::Delegation,
@@ -16,7 +16,7 @@ use keyline::{
 };
 use std::collections::BTreeMap;
 
-async fn members(who: &Instance, group: GroupId) -> Result<BTreeMap<Identifier, Power>> {
+async fn members(who: &Instance, group: GroupId) -> Result<BTreeMap<VerifyingKey, Power>> {
     Ok(who.reachable_members(group).await?)
 }
 
@@ -226,8 +226,8 @@ async fn a_delegation_beyond_the_weakest_link_is_attenuated() -> Result<()> {
     let dan = ctx.individual("dan").await?;
     let forged = carol
         .sign_certificate(&Delegation::new(
-            Identifier::from(dan.id()),
-            Identifier::from(outer.dupe()),
+            VerifyingKey::from(dan.id()),
+            VerifyingKey::from(outer.dupe()),
             Admin,
         ))
         .await?;
@@ -260,7 +260,7 @@ async fn membership_is_transitive_through_shared_parents() -> Result<()> {
         .generate_group(vec![g1.dupe().into(), g2.dupe().into()])
         .await?;
 
-    let ids = |m: BTreeMap<Identifier, Power>| m.into_keys().collect::<Vec<_>>();
+    let ids = |m: BTreeMap<VerifyingKey, Power>| m.into_keys().collect::<Vec<_>>();
     let mut expected = vec![alice.id().into(), g0.dupe().into()];
     expected.sort();
     assert_eq!(ids(members(&alice, g1.dupe()).await?), expected, "g1");
@@ -304,7 +304,7 @@ async fn membership_terminates_on_a_cycle() -> Result<()> {
     assert!(g0_members.contains_key(&bob.id().into()));
     for g in &chain {
         assert!(
-            g0_members.contains_key(&Identifier::from(g.dupe())),
+            g0_members.contains_key(&VerifyingKey::from(g.dupe())),
             "{g:?}"
         );
     }
@@ -333,7 +333,7 @@ async fn an_added_member_reaches_every_group_above() -> Result<()> {
     );
     let g2_members = members(&owner, g2).await?;
     for (who, power) in [
-        (Identifier::from(owner.id()), Admin),
+        (VerifyingKey::from(owner.id()), Admin),
         (alice.id().into(), Admin),
         (bob.id().into(), Admin),
         (carol.id().into(), Edit),
@@ -472,7 +472,7 @@ async fn revoking_an_indirect_member_is_refused() -> Result<()> {
 
     let result = alice.revoke_member(bob.id(), true, outer.dupe()).await;
     assert!(
-        matches!(&result, Err(RevokeMemberError::NotADirectMember(id)) if *id == Identifier::from(bob.id())),
+        matches!(&result, Err(RevokeMemberError::NotADirectMember(id)) if *id == VerifyingKey::from(bob.id())),
         "{result:?}"
     );
     assert_eq!(
@@ -522,7 +522,7 @@ async fn a_document_is_not_a_group() -> Result<()> {
     assert!(alice.has_group(g1).await?);
     assert!(
         !alice
-            .has_group(GroupId::new(Identifier::from(design_doc)))
+            .has_group(GroupId::new(VerifyingKey::from(design_doc)))
             .await?
     );
     Ok(())
@@ -536,7 +536,7 @@ async fn has_agent_knows_itself_and_the_groups_and_documents_it_holds() -> Resul
     let g1 = ctx.group(&alice, "g1").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    let known_agents: [Identifier; 3] = [alice.id().into(), g1.into(), design_doc.into()];
+    let known_agents: [VerifyingKey; 3] = [alice.id().into(), g1.into(), design_doc.into()];
     for known in known_agents {
         assert!(
             alice.has_agent(known.dupe()).await?,
@@ -568,14 +568,14 @@ async fn adoption_reissues_only_the_removed_members_grants() -> Result<()> {
     ctx.sync_all_unsent().await?;
 
     let update = alice.revoke_member(bob.id(), true, g1).await?;
-    let adopted: Vec<Identifier> = update
+    let adopted: Vec<VerifyingKey> = update
         .redelegations()
         .iter()
         .map(|d| d.payload().audience.dupe())
         .collect();
     assert_eq!(
         adopted,
-        vec![Identifier::from(dan.id())],
+        vec![VerifyingKey::from(dan.id())],
         "only bob's grant to dan is adopted"
     );
     Ok(())

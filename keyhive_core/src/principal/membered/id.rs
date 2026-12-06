@@ -1,6 +1,6 @@
 use crate::principal::{document::id::DocumentId, group::id::GroupId};
 use dupe::Dupe;
-use keyhive_crypto::{identifier::Identifier, verifiable::Verifiable};
+use keyhive_crypto::{verifiable::Verifiable, verifying_key::VerifyingKey};
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -10,7 +10,7 @@ pub enum MemberedId {
 }
 
 impl MemberedId {
-    pub fn to_bytes(&self) -> [u8; Identifier::LEN] {
+    pub fn to_bytes(&self) -> [u8; VerifyingKey::LEN] {
         match self {
             MemberedId::GroupId(group_id) => group_id.to_bytes(),
             MemberedId::DocumentId(document_id) => document_id.to_bytes(),
@@ -30,7 +30,7 @@ impl fmt::Display for MemberedId {
 }
 
 impl Verifiable for MemberedId {
-    fn verifying_key(&self) -> Identifier {
+    fn verifying_key(&self) -> VerifyingKey {
         match self {
             MemberedId::GroupId(group_id) => group_id.verifying_key(),
             MemberedId::DocumentId(document_id) => document_id.verifying_key(),
@@ -38,7 +38,7 @@ impl Verifiable for MemberedId {
     }
 }
 
-impl From<MemberedId> for Identifier {
+impl From<MemberedId> for VerifyingKey {
     fn from(membered_id: MemberedId) -> Self {
         match membered_id {
             MemberedId::GroupId(group_id) => group_id.into(),

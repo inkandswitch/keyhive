@@ -23,11 +23,11 @@
 
 use crate::{
     digest::Digest,
-    identifier::Identifier,
     signable::{head, message, Kinded, Signable, TAG},
     signature::Signature,
     signer::{async_signer::AsyncSigner, sync_signer::SyncSignerBasic, SigningError},
     verifiable::Verifiable,
+    verifying_key::VerifyingKey,
 };
 use alloc::{sync::Arc, vec::Vec};
 use core::{
@@ -54,7 +54,7 @@ const HEADER_LEN: usize = 4;
 /// different `Signed<T>` with the same [`Signed::digest`]. Compare digests
 /// when "same statement" is what is meant.
 pub struct Signed<T> {
-    issuer: Identifier,
+    issuer: VerifyingKey,
     encoded: Encoded<T>,
     signature: Signature,
 }
@@ -63,7 +63,7 @@ impl<T> Signed<T> {
     /// Assemble from parts received over a transport. Nothing is checked;
     /// call [`Signed::verify`] before trusting the payload. To produce a
     /// signed statement, use [`Verified::sign`].
-    pub fn new(issuer: Identifier, encoded: Encoded<T>, signature: Signature) -> Self {
+    pub fn new(issuer: VerifyingKey, encoded: Encoded<T>, signature: Signature) -> Self {
         Signed {
             issuer,
             encoded,
@@ -72,7 +72,7 @@ impl<T> Signed<T> {
     }
 
     /// Who signed: the key the signature is checked against.
-    pub fn issuer(&self) -> Identifier {
+    pub fn issuer(&self) -> VerifyingKey {
         self.issuer.clone()
     }
 
@@ -101,9 +101,9 @@ impl<T: Signable> Signed<T> {
     /// The payload must decode and then re-encode to exactly the received
     /// bytes, so a `Verified<T>` is always canonical. The re-encode check
     /// covers what a decoder cannot vouch for itself, such as a consumer's own
-    /// codec for a nested value. The signature is then checked with FIPS 204
-    /// `ML-DSA.Verify` (empty context), which also rejects a signature whose
-    /// encoding is malformed.
+    /// codec for a nested value. The composite signature is then checked
+    /// (RFC 10073: both halves must verify), which also rejects a signature
+    /// whose halves are malformed.
     pub fn verify(self) -> Result<Verified<T>, VerifyError> {
         let payload = self
             .encoded
@@ -163,26 +163,19 @@ impl<T: Kinded> StreamDecode for Signed<T> {
         if version != T::VERSION {
             return Err(DecodeError::UnsupportedVersion { kind, version });
         }
-        let (issuer, rest) = Identifier::decode_next(&bytes[HEADER_LEN..])?;
+        let (issuer, rest) = VerifyingKey::decode_next(&bytes[HEADER_LEN..])?;
         let (len, rest) = u64::decode_next(rest)?;
         let len = usize::try_from(len).map_err(|_| DecodeError::UnexpectedEnd)?;
-        // Checked: on a 32-bit target a declared length near the maximum
-        // overflows `len + Signature::LEN`.
-        let framed = len
-            .checked_add(Signature::LEN)
-            .ok_or(DecodeError::UnexpectedEnd)?;
-        if rest.len() < framed {
+        if rest.len() < len {
             return Err(DecodeError::UnexpectedEnd);
         }
         let (payload, rest) = rest.split_at(len);
-        let (signature, rest) = rest
-            .split_first_chunk::<{ Signature::LEN }>()
-            .expect("the payload and signature are there, checked above");
+        let (signature, rest) = Signature::decode_next(rest)?;
         Ok((
             Signed {
                 issuer,
                 encoded: Encoded::from_bytes_unchecked(payload.to_vec()),
-                signature: Signature::from_ref(signature),
+                signature,
             },
             rest,
         ))
@@ -263,7 +256,7 @@ impl<T> Verified<T> {
     }
 
     /// Who signed it.
-    pub fn issuer(&self) -> Identifier {
+    pub fn issuer(&self) -> VerifyingKey {
         self.signed.issuer.clone()
     }
 
@@ -326,7 +319,7 @@ impl<T: Signable> Verified<T> {
 }
 
 impl<T> Verifiable for Verified<T> {
-    fn verifying_key(&self) -> Identifier {
+    fn verifying_key(&self) -> VerifyingKey {
         self.signed.issuer.clone()
     }
 }
@@ -394,7 +387,7 @@ pub enum VerifyError {
 fn signing_input<T: Signable, S: Verifiable>(
     value: &T,
     signer: &S,
-) -> (Identifier, Encoded<T>, Vec<u8>) {
+) -> (VerifyingKey, Encoded<T>, Vec<u8>) {
     let issuer = signer.verifying_key();
     let encoded = value.encode();
     let bytes = message::<T>(&issuer, encoded.as_bytes());
@@ -456,7 +449,7 @@ mod tests {
     }
 
     fn key(n: u8) -> SigningKey {
-        SigningKey::from_seed(&[n; 32].into())
+        SigningKey::from_seed(&[n; 32])
     }
 
     fn signed(n: u8, note: Note) -> Signed<Note> {
@@ -531,9 +524,9 @@ mod tests {
     fn a_frame_cut_short_is_unexpected_end() {
         let bytes = frame(1, Note([0; 4]));
         // The payload length is one byte here: four.
-        let payload_at = 4 + Identifier::LEN + 1;
+        let payload_at = 4 + VerifyingKey::LEN + 1;
         for cut in [
-            4 + Identifier::LEN - 1,
+            4 + VerifyingKey::LEN - 1,
             payload_at + 2,
             payload_at + 4,
             bytes.len() - 1,
@@ -549,7 +542,7 @@ mod tests {
     #[test]
     fn a_declared_length_past_the_input_is_unexpected_end() {
         let mut bytes = frame(1, Note([0; 4]));
-        bytes[4 + Identifier::LEN] = 0x7f;
+        bytes[4 + VerifyingKey::LEN] = 0x7f;
         assert_eq!(
             Signed::<Note>::decode(&bytes),
             Err(DecodeError::UnexpectedEnd)
@@ -610,7 +603,7 @@ mod tests {
         let verified = Verified::sign_sync(&Note([0; 4]), &key(5)).expect("a valid key signs");
         assert_eq!(
             Verifiable::verifying_key(&verified),
-            Identifier::from(&key(5))
+            VerifyingKey::from(&key(5))
         );
     }
 
@@ -631,10 +624,10 @@ mod tests {
         assert_eq!(canonical.payload(), &Loose(7));
 
         let padded = Encoded::<Loose>::from_bytes_unchecked(vec![7, 0]);
-        let bytes = message::<Loose>(&Identifier::from(&key(1)), padded.as_bytes());
+        let bytes = message::<Loose>(&VerifyingKey::from(&key(1)), padded.as_bytes());
         let signature =
             SyncSignerBasic::try_sign_bytes_sync_basic(&key(1), &bytes).expect("a key signs");
-        let signed = Signed::new(Identifier::from(&key(1)), padded, signature);
+        let signed = Signed::new(VerifyingKey::from(&key(1)), padded, signature);
         assert_eq!(
             signed.verify(),
             Err(VerifyError::Decode(DecodeError::NonCanonical))

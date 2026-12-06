@@ -54,7 +54,7 @@ use core::{
 };
 use future_form::FutureForm;
 use keyhive_codec::traits::{Decode, Encode};
-use keyhive_crypto::{digest::Digest, identifier::Identifier};
+use keyhive_crypto::{digest::Digest, verifying_key::VerifyingKey};
 
 // The cast, as small integers for `test_utils::id`. Roles first, then people
 // in the usual order (Alice, Bob, Carol, Dan, Eve, Frank).
@@ -228,29 +228,29 @@ impl<C: Backend> Harness<C> {
 
     pub fn delegations_to(
         &self,
-        subject: Identifier,
-        audience: Identifier,
-    ) -> BTreeMap<Digest<Delegation>, (Identifier, Delegation)> {
+        subject: VerifyingKey,
+        audience: VerifyingKey,
+    ) -> BTreeMap<Digest<Delegation>, (VerifyingKey, Delegation)> {
         self.answer(self.store.delegations_to(subject, audience))
     }
 
-    pub fn effective_power(&self, subject: Identifier, audience: Identifier) -> Option<Power> {
+    pub fn effective_power(&self, subject: VerifyingKey, audience: VerifyingKey) -> Option<Power> {
         self.answer(self.store.effective_power(subject, audience))
     }
 
-    pub fn members(&self, subject: Identifier) -> BTreeMap<Identifier, Power> {
+    pub fn members(&self, subject: VerifyingKey) -> BTreeMap<VerifyingKey, Power> {
         self.answer(self.store.members(subject))
     }
 
     pub fn members_for_subset(
         &self,
         subset: BTreeSet<CertificateId>,
-        subject: Identifier,
-    ) -> BTreeMap<Identifier, Power> {
+        subject: VerifyingKey,
+    ) -> BTreeMap<VerifyingKey, Power> {
         self.answer(self.store.members_for_subset(subset, subject))
     }
 
-    pub fn subjects(&self) -> BTreeSet<Identifier> {
+    pub fn subjects(&self) -> BTreeSet<VerifyingKey> {
         self.answer(self.store.subjects())
     }
 
@@ -262,11 +262,11 @@ impl<C: Backend> Harness<C> {
         self.answer(self.store.conveyed_power(*delegation))
     }
 
-    pub fn positive_power(&self, subject: Identifier, audience: Identifier) -> Option<Power> {
+    pub fn positive_power(&self, subject: VerifyingKey, audience: VerifyingKey) -> Option<Power> {
         self.answer(self.store.positive_power(subject, audience))
     }
 
-    pub fn closure(&self, subject: Identifier) -> Vec<Certificate<C::Watermark>> {
+    pub fn closure(&self, subject: VerifyingKey) -> Vec<Certificate<C::Watermark>> {
         self.answer(self.store.closure(subject))
     }
 

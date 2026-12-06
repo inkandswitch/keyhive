@@ -22,7 +22,9 @@ use keyhive_content::{
     reference::ContentRef,
     store::{CiphertextStore, CiphertextStoreExt},
 };
-use keyhive_crypto::{identifier::Identifier, signer::async_signer::AsyncSigner, verified::Signed};
+use keyhive_crypto::{
+    signer::async_signer::AsyncSigner, verified::Signed, verifying_key::VerifyingKey,
+};
 use keyline::{contract::Keyline, delegation::Delegation, power::Power};
 use rand::CryptoRng;
 use std::{collections::BTreeMap, sync::Arc};
@@ -45,7 +47,7 @@ impl<KH> Group<KH> {
         &self.keyhive
     }
 
-    pub fn id(&self) -> Identifier {
+    pub fn id(&self) -> VerifyingKey {
         self.id.dupe().into()
     }
 
@@ -77,14 +79,14 @@ where
     /// Everyone with a live route to this group, with their power.
     pub async fn transitive_members(
         &self,
-    ) -> Result<BTreeMap<Identifier, Power>, KeylineStorageError<K::Error>> {
+    ) -> Result<BTreeMap<VerifyingKey, Power>, KeylineStorageError<K::Error>> {
         self.keyhive.members_of(self.id.dupe().into()).await
     }
 
     /// Grant `to_add` power over this group.
     pub async fn add_member(
         &self,
-        to_add: Identifier,
+        to_add: VerifyingKey,
         can: Power,
     ) -> Result<AddMemberUpdate, AddMemberError<K::Error>> {
         self.keyhive
@@ -96,7 +98,7 @@ where
     /// the revoker adopts the members it had admitted.
     pub async fn revoke_member(
         &self,
-        to_revoke: Identifier,
+        to_revoke: VerifyingKey,
         retain_all_other_members: bool,
     ) -> Result<RevokeMemberUpdate<T>, RevokeMemberError<K::Error>> {
         self.keyhive
@@ -126,12 +128,12 @@ pub enum RevokeMemberError<E: core::error::Error + 'static> {
     /// The member holds no delegation from the resource itself: it reaches
     /// it only through a group or document, which is what to revoke instead.
     #[error("{0} holds no delegation from the resource")]
-    NotADirectMember(Identifier),
+    NotADirectMember(VerifyingKey),
 
     /// The member is the resource's only `Admin`: revoking it would leave
     /// nobody able to manage the resource.
     #[error("{0} is the resource's only admin; add another admin before revoking it")]
-    LastAdmin(Identifier),
+    LastAdmin(VerifyingKey),
 
     #[error(transparent)]
     KeylineStorage(#[from] KeylineStorageError<E>),

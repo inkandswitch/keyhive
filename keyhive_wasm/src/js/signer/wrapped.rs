@@ -1,25 +1,27 @@
-//! An ML-DSA-65 signer whose seed is kept encrypted under a non-extractable
-//! WebCrypto AES-256-GCM key, and decrypted only for the length of one
-//! signature.
+//! A composite ML-DSA-65 / ECDSA P-384 signer whose 32-byte seed is kept
+//! encrypted under a non-extractable WebCrypto AES-256-GCM key, and decrypted
+//! only for the length of one signature.
 //!
-//! WebCrypto has no ML-DSA, so signing happens here in Wasm. What WebCrypto
-//! adds is that the seed at rest is ciphertext under a key no script can read:
-//! a dump of the app's storage yields neither the seed nor the key. Code
-//! running in the page can still ask WebCrypto to decrypt the seed, so this
-//! protects storage and shortens the time the seed spends in memory; it does
-//! not protect against a compromised origin.
+//! The fallback where WebCrypto has no ML-DSA-65 (see
+//! [`webcrypto`](super::webcrypto) for the signer that keeps both keys in
+//! WebCrypto): signing happens here in Wasm. What WebCrypto adds is that the
+//! seed at rest is ciphertext under a key no script can read: a dump of the
+//! app's storage yields neither the seed nor the key. Code running in the page
+//! can still ask WebCrypto to decrypt the seed, so this protects storage and
+//! shortens the time the seed spends in memory; it does not protect against a
+//! compromised origin.
 //!
 //! Each signature decrypts the seed, copies it into Wasm memory and
 //! overwrites the JavaScript buffer in one synchronous step, signs, and wipes
-//! the seed and the expanded key on drop. The JavaScript side is best effort:
+//! the seed and the expanded keys on drop. The JavaScript side is best effort:
 //! WebCrypto's own buffers, and copies the engine made, are out of reach.
 
 use js_sys::{ArrayBuffer, Reflect, Uint8Array};
 use keyhive_crypto::{
-    identifier::Identifier,
     signature::Signature,
     signer::{memory::MemorySigner, SigningError},
     verifiable::Verifiable,
+    verifying_key::VerifyingKey,
 };
 use thiserror::Error;
 use wasm_bindgen::{prelude::*, JsCast};
@@ -27,7 +29,7 @@ use wasm_bindgen_futures::JsFuture;
 use web_sys::{AesGcmParams, AesKeyGenParams, CryptoKey, SubtleCrypto};
 use zeroize::Zeroizing;
 
-/// An ML-DSA seed's length (FIPS 204 `ξ`).
+/// A signing seed's length; it expands to both halves of the composite key.
 const SEED_LEN: usize = 32;
 
 /// An AES-GCM nonce's length, the 96 bits WebCrypto recommends.
@@ -43,7 +45,7 @@ pub struct Wrapped {
 
     /// Computed when the signer is made or loaded, so reading it needs no
     /// decryption.
-    verifying_key: Identifier,
+    verifying_key: VerifyingKey,
 }
 
 impl Wrapped {
@@ -120,7 +122,7 @@ impl Wrapped {
 }
 
 impl Verifiable for Wrapped {
-    fn verifying_key(&self) -> Identifier {
+    fn verifying_key(&self) -> VerifyingKey {
         self.verifying_key.clone()
     }
 }

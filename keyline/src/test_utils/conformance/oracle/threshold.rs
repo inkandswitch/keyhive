@@ -15,7 +15,7 @@ use crate::{
     },
 };
 use alloc::{collections::BTreeSet, vec::Vec};
-use keyhive_crypto::{digest::Digest, identifier::Identifier};
+use keyhive_crypto::{digest::Digest, verifying_key::VerifyingKey};
 
 type Ctx = Option<Digest<Delegation>>;
 
@@ -28,15 +28,15 @@ pub struct Evaluation {
 
 pub fn evaluate<W>(set: &CertSet<W>) -> Evaluation {
     // stratum 0
-    let mut node: BTreeSet<Identifier> = ids().collect();
+    let mut node: BTreeSet<VerifyingKey> = ids().collect();
     let mut delegation: BTreeSet<(
         Digest<Delegation>,
-        Identifier,
-        Identifier,
-        Identifier,
+        VerifyingKey,
+        VerifyingKey,
+        VerifyingKey,
         Power,
     )> = BTreeSet::new();
-    let mut revocation: BTreeSet<(Identifier, Digest<Delegation>)> = BTreeSet::new();
+    let mut revocation: BTreeSet<(VerifyingKey, Digest<Delegation>)> = BTreeSet::new();
     for c in &set.certs {
         match c {
             Statement::Delegation(d) => {
@@ -59,7 +59,7 @@ pub fn evaluate<W>(set: &CertSet<W>) -> Evaluation {
     let le = |l1: Power, l2: Power| l1 <= l2;
 
     // stratum 1
-    let mut reaches: BTreeSet<(Power, Identifier, Identifier)> = level
+    let mut reaches: BTreeSet<(Power, VerifyingKey, VerifyingKey)> = level
         .iter()
         .flat_map(|l| node.iter().map(move |s| (*l, s.clone(), s.clone())))
         .collect();
@@ -84,10 +84,11 @@ pub fn evaluate<W>(set: &CertSet<W>) -> Evaluation {
     }
 
     // stratum 1b
-    let admin_reach =
-        |k: &Identifier, n: &Identifier| reaches.contains(&(Power::Admin, n.clone(), k.clone()));
+    let admin_reach = |k: &VerifyingKey, n: &VerifyingKey| {
+        reaches.contains(&(Power::Admin, n.clone(), k.clone()))
+    };
     let mut covered_total: BTreeSet<Digest<Delegation>> = BTreeSet::new();
-    let mut covered: BTreeSet<(Digest<Delegation>, Identifier)> = BTreeSet::new();
+    let mut covered: BTreeSet<(Digest<Delegation>, VerifyingKey)> = BTreeSet::new();
     for (i, c) in &revocation {
         for (dc, di, da, _, _) in &delegation {
             if dc != c {
@@ -109,11 +110,11 @@ pub fn evaluate<W>(set: &CertSet<W>) -> Evaluation {
     let ctx: BTreeSet<Ctx> = core::iter::once(None)
         .chain(covered.iter().map(|(c, _)| Some(*c)))
         .collect();
-    let excl = |x: Ctx, n: &Identifier| x.is_some_and(|c| covered.contains(&(c, n.clone())));
+    let excl = |x: Ctx, n: &VerifyingKey| x.is_some_and(|c| covered.contains(&(c, n.clone())));
     let own_ctx = |c: Digest<Delegation>| covered.iter().any(|(cc, _)| *cc == c).then_some(c);
 
     // stratum 2
-    let mut live: BTreeSet<(Ctx, Power, Identifier, Identifier)> = BTreeSet::new();
+    let mut live: BTreeSet<(Ctx, Power, VerifyingKey, VerifyingKey)> = BTreeSet::new();
     for &x in &ctx {
         for s in node.iter().filter(|s| !excl(x, s)) {
             for &l in &level {

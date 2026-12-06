@@ -10,10 +10,10 @@ use alloc::vec::Vec;
 use keyhive_crypto::{
     context::Context,
     digest::Digest,
-    identifier::Identifier,
     share_key::ShareSecretKey,
     signable::{Kind, Kinded},
     symmetric_key::SymmetricKey,
+    verifying_key::VerifyingKey,
 };
 use tracing::instrument;
 use zeroize::{Zeroize, ZeroizeOnDrop};
@@ -71,7 +71,7 @@ impl<Cr: ContentRef> ApplicationSecret<Cr> {
     /// [`encrypted`]: crate::encrypted
     pub fn try_encrypt<T>(
         &self,
-        doc_id: Identifier,
+        doc_id: VerifyingKey,
         ancestors: &[AncestorKey<Cr>],
         payload: &[u8],
     ) -> Result<(EncryptedContent<T, Cr>, AncestorKey<Cr>), TryEncryptError> {
@@ -223,13 +223,11 @@ mod tests {
         )
     }
 
-    fn doc(n: u8) -> Identifier {
-        Identifier::from(&keyhive_crypto::signer::SigningKey::from_seed(
-            &[n; 32].into(),
-        ))
+    fn doc(n: u8) -> VerifyingKey {
+        VerifyingKey::from(&keyhive_crypto::signer::SigningKey::from_seed(&[n; 32]))
     }
 
-    fn ancestor(content_ref: u8, doc_id: Identifier) -> AncestorKey<[u8; 32]> {
+    fn ancestor(content_ref: u8, doc_id: VerifyingKey) -> AncestorKey<[u8; 32]> {
         AncestorKey::new(
             [content_ref; 32],
             doc_id,

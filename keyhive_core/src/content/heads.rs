@@ -213,7 +213,7 @@ mod tests {
     #[test]
     fn rides_in_a_signed_revocation() {
         use keyhive_crypto::{
-            digest::Digest, identifier::Identifier, signer::SigningKey, verified::Verified,
+            digest::Digest, signer::SigningKey, verified::Verified, verifying_key::VerifyingKey,
         };
         use keyline::{
             certificate::{Certificate, VerifiedCertificate},
@@ -222,9 +222,9 @@ mod tests {
             revocation::Revocation,
         };
 
-        let key = SigningKey::from_seed(&[7; 32].into());
-        let issuer = Identifier::from(&key);
-        let document = Identifier::from(&SigningKey::from_seed(&[8; 32].into()));
+        let key = SigningKey::from_seed(&[7; 32]);
+        let issuer = VerifyingKey::from(&key);
+        let document = VerifyingKey::from(&SigningKey::from_seed(&[8; 32]));
         let target = Delegation::new(document.dupe(), document.dupe(), Power::Read);
         let heads: ContentHeads<[u8; 32]> = [[3; 32], [4; 32]].into_iter().collect();
 

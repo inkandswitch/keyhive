@@ -31,3 +31,4 @@ pub mod siv;
 pub mod symmetric_key;
 pub mod verifiable;
 pub mod verified;
+pub mod verifying_key;

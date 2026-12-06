@@ -38,11 +38,11 @@ impl Context {
 
     /// The key an inviter seals root secrets to an invitee under, from an
     /// encapsulation to the invitee's prekey.
-    pub const CGKA_INVITATION_KEY: Self = Self::new("/keyhive/cgka/invitation-key/v2/2026-12-02");
+    pub const CGKA_INVITATION_KEY: Self = Self::new("/keyhive/cgka/invitation-key/v3/2026-12-04");
 
     /// The key a BeeKEM node secret is sealed under for a node of its
     /// sibling's resolution, from an encapsulation to that node's key.
-    pub const CGKA_NODE_SECRET_KEY: Self = Self::new("/keyhive/cgka/node-secret-key/v2/2026-12-02");
+    pub const CGKA_NODE_SECRET_KEY: Self = Self::new("/keyhive/cgka/node-secret-key/v3/2026-12-04");
 
     /// The key an update seals its predecessors' root secrets under, from its
     /// own root secret.
@@ -74,17 +74,29 @@ impl Context {
     /// A sealed blob's synthetic-nonce key, from the key it is sealed under.
     pub const SEAL_NONCE_KEY: Self = Self::new("/keyhive/seal/nonce-key/v1/2026-10-31");
 
-    /// The 64-byte ML-KEM-768 seed (FIPS 203 `d ‖ z`) a 32-byte share
-    /// secret key expands to.
-    pub const SHARE_KEY_SEED: Self = Self::new("/keyhive/share-key/ml-kem-768-seed/v1/2026-12-02");
+    /// The randomness of one encapsulation to a share key, from fresh
+    /// randomness, a secret the sender holds, and the recipient's key, so a
+    /// weak RNG alone does not give the shared secret away.
+    pub const SHARE_KEY_ENCAPSULATION_COINS: Self =
+        Self::new("/keyhive/share-key/encapsulation-coins/v1/2026-12-04");
+
+    /// What a 32-byte share secret key expands to: the 64-byte ML-KEM-768
+    /// seed (FIPS 203 `d ‖ z`), then 72 bytes reduced to the P-384 scalar.
+    pub const SHARE_KEY_SEED: Self =
+        Self::new("/keyhive/share-key/mlkem768-p384-seed/v1/2026-12-04");
+
+    /// What a 32-byte signing seed expands to: the 32-byte ML-DSA-65 seed
+    /// (FIPS 204 `ξ`), then 72 bytes reduced to the ECDSA P-384 scalar.
+    pub const SIGNING_KEY_SEED: Self =
+        Self::new("/keyhive/signing-key/mldsa65-p384-seed/v1/2026-12-04");
 
     /// Every context. [`Context::new`], the only way to make one, refuses a
     /// string that is not here, so the checks over this list (each well
     /// formed, no two the same) cover every context in use.
-    const ALL: [&'static str; 12] = [
+    const ALL: [&'static str; 14] = [
         "/keyhive/cgka/child-secret-key/v1/2026-12-02",
-        "/keyhive/cgka/invitation-key/v2/2026-12-02",
-        "/keyhive/cgka/node-secret-key/v2/2026-12-02",
+        "/keyhive/cgka/invitation-key/v3/2026-12-04",
+        "/keyhive/cgka/node-secret-key/v3/2026-12-04",
         "/keyhive/cgka/predecessor-secrets-key/v1/2026-10-31",
         "/keyhive/content/application-key/v1/2026-10-31",
         "/keyhive/content/encryption-key/v1/2026-10-31",
@@ -93,7 +105,9 @@ impl Context {
         "/keyhive/prekey/selection/v1/2026-10-31",
         "/keyhive/seal/encryption-key/v1/2026-10-31",
         "/keyhive/seal/nonce-key/v1/2026-10-31",
-        "/keyhive/share-key/ml-kem-768-seed/v1/2026-12-02",
+        "/keyhive/share-key/encapsulation-coins/v1/2026-12-04",
+        "/keyhive/share-key/mlkem768-p384-seed/v1/2026-12-04",
+        "/keyhive/signing-key/mldsa65-p384-seed/v1/2026-12-04",
     ];
 
     /// A context must be listed in [`Context::ALL`]: a constant that is not

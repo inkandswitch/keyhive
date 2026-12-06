@@ -1,14 +1,14 @@
 use beekem::id::MemberId;
 use dupe::Dupe;
-use keyhive_crypto::{identifier::Identifier, signer::SigningKey, verifiable::Verifiable};
+use keyhive_crypto::{signer::SigningKey, verifiable::Verifiable, verifying_key::VerifyingKey};
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(any(test, feature = "arbitrary"), derive(arbitrary::Arbitrary))]
-pub struct IndividualId(pub Identifier);
+pub struct IndividualId(pub VerifyingKey);
 
 impl IndividualId {
-    pub fn new(id: Identifier) -> Self {
+    pub fn new(id: VerifyingKey) -> Self {
         Self(id)
     }
 
@@ -17,11 +17,11 @@ impl IndividualId {
         Self::from(&keyhive_crypto::signer::generate_signing_key(csprng))
     }
 
-    pub fn to_bytes(&self) -> [u8; Identifier::LEN] {
+    pub fn to_bytes(&self) -> [u8; VerifyingKey::LEN] {
         self.0.to_bytes()
     }
 
-    pub fn as_bytes(&self) -> &[u8; Identifier::LEN] {
+    pub fn as_bytes(&self) -> &[u8; VerifyingKey::LEN] {
         self.0.as_bytes()
     }
 
@@ -39,13 +39,13 @@ impl fmt::Display for IndividualId {
 
 impl Dupe for IndividualId {}
 
-impl From<Identifier> for IndividualId {
-    fn from(id: Identifier) -> Self {
+impl From<VerifyingKey> for IndividualId {
+    fn from(id: VerifyingKey) -> Self {
         IndividualId(id)
     }
 }
 
-impl From<IndividualId> for Identifier {
+impl From<IndividualId> for VerifyingKey {
     fn from(id: IndividualId) -> Self {
         id.0
     }
@@ -53,7 +53,7 @@ impl From<IndividualId> for Identifier {
 
 impl From<&SigningKey> for IndividualId {
     fn from(key: &SigningKey) -> Self {
-        IndividualId(Identifier::from(key))
+        IndividualId(VerifyingKey::from(key))
     }
 }
 
@@ -70,7 +70,7 @@ impl From<IndividualId> for MemberId {
 }
 
 impl Verifiable for IndividualId {
-    fn verifying_key(&self) -> Identifier {
+    fn verifying_key(&self) -> VerifyingKey {
         self.0.dupe()
     }
 }
@@ -90,7 +90,7 @@ impl keyhive_codec::traits::Decode for IndividualId {
 
 impl keyhive_codec::traits::StreamDecode for IndividualId {
     fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), keyhive_codec::error::DecodeError> {
-        let (id, rest) = Identifier::decode_next(bytes)?;
+        let (id, rest) = VerifyingKey::decode_next(bytes)?;
         Ok((IndividualId(id), rest))
     }
 }
@@ -105,8 +105,8 @@ mod tests {
     #[test]
     fn typed_ids_are_their_keys() {
         bolero::check!().with_type::<[u8; 32]>().for_each(|seed| {
-            let key = SigningKey::from_seed(&(*seed).into());
-            let vk = Identifier::from(&key);
+            let key = SigningKey::from_seed(seed);
+            let vk = VerifyingKey::from(&key);
             let bytes = vk.to_bytes();
 
             let individual = IndividualId::from(&key);
@@ -143,8 +143,8 @@ mod tests {
     /// JS `toString` and its callers' map keys read the whole key.
     #[test]
     fn principals_display_as_the_whole_key() {
-        let key = SigningKey::from_seed(&[7; 32].into());
-        let hex: String = Identifier::from(&key)
+        let key = SigningKey::from_seed(&[7; 32]);
+        let hex: String = VerifyingKey::from(&key)
             .as_bytes()
             .iter()
             .map(|b| format!("{b:02x}"))

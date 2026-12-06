@@ -27,11 +27,11 @@ use keyhive_core::{
     test_utils::{make_simple_keyhive, Hive, KeylineStore, TestContext},
 };
 use keyhive_crypto::{
-    identifier::Identifier,
     share_key::ShareKey,
     signer::{async_signer::AsyncSigner, memory::MemorySigner, SigningError},
     verifiable::Verifiable,
     verified::{Signed, Verified},
+    verifying_key::VerifyingKey,
 };
 use keyline::{
     certificate::VerifiedCertificate, contract::Keyline, delegation::Delegation, power::Power,
@@ -174,7 +174,7 @@ async fn creators_own_add(observer: &Hive, doc: DocumentId) -> Verified<CgkaOper
     .await
 }
 
-fn kl(id: impl Into<Identifier>) -> Identifier {
+fn kl(id: impl Into<VerifyingKey>) -> VerifyingKey {
     id.into()
 }
 
@@ -195,8 +195,8 @@ async fn signed_delegation(
 async fn signed_revocation(
     signer: &Hive,
     holder: &Hive,
-    subject: impl Into<Identifier>,
-    audience: impl Into<Identifier>,
+    subject: impl Into<VerifyingKey>,
+    audience: impl Into<VerifyingKey>,
 ) -> TestResult<VerifiedCertificate<ContentHeads<[u8; 32]>>> {
     let target = *Keyline::<Sendable>::delegations_to(holder.keyline(), kl(subject), kl(audience))
         .await?
@@ -211,8 +211,8 @@ async fn signed_revocation(
 /// The citation of a delegation from `subject` to `audience` that `holder` has.
 async fn delegation_citation(
     holder: &Hive,
-    subject: Identifier,
-    audience: Identifier,
+    subject: VerifyingKey,
+    audience: VerifyingKey,
 ) -> TestResult<CitationId> {
     let delegation = *Keyline::<Sendable>::delegations_to(holder.keyline(), subject, audience)
         .await?
@@ -226,7 +226,7 @@ async fn delegation_citation(
 /// `issuer`'s grant of `power` over `doc` to `audience`, received by `issuer`.
 async fn issue_grant(
     issuer: &Hive,
-    audience: impl Into<Identifier>,
+    audience: impl Into<VerifyingKey>,
     doc: DocumentId,
     power: Power,
 ) -> TestResult<VerifiedCertificate<ContentHeads<[u8; 32]>>> {
@@ -585,9 +585,7 @@ async fn an_operation_in_the_graph_is_skipped_whatever_signature_it_carries() ->
     let resigned = Signed::new(
         known.issuer(),
         known.signed().encoded().clone(),
-        keyhive_crypto::signature::Signature::from_bytes(
-            [7; keyhive_crypto::signature::Signature::LEN],
-        ),
+        keyhive_crypto::signature::Signature::filled(7),
     );
     assert_eq!(resigned.digest(), known.digest());
 
@@ -1175,12 +1173,21 @@ impl RationedSigner {
 }
 
 impl Verifiable for RationedSigner {
-    fn verifying_key(&self) -> keyhive_crypto::identifier::Identifier {
+    fn verifying_key(&self) -> keyhive_crypto::verifying_key::VerifyingKey {
         self.inner.verifying_key()
     }
 }
 
 impl AsyncSigner<Sendable> for RationedSigner {
+    type Ephemeral = keyhive_crypto::signer::SigningKey;
+
+    fn generate_ephemeral<R: rand::CryptoRng + ?Sized>(
+        &self,
+        csprng: &mut R,
+    ) -> <Sendable as FutureForm>::Future<'_, Result<Self::Ephemeral, SigningError>> {
+        Sendable::ready(Ok(keyhive_crypto::signer::generate_signing_key(csprng)))
+    }
+
     fn try_sign_bytes_async<'a>(
         &'a self,
         payload_bytes: &'a [u8],
@@ -1576,9 +1583,7 @@ async fn a_forged_copy_of_a_pending_event_never_displaces_it() -> TestResult {
     let forged = Signed::new(
         genuine.issuer(),
         genuine.encoded().clone(),
-        keyhive_crypto::signature::Signature::from_bytes(
-            [0; keyhive_crypto::signature::Signature::LEN],
-        ),
+        keyhive_crypto::signature::Signature::filled(0),
     );
     let event = |op| StaticEvent::CgkaOperation(Box::new(op));
     let expected = vec![Arc::new(event(genuine.clone()))];

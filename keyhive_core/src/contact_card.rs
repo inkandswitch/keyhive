@@ -10,11 +10,11 @@ use keyhive_codec::{
 };
 use keyhive_crypto::{
     hex::{self, ToHexString},
-    identifier::Identifier,
     share_key::ShareKey,
     signature::Signature,
     verifiable::Verifiable,
     verified::VerifyError,
+    verifying_key::VerifyingKey,
 };
 use std::fmt;
 use thiserror::Error;
@@ -91,7 +91,7 @@ impl From<ContactCard> for IndividualState {
 }
 
 impl Verifiable for ContactCard {
-    fn verifying_key(&self) -> Identifier {
+    fn verifying_key(&self) -> VerifyingKey {
         self.0.verifying_key()
     }
 }

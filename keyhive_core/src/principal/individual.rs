@@ -27,8 +27,8 @@ use keyhive_content::{
     store::{CiphertextStore, CiphertextStoreExt},
 };
 use keyhive_crypto::{
-    context::Context, identifier::Identifier, share_key::ShareKey,
-    signer::async_signer::AsyncSigner, verifiable::Verifiable, verified::VerifyError,
+    context::Context, share_key::ShareKey, signer::async_signer::AsyncSigner,
+    verifiable::Verifiable, verified::VerifyError, verifying_key::VerifyingKey,
 };
 use keyline::contract::Keyline;
 use state::PrekeyState;
@@ -125,7 +125,7 @@ impl IndividualState {
 
     #[instrument(skip(self), fields(indie_id = %self.id))]
     pub fn receive_prekey_op(&mut self, op: op::KeyOp) -> Result<(), ReceivePrekeyOpError> {
-        if op.issuer() != Identifier::from(self.id.dupe()) {
+        if op.issuer() != VerifyingKey::from(self.id.dupe()) {
             return Err(ReceivePrekeyOpError::IncorrectSigner);
         }
 
@@ -278,7 +278,7 @@ impl Ord for IndividualState {
 }
 
 impl Verifiable for IndividualState {
-    fn verifying_key(&self) -> Identifier {
+    fn verifying_key(&self) -> VerifyingKey {
         self.id.verifying_key()
     }
 }
@@ -322,7 +322,7 @@ impl<KH> Individual<KH> {
         &self.keyhive
     }
 
-    pub fn id(&self) -> Identifier {
+    pub fn id(&self) -> VerifyingKey {
         self.id.dupe().into()
     }
 
@@ -543,7 +543,7 @@ mod tests {
         assert!(ours
             .prekey_ops()
             .values()
-            .all(|op| op.issuer() == Identifier::from(ours.id())));
+            .all(|op| op.issuer() == VerifyingKey::from(ours.id())));
     }
 
     /// Rotations that retire each other's keys leave no live prekey: nothing to

@@ -31,13 +31,13 @@ use keyhive_content::{
     store::{CausalDecryptionError, CausalDecryptionState, CiphertextStore, CiphertextStoreExt},
 };
 use keyhive_crypto::{
-    identifier::Identifier,
     share_key::{ShareKey, ShareSecretKey},
     signer::async_signer::AsyncSigner,
     symmetric_key::SymmetricKey,
     verified::{
         Verified, {self},
     },
+    verifying_key::VerifyingKey,
 };
 use keyline::{contract::Keyline, delegation::Delegation, power::Power};
 use nonempty::NonEmpty;
@@ -87,7 +87,7 @@ impl<T: ContentRef> DocumentState<T> {
         }
     }
 
-    pub fn id(&self) -> Identifier {
+    pub fn id(&self) -> VerifyingKey {
         self.id.dupe().into()
     }
 
@@ -403,7 +403,7 @@ impl<KH> Document<KH> {
         &self.keyhive
     }
 
-    pub fn id(&self) -> Identifier {
+    pub fn id(&self) -> VerifyingKey {
         self.id.dupe().into()
     }
 
@@ -435,14 +435,14 @@ where
     /// Everyone with a live route to this document, with their power.
     pub async fn transitive_members(
         &self,
-    ) -> Result<BTreeMap<Identifier, Power>, KeylineStorageError<K::Error>> {
+    ) -> Result<BTreeMap<VerifyingKey, Power>, KeylineStorageError<K::Error>> {
         self.keyhive.members_of(self.id.dupe().into()).await
     }
 
     /// Grant `to_add` power over this document.
     pub async fn add_member(
         &self,
-        to_add: Identifier,
+        to_add: VerifyingKey,
         can: Power,
     ) -> Result<AddMemberUpdate, AddMemberError<K::Error>> {
         self.keyhive
@@ -454,7 +454,7 @@ where
     /// the revoker adopts the members it had admitted.
     pub async fn revoke_member(
         &self,
-        to_revoke: Identifier,
+        to_revoke: VerifyingKey,
         retain_all_other_members: bool,
     ) -> Result<RevokeMemberUpdate<T>, RevokeMemberError<K::Error>> {
         self.keyhive

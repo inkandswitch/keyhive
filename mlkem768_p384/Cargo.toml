@@ -1,0 +1,47 @@
+[package]
+name = "mlkem768_p384"
+version = "0.1.0"
+description = "The MLKEM768-ECDH-P384 composite KEM (LAMPS), in Rust and over non-extractable WebCrypto keys"
+
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# `hazmat` exposes encapsulation from given coins, for hedged encapsulation
+# and known-answer tests.
+ml-kem = { workspace = true, features = ["hazmat"] }
+p384 = { workspace = true, features = ["arithmetic", "ecdh", "hash2curve"] }
+rand = { workspace = true }
+sha3 = { workspace = true }
+thiserror = { workspace = true }
+zeroize = { workspace = true }
+
+js-sys = { workspace = true, optional = true }
+wasm-bindgen = { workspace = true, optional = true }
+wasm-bindgen-futures = { workspace = true, optional = true }
+
+[dev-dependencies]
+rand = { workspace = true, features = ["sys_rng", "thread_rng"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+bolero = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+getrandom = { workspace = true, features = ["wasm_js"] }
+js-sys = { workspace = true }
+wasm-bindgen-test = { workspace = true }
+
+[features]
+default = ["std"]
+# `precomputed-tables` speeds up base-point multiplication (key generation,
+# and the ephemeral key of each encapsulation) about fourfold; its table is
+# built lazily, which needs `std`.
+std = ["p384/precomputed-tables", "p384/std", "rand/std", "thiserror/std"]
+# Decapsulation keys held as non-extractable WebCrypto keys (wasm32 only).
+webcrypto = ["dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "std"]
+
+[lints]
+workspace = true

@@ -3,7 +3,7 @@
 //! one type never stands for another, or for anything else the same key
 //! signs.
 
-use crate::identifier::Identifier;
+use crate::verifying_key::VerifyingKey;
 use alloc::vec::Vec;
 use keyhive_codec::traits::{Decode, Encode};
 
@@ -60,8 +60,13 @@ impl Kind {
     /// is sealed to, never signed or sent on its own.
     pub const SHARE_KEY: Kind = Kind(b'X');
 
+    /// A verifying key (`V`): hashed to its short name, an
+    /// [`Identifier`](crate::identifier::Identifier). Never signed as a
+    /// payload of its own.
+    pub const VERIFYING_KEY: Kind = Kind(b'V');
+
     /// Every kind in the registry.
-    pub const ALL: [Kind; 10] = [
+    pub const ALL: [Kind; 11] = [
         Kind::DELEGATION,
         Kind::REVOCATION,
         Kind::CERTIFICATE_SET,
@@ -72,6 +77,7 @@ impl Kind {
         Kind::PREDECESSOR_REFS,
         Kind::CGKA_OPERATION,
         Kind::SHARE_KEY,
+        Kind::VERIFYING_KEY,
     ];
 
     /// The registered kind with byte `b`, if any.
@@ -113,8 +119,8 @@ impl<T: Kinded + Encode + Decode> Signable for T {}
 
 /// The start of a statement's frame, before its payload:
 /// `"KH" ‖ kind ‖ version ‖ issuer ‖ payload_len`, the length a bijou64 varint.
-pub fn head<T: Kinded>(issuer: &Identifier, payload_len: usize) -> Vec<u8> {
-    let mut out = Vec::with_capacity(TAG.len() + 2 + Identifier::LEN + 9);
+pub fn head<T: Kinded>(issuer: &VerifyingKey, payload_len: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(TAG.len() + 2 + VerifyingKey::LEN + 9);
     out.extend_from_slice(&TAG);
     out.push(T::KIND.to_u8());
     out.push(T::VERSION);
@@ -132,7 +138,7 @@ pub fn head<T: Kinded>(issuer: &Identifier, payload_len: usize) -> Vec<u8> {
 /// This is a free function rather than a trait method, so that no
 /// implementation can override it and make a signature cover different bytes
 /// than the digest.
-pub fn message<T: Kinded>(issuer: &Identifier, payload: &[u8]) -> Vec<u8> {
+pub fn message<T: Kinded>(issuer: &VerifyingKey, payload: &[u8]) -> Vec<u8> {
     let mut out = head::<T>(issuer, payload.len());
     out.extend_from_slice(payload);
     out

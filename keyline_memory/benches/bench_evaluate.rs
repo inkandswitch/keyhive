@@ -14,7 +14,7 @@
 //! Run with `cargo bench -p keyline_memory`.
 
 use divan::Bencher;
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 use keyline::{
     power::Power,
     test_utils::{assume_verified, delegation, id, revocation, Statement},
@@ -118,7 +118,7 @@ fn revocation_spree(k: u8) -> State<()> {
     g
 }
 
-fn doc() -> Identifier {
+fn doc() -> VerifyingKey {
     id(DOC)
 }
 

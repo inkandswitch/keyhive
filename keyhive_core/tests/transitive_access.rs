@@ -13,7 +13,8 @@ use keyhive_core::{
     test_utils::{make_simple_keyhive, Hive, TestContext},
 };
 use keyhive_crypto::{
-    identifier::Identifier, signer::memory::MemorySigner, verifiable::Verifiable, verified::Signed,
+    signer::memory::MemorySigner, verifiable::Verifiable, verified::Signed,
+    verifying_key::VerifyingKey,
 };
 use keyline::{contract::Keyline, delegation::Delegation, power::Power};
 use keyline_memory::MemoryKeyline;
@@ -389,11 +390,11 @@ async fn own_cgka_graph_converges_with_creators_ops(bob_sorts_first: bool) -> Te
         let bob_active_id = bob.active().id();
         let bob_pk = bob_prekey_op.payload().share_key.dupe();
         // Bob's founding delegation: the document's Keyline root edge to him.
-        let doc_kl = Identifier::from(doc_id.dupe());
+        let doc_kl = VerifyingKey::from(doc_id.dupe());
         let bob_founding: [u8; 32] = Keyline::<Sendable>::delegations_to(
             bob.keyline(),
             doc_kl.dupe(),
-            Identifier::from(bob_active_id.dupe()),
+            VerifyingKey::from(bob_active_id.dupe()),
         )
         .await?
         .value
@@ -579,7 +580,7 @@ async fn test_document_waits_for_its_defining_delegation() -> TestResult {
     let alice_id = { alice.active().id() };
     let all_events = alice.static_events_for_agent(carol.id()).await?;
 
-    let doc_a_ident: Identifier = doc_a_id.dupe().into();
+    let doc_a_ident: VerifyingKey = doc_a_id.dupe().into();
     let mut defining: Vec<StaticEvent<[u8; 32]>> = vec![];
     let mut rest: Vec<StaticEvent<[u8; 32]>> = vec![];
     for event in all_events.into_values() {
@@ -654,7 +655,7 @@ async fn test_group_member_is_known_before_its_defining_delegation() -> TestResu
         .filter(|event| !matches!(event, StaticEvent::CgkaOperation(_)))
         .collect();
 
-    let group_ident: Identifier = group_id.dupe().into();
+    let group_ident: VerifyingKey = group_id.dupe().into();
     let mut defining: Vec<StaticEvent<[u8; 32]>> = vec![];
     let mut rest: Vec<StaticEvent<[u8; 32]>> = vec![];
     for event in all_events {
@@ -709,6 +710,6 @@ async fn test_group_member_is_known_before_its_defining_delegation() -> TestResu
 
 /// Whether `signed` is a delegation `issuer` signed: a root edge, when the
 /// issuer is the subject itself.
-fn issued_by(signed: &Signed<Delegation>, issuer: Identifier) -> bool {
+fn issued_by(signed: &Signed<Delegation>, issuer: VerifyingKey) -> bool {
     signed.issuer() == issuer
 }

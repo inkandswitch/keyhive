@@ -30,7 +30,9 @@ use keyhive_content::{
     reference::ContentRef,
     store::{CiphertextStore, CiphertextStoreExt},
 };
-use keyhive_crypto::{identifier::Identifier, signer::async_signer::AsyncSigner, verified::Signed};
+use keyhive_crypto::{
+    signer::async_signer::AsyncSigner, verified::Signed, verifying_key::VerifyingKey,
+};
 use keyline::{contract::Keyline, delegation::Delegation, power::Power};
 use rand::CryptoRng;
 use std::{collections::BTreeMap, sync::Arc};
@@ -39,11 +41,11 @@ use std::{collections::BTreeMap, sync::Arc};
 #[derive(Debug, Clone)]
 pub struct Principal<KH> {
     keyhive: KH,
-    id: Identifier,
+    id: VerifyingKey,
 }
 
 impl<KH> Principal<KH> {
-    pub(crate) fn new(keyhive: KH, id: Identifier) -> Self {
+    pub(crate) fn new(keyhive: KH, id: VerifyingKey) -> Self {
         Principal { keyhive, id }
     }
 
@@ -52,7 +54,7 @@ impl<KH> Principal<KH> {
         &self.keyhive
     }
 
-    pub fn id(&self) -> Identifier {
+    pub fn id(&self) -> VerifyingKey {
         self.id.dupe()
     }
 }
@@ -105,7 +107,7 @@ where
     /// Everyone with a live route to this principal, with their power.
     pub async fn transitive_members(
         &self,
-    ) -> Result<BTreeMap<Identifier, Power>, KeylineStorageError<K::Error>> {
+    ) -> Result<BTreeMap<VerifyingKey, Power>, KeylineStorageError<K::Error>> {
         self.keyhive.members_of(self.id.dupe()).await
     }
 }

@@ -31,8 +31,8 @@ for (const file of ["LICENSE", "README.md"]) {
 }
 
 // Exercise actual Wasm initialization and a real API call through Node's
-// package resolution in both module systems. The ML-DSA-65 verifying key for a
-// fixed seed (FIPS 204 KeyGen_internal) is pinned by its length and SHA-256.
+// package resolution in both module systems. The composite ML-DSA-65 / ECDSA
+// P-384 verifying key for a fixed seed is pinned by its length and SHA-256.
 const check = `
   async function check(api) {
     assert.equal(typeof api.Keyhive, "function");
@@ -41,10 +41,10 @@ const check = `
       hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"),
     );
     const verifyingKey = new Uint8Array(signer.verifyingKey);
-    assert.equal(verifyingKey.length, 1952);
+    assert.equal(verifyingKey.length, 2049);
     assert.equal(
       createHash("sha256").update(verifyingKey).digest("hex"),
-      "6f0eeb592fcf46bbe03ff080ed9b7db54bc6c2aed9358323873a12bfda6c796a",
+      "6ed1eb0f98ef2984a9ff4fcf3efe956f5cea40bd3791b69c64dd8102905df005",
     );
     const signed = await signer.trySign(Uint8Array.of(1, 2, 3));
     assert(signed.verify(), "Signature did not verify");

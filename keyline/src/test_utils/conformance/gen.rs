@@ -21,13 +21,13 @@ use crate::{
 use alloc::{collections::BTreeMap, vec::Vec};
 use arbitrary::{Arbitrary, Result, Unstructured};
 use keyhive_codec::traits::{Decode, Encode};
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 
 /// Number of identities in the pool; [`ids`] yields them.
 pub const POOL: u8 = 8;
 
 /// Every identity a generated set may mention.
-pub fn ids() -> impl Iterator<Item = Identifier> {
+pub fn ids() -> impl Iterator<Item = VerifyingKey> {
     (1..=POOL).map(id)
 }
 
@@ -108,15 +108,15 @@ impl<W: Clone + Encode + Decode> CertSet<W> {
     }
 }
 
-fn pick_id(u: &mut Unstructured<'_>) -> Result<Identifier> {
+fn pick_id(u: &mut Unstructured<'_>) -> Result<VerifyingKey> {
     Ok(id(u.int_in_range(1..=POOL)?))
 }
 
 /// `N` distinct pool identities, none of them in `not`. A collision would
 /// collapse a planted shape into something else.
-fn distinct<const N: usize>(u: &mut Unstructured<'_>, not: &[u8]) -> Result<[Identifier; N]> {
+fn distinct<const N: usize>(u: &mut Unstructured<'_>, not: &[u8]) -> Result<[VerifyingKey; N]> {
     let mut rest: Vec<u8> = (1..=POOL).filter(|n| !not.contains(n)).collect();
-    let mut out: [Identifier; N] = core::array::from_fn(|_| id(1));
+    let mut out: [VerifyingKey; N] = core::array::from_fn(|_| id(1));
     for slot in &mut out {
         *slot = id(rest.swap_remove(u.choose_index(rest.len())?));
     }
@@ -133,7 +133,7 @@ fn pick_power(u: &mut Unstructured<'_>) -> Result<Power> {
 /// lands here, and the naive oracle cannot read it at all, so running the
 /// oracle laws with a variable-length `W` checks that the evaluator ignores
 /// it too.
-fn watermarks<'a, W: Arbitrary<'a>>(u: &mut Unstructured<'a>) -> Result<BTreeMap<Identifier, W>> {
+fn watermarks<'a, W: Arbitrary<'a>>(u: &mut Unstructured<'a>) -> Result<BTreeMap<VerifyingKey, W>> {
     let mut watermarks = BTreeMap::new();
     for _ in 0..u.int_in_range(0..=2)? {
         watermarks.insert(pick_id(u)?, u.arbitrary()?);

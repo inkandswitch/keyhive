@@ -16,8 +16,10 @@ future_form = { workspace = true }
 futures = { workspace = true }
 keyhive_codec = { workspace = true }
 ml-dsa = { workspace = true }
-ml-kem = { workspace = true }
+mlkem768_p384 = { workspace = true }
+p384 = { workspace = true, features = ["arithmetic", "ecdsa", "hash2curve"] }
 rand = { workspace = true }
+sha2 = { workspace = true }
 subtle = { workspace = true }
 tracing = { workspace = true, features = ["attributes"] }
 zeroize = { workspace = true }
@@ -48,6 +50,7 @@ std = [
   "blake3/std",
   "dep:dupe",
   "keyhive_codec/std",
+  "mlkem768_p384/std",
   "rand/std",
   "rand/std_rng",
   "thiserror/std",

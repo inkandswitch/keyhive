@@ -26,9 +26,9 @@ use keyhive_codec::{
 };
 use keyhive_crypto::{
     digest::Digest,
-    identifier::Identifier,
     signable::Kind,
     verified::{header, Signed, Verified, VerifyError},
+    verifying_key::VerifyingKey,
 };
 
 /// A signed statement, as received: either kind of certificate.
@@ -148,7 +148,7 @@ impl<W> VerifiedCertificate<W> {
     }
 
     /// The key that signed it.
-    pub fn issuer(&self) -> Identifier {
+    pub fn issuer(&self) -> VerifyingKey {
         match self {
             VerifiedCertificate::Delegation(d) => d.issuer(),
             VerifiedCertificate::Revocation(r) => r.issuer(),
@@ -351,13 +351,13 @@ mod tests {
         let bytes = cert.encode().into_bytes();
         assert_eq!(bytes[..4], *b"KHD\x00");
         let payload = d.encode();
-        let at = 4 + Identifier::LEN;
+        let at = 4 + VerifyingKey::LEN;
         assert_eq!(&bytes[4..at], id(1).as_bytes());
         let len = (payload.len() as u64).encode();
         assert_eq!(&bytes[at..at + len.as_bytes().len()], len.as_bytes());
         let at = at + len.as_bytes().len();
         assert_eq!(&bytes[at..at + payload.len()], payload.as_bytes());
-        assert_eq!(&bytes[at + payload.len()..], &signed.signature().to_bytes());
+        assert_eq!(&bytes[at + payload.len()..], signed.signature().as_bytes());
 
         let decoded = Certificate::<Watermark>::decode(&bytes).expect("decodes");
         assert_eq!(decoded, cert);

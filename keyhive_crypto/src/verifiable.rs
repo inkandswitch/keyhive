@@ -1,6 +1,6 @@
 //! Traits for types that have verifying keys.
 
-use crate::{identifier::Identifier, signer::SigningKey};
+use crate::{signer::SigningKey, verifying_key::VerifyingKey};
 
 /// Trait for types that have a verifying key.
 ///
@@ -9,27 +9,27 @@ use crate::{identifier::Identifier, signer::SigningKey};
 /// - Getting the verifying key for a principal.
 /// - Extracting the issuer's key from a [`Verified`][crate::verified::Verified] statement.
 pub trait Verifiable {
-    /// The verifying key for [`Self`], as the [`Identifier`] it names.
+    /// The verifying key for [`Self`], as the [`VerifyingKey`] it names.
     ///
     /// # Examples
     ///
     /// ```
     /// # use rand::{rand_core::UnwrapErr, rngs::SysRng};
     /// use keyhive_crypto::{
-    ///     identifier::Identifier,
+    ///     verifying_key::VerifyingKey,
     ///     signer::{memory::MemorySigner, SigningKey},
     ///     verifiable::Verifiable
     /// };
     ///
     /// let mut csprng = UnwrapErr(SysRng);
     ///
-    /// // ML-DSA-65 signing key
-    /// let sk = SigningKey::from_seed(&[7; 32].into());
-    /// assert_eq!(sk.verifying_key().as_bytes().len(), Identifier::LEN);
+    /// // A composite ML-DSA-65 / ECDSA P-384 signing key
+    /// let sk = SigningKey::from_seed(&[7; 32]);
+    /// assert_eq!(sk.verifying_key().as_bytes().len(), VerifyingKey::LEN);
     ///
     /// // MemorySigner
     /// let signer = MemorySigner::generate(&mut csprng);
-    /// assert_eq!(signer.verifying_key().as_bytes().len(), Identifier::LEN);
+    /// assert_eq!(signer.verifying_key().as_bytes().len(), VerifyingKey::LEN);
     ///
     /// // A statement it signed
     /// let signed = keyhive_crypto::verified::Verified::sign_sync(
@@ -39,11 +39,11 @@ pub trait Verifiable {
     /// .unwrap();
     /// assert_eq!(signed.verifying_key(), signer.verifying_key());
     /// ```
-    fn verifying_key(&self) -> Identifier;
+    fn verifying_key(&self) -> VerifyingKey;
 }
 
 impl Verifiable for SigningKey {
-    fn verifying_key(&self) -> Identifier {
-        Identifier::from(self)
+    fn verifying_key(&self) -> VerifyingKey {
+        VerifyingKey::from(self)
     }
 }

@@ -2,10 +2,10 @@
 
 use super::sync_signer::SyncSignerBasic;
 use crate::{
-    identifier::Identifier,
     signature::Signature,
     signer::{async_signer::AsyncSigner, SigningError, SigningKey},
     verifiable::Verifiable,
+    verifying_key::VerifyingKey,
 };
 use core::hash::Hash;
 #[cfg(feature = "std")]
@@ -16,8 +16,8 @@ use zeroize::Zeroizing;
 
 /// An in-memory signer.
 ///
-/// This signer is backed by an in-memory ML-DSA-65 signing key, made from a
-/// 32-byte seed and wiped on drop.
+/// This signer is backed by an in-memory composite ML-DSA-65 / ECDSA P-384
+/// signing key, made from a 32-byte seed and wiped on drop.
 ///
 /// <div class="warning">
 ///
@@ -30,7 +30,7 @@ use zeroize::Zeroizing;
 /// [`AsyncSigner`]: crate::signer::async_signer::AsyncSigner
 #[derive(Debug, Clone)]
 pub struct MemorySigner(
-    /// Raw underlying ML-DSA-65 signing key.
+    /// The underlying signing key.
     pub SigningKey,
 );
 
@@ -46,22 +46,22 @@ impl MemorySigner {
     /// ```
     /// # use rand::{rand_core::UnwrapErr, rngs::SysRng};
     /// # use keyhive_crypto::{
-    /// #    identifier::Identifier,
+    /// #    verifying_key::VerifyingKey,
     /// #    signer::memory::MemorySigner,
     /// #    verifiable::Verifiable
     /// # };
     /// let signer = MemorySigner::generate(&mut UnwrapErr(SysRng));
     /// assert_eq!(signer.seed().len(), 32);
-    /// assert_eq!(signer.verifying_key().as_bytes().len(), Identifier::LEN);
+    /// assert_eq!(signer.verifying_key().as_bytes().len(), VerifyingKey::LEN);
     /// ```
     pub fn generate<R: rand::CryptoRng>(csprng: &mut R) -> Self {
         Self(super::generate_signing_key(csprng))
     }
 
-    /// The signer for a 32-byte seed (FIPS 204 `ML-DSA.KeyGen_internal`).
-    /// The same seed always gives the same key.
+    /// The signer for a 32-byte seed. The same seed always gives the same
+    /// key.
     pub fn from_seed(seed: &[u8; 32]) -> Self {
-        Self(SigningKey::from_seed(<&ml_dsa::Seed>::from(seed)))
+        Self(SigningKey::from_seed(seed))
     }
 
     /// The 32-byte seed this key was made from: the form to store it in.
@@ -73,7 +73,7 @@ impl MemorySigner {
     /// </div>
     pub fn seed(&self) -> Zeroizing<[u8; 32]> {
         let mut seed = Zeroizing::new([0u8; 32]);
-        seed.copy_from_slice(self.0.as_seed());
+        seed.copy_from_slice(self.0.seed());
         seed
     }
 
@@ -90,6 +90,15 @@ impl MemorySigner {
 
 #[future_form(Sendable, Local)]
 impl<F: FutureForm> AsyncSigner<F> for MemorySigner {
+    type Ephemeral = SigningKey;
+
+    fn generate_ephemeral<R: rand::CryptoRng + ?Sized>(
+        &self,
+        csprng: &mut R,
+    ) -> F::Future<'_, Result<SigningKey, SigningError>> {
+        F::ready(Ok(crate::signer::generate_signing_key(csprng)))
+    }
+
     fn try_sign_bytes_async<'a>(
         &'a self,
         payload_bytes: &'a [u8],
@@ -133,7 +142,7 @@ impl From<SigningKey> for MemorySigner {
 }
 
 impl Verifiable for MemorySigner {
-    fn verifying_key(&self) -> Identifier {
-        Identifier::from(&self.0)
+    fn verifying_key(&self) -> VerifyingKey {
+        self.0.verifying_key().clone()
     }
 }

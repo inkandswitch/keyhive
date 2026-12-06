@@ -5,11 +5,9 @@ use dupe::Dupe;
 use future_form::FutureForm;
 use keyhive_codec::{error::DecodeError, traits::Decode};
 use keyhive_crypto::{
-    identifier::Identifier,
-    signature::Signature,
-    signer::{sync_signer::SyncSignerBasic, SigningError},
-    verifiable::Verifiable,
+    signer::async_signer::AsyncSigner,
     verified::{SignError, Signed, Verified},
+    verifying_key::VerifyingKey,
 };
 use keyline::{
     certificate::Certificate, contract::Keyline, delegation::Delegation, power::Power,
@@ -23,25 +21,25 @@ use core::marker::PhantomData;
 /// Signs the root edges of a freshly created subject: an `Admin` delegation
 /// from the subject's own key to each creator.
 ///
-/// `signer` is the subject's ephemeral key, which is discarded once the
-/// subject exists, so these are the only certificates it ever signs. They
-/// never die by cascade: nothing above the subject can lose standing.
-pub(crate) fn root_edges<I: IntoIterator<Item = Identifier>>(
-    signer: &dyn SyncSignerBasic,
-    subject: Identifier,
+/// `signer` holds the subject's key ([`AsyncSigner::generate_ephemeral`]),
+/// whose verifying key is the subject's identifier and which is dropped once
+/// the subject exists, so these are the only certificates it ever signs.
+/// They never die by cascade: nothing above the subject can lose standing.
+pub(crate) async fn root_edges<
+    F: FutureForm,
+    S: AsyncSigner<F>,
+    I: IntoIterator<Item = VerifyingKey>,
+>(
+    signer: &S,
     creators: I,
 ) -> Result<Vec<Verified<Delegation>>, CertificateError> {
-    let signer = Ephemeral {
-        signer,
-        subject: subject.dupe(),
-    };
-    creators
-        .into_iter()
-        .map(|creator| {
-            let edge = Delegation::new(creator, subject.dupe(), Power::Admin);
-            Ok(Verified::sign_sync(&edge, &signer)?)
-        })
-        .collect()
+    let subject = signer.verifying_key();
+    let mut edges = Vec::new();
+    for creator in creators {
+        let edge = Delegation::new(creator, subject.dupe(), Power::Admin);
+        edges.push(Verified::sign::<F, S>(&edge, signer).await?);
+    }
+    Ok(edges)
 }
 
 /// Whether `who` has a route to `doc` through `delegation`, issued by
@@ -63,10 +61,10 @@ pub(crate) fn root_edges<I: IntoIterator<Item = Identifier>>(
 #[cfg(test)]
 pub(crate) async fn route_through<F: FutureForm, K: Keyline<F>>(
     keyline: &K,
-    doc: Identifier,
-    issuer: Identifier,
+    doc: VerifyingKey,
+    issuer: VerifyingKey,
     delegation: &Delegation,
-    who: Identifier,
+    who: VerifyingKey,
 ) -> Result<bool, KeylineStorageError<K::Error>>
 where
     K::Error: 'static,
@@ -80,8 +78,8 @@ where
 #[cfg(test)]
 async fn closure_delegations<F: FutureForm, K: Keyline<F>>(
     keyline: &K,
-    doc: Identifier,
-) -> Result<Vec<(Identifier, Delegation)>, KeylineStorageError<K::Error>>
+    doc: VerifyingKey,
+) -> Result<Vec<(VerifyingKey, Delegation)>, KeylineStorageError<K::Error>>
 where
     K::Error: 'static,
 {
@@ -103,11 +101,11 @@ where
 /// one store.
 async fn route_through_with<F: FutureForm, K: Keyline<F>>(
     standing: &mut Standing<'_, F, K>,
-    closure: &[(Identifier, Delegation)],
-    doc: Identifier,
-    issuer: Identifier,
+    closure: &[(VerifyingKey, Delegation)],
+    doc: VerifyingKey,
+    issuer: VerifyingKey,
     delegation: &Delegation,
-    who: Identifier,
+    who: VerifyingKey,
 ) -> Result<bool, KeylineStorageError<K::Error>>
 where
     K::Error: 'static,
@@ -122,7 +120,7 @@ where
     // Keep the delegations about subjects between `subject` and `doc`: those
     // the route can pass through. `closure(doc)` holds at least those; a
     // store may return more, so both bounds are checked here.
-    let mut edges: Vec<&(Identifier, Delegation)> = Vec::new();
+    let mut edges: Vec<&(VerifyingKey, Delegation)> = Vec::new();
     for edge in closure {
         let d = &edge.1;
         if standing.over(d.subject.dupe(), subject.dupe()).await?
@@ -133,7 +131,8 @@ where
     }
 
     // (node, the subject it is reached at)
-    let mut reached: Vec<(Identifier, Identifier)> = vec![(delegation.audience.dupe(), subject)];
+    let mut reached: Vec<(VerifyingKey, VerifyingKey)> =
+        vec![(delegation.audience.dupe(), subject)];
     let mut grew = true;
     while grew {
         grew = false;
@@ -173,8 +172,8 @@ where
 /// no longer does, and nothing about members it never reached.
 pub(crate) async fn explanation<F: FutureForm, K: Keyline<F>>(
     keyline: &K,
-    subject: Identifier,
-    audience: Identifier,
+    subject: VerifyingKey,
+    audience: VerifyingKey,
 ) -> Result<Vec<Certificate<K::RetentionWatermark>>, KeylineStorageError<K::Error>>
 where
     K::Error: 'static,
@@ -193,7 +192,7 @@ where
                 delegations.push((issuer, d, signed.digest(), cert));
             }
             Certificate::Revocation(signed) => {
-                let (issuer, r): (Identifier, Revocation<K::RetentionWatermark>) =
+                let (issuer, r): (VerifyingKey, Revocation<K::RetentionWatermark>) =
                     decode_stored(signed)?;
                 revocations.push((issuer, r.revoke, cert));
             }
@@ -203,7 +202,7 @@ where
     // One store, one closure: every route below shares the standing it asks
     // and the delegations already decoded.
     let mut standing = Standing::new(keyline);
-    let closure: Vec<(Identifier, Delegation)> = delegations
+    let closure: Vec<(VerifyingKey, Delegation)> = delegations
         .iter()
         .map(|(issuer, d, _, _)| (issuer.dupe(), d.clone()))
         .collect();
@@ -257,7 +256,7 @@ where
 /// itself.
 struct Standing<'a, F: FutureForm, K: Keyline<F>> {
     keyline: &'a K,
-    known: BTreeMap<(Identifier, Identifier), bool>,
+    known: BTreeMap<(VerifyingKey, VerifyingKey), bool>,
     _form: PhantomData<F>,
 }
 
@@ -275,8 +274,8 @@ where
 
     async fn over(
         &mut self,
-        subject: Identifier,
-        audience: Identifier,
+        subject: VerifyingKey,
+        audience: VerifyingKey,
     ) -> Result<bool, KeylineStorageError<K::Error>> {
         if subject == audience {
             return Ok(true);
@@ -296,25 +295,6 @@ where
     }
 }
 
-/// An ephemeral signer paired with its key, which becomes the issuer of each
-/// certificate it signs.
-struct Ephemeral<'a> {
-    signer: &'a dyn SyncSignerBasic,
-    subject: Identifier,
-}
-
-impl SyncSignerBasic for Ephemeral<'_> {
-    fn try_sign_bytes_sync_basic(&self, bytes: &[u8]) -> Result<Signature, SigningError> {
-        self.signer.try_sign_bytes_sync_basic(bytes)
-    }
-}
-
-impl Verifiable for Ephemeral<'_> {
-    fn verifying_key(&self) -> Identifier {
-        self.subject.dupe()
-    }
-}
-
 /// Why a Keyline certificate could not be made.
 #[derive(Debug, Error)]
 pub enum CertificateError {
@@ -329,7 +309,7 @@ pub enum CertificateError {
 /// [`KeylineStorageError::Corrupt`].
 pub fn decode_stored<T: Decode, E: core::error::Error + 'static>(
     signed: &Signed<T>,
-) -> Result<(Identifier, T), KeylineStorageError<E>> {
+) -> Result<(VerifyingKey, T), KeylineStorageError<E>> {
     let payload = signed
         .encoded()
         .decode()
@@ -382,14 +362,20 @@ mod tests {
     /// audience, and verify.
     #[test]
     fn root_edges_are_admin_from_the_subject() {
-        let subject = SigningKey::from_seed(&[1; 32].into());
-        let creators: Vec<Identifier> = [[2; 32], [3; 32]]
-            .map(|seed| Identifier::from(&SigningKey::from_seed(&seed.into())))
+        let subject = SigningKey::from_seed(&[1; 32]);
+        let creators: Vec<VerifyingKey> = [[2; 32], [3; 32]]
+            .map(|seed| VerifyingKey::from(&SigningKey::from_seed(&seed)))
             .into();
-        let edges = root_edges(&subject, Identifier::from(&subject), creators.clone())
+        let edges = Builder::new_current_thread()
+            .build()
+            .expect("a runtime")
+            .block_on(root_edges::<future_form::Sendable, _, _>(
+                &subject,
+                creators.clone(),
+            ))
             .expect("valid keys sign");
 
-        let subject_id = Identifier::from(&subject);
+        let subject_id = VerifyingKey::from(&subject);
         assert_eq!(edges.len(), 2);
         for (edge, creator) in edges.iter().zip(&creators) {
             let d = edge.payload();
@@ -599,7 +585,7 @@ mod tests {
         let garbage: Signed<Delegation> = Signed::new(
             id(1),
             Encoded::from_bytes_unchecked(vec![0xff; 3]),
-            Signature::from_bytes([0; Signature::LEN]),
+            keyhive_crypto::signature::Signature::filled(0),
         );
         let result = decode_stored::<Delegation, std::convert::Infallible>(&garbage);
         assert!(
@@ -651,37 +637,41 @@ mod tests {
 
         fn delegations_to(
             &self,
-            subject: Identifier,
-            audience: Identifier,
-        ) -> Query<'_, Sendable, BTreeMap<Digest<Delegation>, (Identifier, Delegation)>, Self::Error>
-        {
+            subject: VerifyingKey,
+            audience: VerifyingKey,
+        ) -> Query<
+            '_,
+            Sendable,
+            BTreeMap<Digest<Delegation>, (VerifyingKey, Delegation)>,
+            Self::Error,
+        > {
             Keyline::<Sendable>::delegations_to(&self.0, subject, audience)
         }
 
         fn effective_power(
             &self,
-            subject: Identifier,
-            audience: Identifier,
+            subject: VerifyingKey,
+            audience: VerifyingKey,
         ) -> Query<'_, Sendable, Option<Power>, Self::Error> {
             Keyline::<Sendable>::effective_power(&self.0, subject, audience)
         }
 
         fn members(
             &self,
-            subject: Identifier,
-        ) -> Query<'_, Sendable, BTreeMap<Identifier, Power>, Self::Error> {
+            subject: VerifyingKey,
+        ) -> Query<'_, Sendable, BTreeMap<VerifyingKey, Power>, Self::Error> {
             Keyline::<Sendable>::members(&self.0, subject)
         }
 
         fn members_for_subset(
             &self,
             subset: BTreeSet<CertificateId>,
-            subject: Identifier,
-        ) -> Query<'_, Sendable, BTreeMap<Identifier, Power>, Self::Error> {
+            subject: VerifyingKey,
+        ) -> Query<'_, Sendable, BTreeMap<VerifyingKey, Power>, Self::Error> {
             Keyline::<Sendable>::members_for_subset(&self.0, subset, subject)
         }
 
-        fn subjects(&self) -> Query<'_, Sendable, BTreeSet<Identifier>, Self::Error> {
+        fn subjects(&self) -> Query<'_, Sendable, BTreeSet<VerifyingKey>, Self::Error> {
             Keyline::<Sendable>::subjects(&self.0)
         }
 
@@ -701,15 +691,15 @@ mod tests {
 
         fn positive_power(
             &self,
-            subject: Identifier,
-            audience: Identifier,
+            subject: VerifyingKey,
+            audience: VerifyingKey,
         ) -> Query<'_, Sendable, Option<Power>, Self::Error> {
             Keyline::<Sendable>::positive_power(&self.0, subject, audience)
         }
 
         fn closure(
             &self,
-            _subject: Identifier,
+            _subject: VerifyingKey,
         ) -> Query<'_, Sendable, Vec<Certificate<u64>>, Self::Error> {
             Keyline::<Sendable>::certificates(&self.0)
         }
@@ -765,8 +755,8 @@ mod tests {
 
     async fn standing(
         keyline: &MemoryKeyline<u64>,
-        subject: Identifier,
-        audience: Identifier,
+        subject: VerifyingKey,
+        audience: VerifyingKey,
     ) -> (Option<Power>, Option<Power>) {
         let positive =
             Keyline::<Sendable>::positive_power(keyline, subject.dupe(), audience.dupe())
@@ -783,8 +773,8 @@ mod tests {
     async fn explanation_agrees(
         full: &MemoryKeyline<u64>,
         verified: &BTreeMap<CertificateId, VerifiedCertificate<u64>>,
-        subject: Identifier,
-        audience: Identifier,
+        subject: VerifyingKey,
+        audience: VerifyingKey,
     ) {
         let expected = standing(full, subject.dupe(), audience.dupe()).await;
         if expected.0.is_none() || expected.1.is_some() {

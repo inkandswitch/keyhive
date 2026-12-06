@@ -12,12 +12,12 @@ use keyhive_codec::{
 };
 use keyhive_crypto::{
     digest::Digest,
-    identifier::Identifier,
     share_key::ShareKey,
     signable::Kind,
     signature::Signature,
     verifiable::Verifiable,
     verified::{header, Signed, Verified, VerifyError},
+    verifying_key::VerifyingKey,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -52,7 +52,7 @@ impl KeyOp {
     }
 
     /// Who signed it: the individual whose prekeys it changes.
-    pub fn issuer(&self) -> Identifier {
+    pub fn issuer(&self) -> VerifyingKey {
         match self {
             KeyOp::Add(add) => add.issuer(),
             KeyOp::Rotate(rot) => rot.issuer(),
@@ -117,7 +117,7 @@ impl Dupe for KeyOp {
 }
 
 impl Verifiable for KeyOp {
-    fn verifying_key(&self) -> Identifier {
+    fn verifying_key(&self) -> VerifyingKey {
         match self {
             KeyOp::Add(add) => add.verifying_key(),
             KeyOp::Rotate(rot) => rot.verifying_key(),
@@ -163,7 +163,7 @@ pub enum SignedKeyOp {
 
 impl SignedKeyOp {
     /// Who claims to have signed it. Not checked until [`SignedKeyOp::verify`].
-    pub fn issuer(&self) -> Identifier {
+    pub fn issuer(&self) -> VerifyingKey {
         match self {
             SignedKeyOp::Add(add) => add.issuer(),
             SignedKeyOp::Rotate(rot) => rot.issuer(),
@@ -227,16 +227,16 @@ impl StreamDecode for SignedKeyOp {
 
 /// Key ops grouped by the identifier they belong to.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct KeyOps(HashMap<Identifier, Vec<Arc<KeyOp>>>);
+pub struct KeyOps(HashMap<VerifyingKey, Vec<Arc<KeyOp>>>);
 
 impl KeyOps {
     /// The ops belonging to `id`.
-    pub fn get(&self, id: &Identifier) -> Option<&[Arc<KeyOp>]> {
+    pub fn get(&self, id: &VerifyingKey) -> Option<&[Arc<KeyOp>]> {
         self.0.get(id).map(Vec::as_slice)
     }
 
     /// The identifiers that have ops.
-    pub fn keys(&self) -> impl Iterator<Item = &Identifier> {
+    pub fn keys(&self) -> impl Iterator<Item = &VerifyingKey> {
         self.0.keys()
     }
 
@@ -246,8 +246,8 @@ impl KeyOps {
     }
 }
 
-impl From<HashMap<Identifier, CaMap<KeyOp>>> for KeyOps {
-    fn from(by_id: HashMap<Identifier, CaMap<KeyOp>>) -> Self {
+impl From<HashMap<VerifyingKey, CaMap<KeyOp>>> for KeyOps {
+    fn from(by_id: HashMap<VerifyingKey, CaMap<KeyOp>>) -> Self {
         KeyOps(
             by_id
                 .into_iter()
@@ -258,8 +258,8 @@ impl From<HashMap<Identifier, CaMap<KeyOp>>> for KeyOps {
 }
 
 impl IntoIterator for KeyOps {
-    type Item = (Identifier, Vec<Arc<KeyOp>>);
-    type IntoIter = std::collections::hash_map::IntoIter<Identifier, Vec<Arc<KeyOp>>>;
+    type Item = (VerifyingKey, Vec<Arc<KeyOp>>);
+    type IntoIter = std::collections::hash_map::IntoIter<VerifyingKey, Vec<Arc<KeyOp>>>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.0.into_iter()
@@ -277,12 +277,12 @@ pub struct AllReachablePrekeyOps {
 
     /// For each principal, the identifiers in `ops` whose prekey ops it is sent: its
     /// own plus every agent named by the certificates and CGKA ops it is sent.
-    pub index: HashMap<Identifier, HashSet<Identifier>>,
+    pub index: HashMap<VerifyingKey, HashSet<VerifyingKey>>,
 }
 
 impl AllReachablePrekeyOps {
     /// Returns the set of principal identifiers that have reachable ops.
-    pub fn agents(&self) -> impl Iterator<Item = &Identifier> {
+    pub fn agents(&self) -> impl Iterator<Item = &VerifyingKey> {
         self.index.keys()
     }
 
@@ -291,7 +291,7 @@ impl AllReachablePrekeyOps {
     /// in the index.
     pub fn ops_for_agent(
         &self,
-        agent_id: &Identifier,
+        agent_id: &VerifyingKey,
     ) -> Option<impl Iterator<Item = &Arc<KeyOp>>> {
         self.index
             .get(agent_id)
@@ -335,9 +335,7 @@ mod tests {
     }
 
     fn fixtures() -> (MemorySigner, AddKeyOp, RotateKeyOp) {
-        let signer = MemorySigner::from(keyhive_crypto::signer::SigningKey::from_seed(
-            &[7; 32].into(),
-        ));
+        let signer = MemorySigner::from(keyhive_crypto::signer::SigningKey::from_seed(&[7; 32]));
         let mut rng = StdRng::seed_from_u64(7);
         let mut key = || ShareSecretKey::generate(&mut rng).share_key();
         let add = AddKeyOp { share_key: key() };
@@ -351,7 +349,8 @@ mod tests {
     /// Pins the frame of one add and one rotation signed by a fixed key: the
     /// `KH` tag, the kind (`P`, `T`), version 0, the issuer, the length, the
     /// payload and the signature. The layout is checked piece by piece and the
-    /// whole frame by its BLAKE3 hash (ML-DSA signing here is deterministic).
+    /// whole frame by its BLAKE3 hash (signing here is deterministic in both
+    /// halves).
     /// Changing the codec, the kind or the version must change this test on
     /// purpose.
     #[test]
@@ -359,28 +358,30 @@ mod tests {
         let (signer, add, rotate) = fixtures();
         let add = Verified::sign_sync(&add, &signer).expect("signs");
         let rotate = Verified::sign_sync(&rotate, &signer).expect("signs");
-        for (frame, kind, payload_len, digest) in [
+        for (frame, kind, payload_len, signature_len, digest) in [
             (
                 add.signed().encode().into_bytes(),
                 b'P',
                 ShareKey::LEN,
-                "bbda525dc17679a9d37e7657e94db7a396caeb1fe6645d2df1d0db30a9221825",
+                add.signed().signature().as_bytes().len(),
+                "cf0ceee49cf155a2037874e4c5fa0cdc47c125fbbfc995355d836da582107362",
             ),
             (
                 rotate.signed().encode().into_bytes(),
                 b'T',
                 2 * ShareKey::LEN,
-                "764da71782b2cd4e44dd0a3f6fa0a24b9dae566d7ea185032829eedbb379ed49",
+                rotate.signed().signature().as_bytes().len(),
+                "055bb66665fd0e5c0f68d0b5b46fc7c57fcba944a703953ff8c4e6d21692914e",
             ),
         ] {
             let (head, rest) = frame.split_at(4);
             assert_eq!(head, [b'K', b'H', kind, 0]);
-            let (issuer, rest) = rest.split_at(Identifier::LEN);
+            let (issuer, rest) = rest.split_at(VerifyingKey::LEN);
             assert_eq!(issuer, signer.verifying_key().as_bytes());
             let len = (payload_len as u64).encode();
             let (len_prefix, rest) = rest.split_at(len.len());
             assert_eq!(len_prefix, len.as_bytes(), "the bijou64 payload length");
-            assert_eq!(rest.len(), payload_len + Signature::LEN);
+            assert_eq!(rest.len(), payload_len + signature_len);
             assert_eq!(blake3::hash(&frame).to_hex().as_str(), digest);
         }
     }
@@ -454,11 +455,7 @@ mod tests {
         let decoded = SignedKeyOp::decode(bytes.as_bytes()).expect("decodes");
         assert_eq!(decoded.verify().expect("verifies"), op);
 
-        let forged = SignedKeyOp::Add(Signed::new(
-            op.issuer(),
-            add.encode(),
-            Signature::from_bytes([0; Signature::LEN]),
-        ));
+        let forged = SignedKeyOp::Add(Signed::new(op.issuer(), add.encode(), Signature::filled(0)));
         let decoded = SignedKeyOp::decode(forged.encode().as_bytes()).expect("decodes");
         assert!(decoded.verify().is_err());
     }

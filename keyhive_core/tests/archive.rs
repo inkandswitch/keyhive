@@ -242,7 +242,7 @@ async fn an_archive_does_not_load_with_another_identitys_signer() -> Result<()> 
         ),
         "{err:?}"
     );
-    // The message names both identities by a prefix, not by their 1952-byte keys.
+    // The message names both identities by a prefix, not by their 2049-byte keys.
     assert!(err.to_string().len() < 120, "{err}");
     Ok(())
 }

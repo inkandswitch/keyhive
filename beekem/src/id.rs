@@ -1,29 +1,29 @@
 //! Identity newtypes for BeeKEM tree members and documents.
 //!
-//! Both wrap an [`Identifier`]: an ML-DSA-65 verifying key.
+//! Both wrap a [`VerifyingKey`]: a composite ML-DSA-65 / ECDSA P-384 verifying key.
 
 use core::fmt;
 use keyhive_codec::{
     error::DecodeError,
     traits::{decode_exact, Decode, Encode, StreamDecode},
 };
-use keyhive_crypto::{identifier::Identifier, signer::SigningKey, verifiable::Verifiable};
+use keyhive_crypto::{signer::SigningKey, verifiable::Verifiable, verifying_key::VerifyingKey};
 
 /// A group member: the individual at a leaf of the tree.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct MemberId(Identifier);
+pub struct MemberId(VerifyingKey);
 
 impl MemberId {
     /// The member's key.
-    pub fn id(&self) -> Identifier {
+    pub fn id(&self) -> VerifyingKey {
         self.0.clone()
     }
 
-    pub fn to_bytes(&self) -> [u8; Identifier::LEN] {
+    pub fn to_bytes(&self) -> [u8; VerifyingKey::LEN] {
         self.0.to_bytes()
     }
 
-    pub fn as_bytes(&self) -> &[u8; Identifier::LEN] {
+    pub fn as_bytes(&self) -> &[u8; VerifyingKey::LEN] {
         self.0.as_bytes()
     }
 
@@ -48,18 +48,18 @@ impl fmt::Display for MemberId {
 }
 
 impl Verifiable for MemberId {
-    fn verifying_key(&self) -> Identifier {
+    fn verifying_key(&self) -> VerifyingKey {
         self.0.clone()
     }
 }
 
-impl From<Identifier> for MemberId {
-    fn from(id: Identifier) -> Self {
+impl From<VerifyingKey> for MemberId {
+    fn from(id: VerifyingKey) -> Self {
         Self(id)
     }
 }
 
-impl From<MemberId> for Identifier {
+impl From<MemberId> for VerifyingKey {
     fn from(member: MemberId) -> Self {
         member.0
     }
@@ -67,7 +67,7 @@ impl From<MemberId> for Identifier {
 
 impl From<&SigningKey> for MemberId {
     fn from(key: &SigningKey) -> Self {
-        Self(Identifier::from(key))
+        Self(VerifyingKey::from(key))
     }
 }
 
@@ -85,7 +85,7 @@ impl Decode for MemberId {
 
 impl StreamDecode for MemberId {
     fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), DecodeError> {
-        Identifier::decode_next(bytes).map(|(id, rest)| (Self(id), rest))
+        VerifyingKey::decode_next(bytes).map(|(id, rest)| (Self(id), rest))
     }
 }
 
@@ -98,19 +98,19 @@ impl<'a> arbitrary::Arbitrary<'a> for MemberId {
 
 /// A tree's document.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct TreeId(Identifier);
+pub struct TreeId(VerifyingKey);
 
 impl TreeId {
     /// The document's key.
-    pub fn id(&self) -> Identifier {
+    pub fn id(&self) -> VerifyingKey {
         self.0.clone()
     }
 
-    pub fn to_bytes(&self) -> [u8; Identifier::LEN] {
+    pub fn to_bytes(&self) -> [u8; VerifyingKey::LEN] {
         self.0.to_bytes()
     }
 
-    pub fn as_bytes(&self) -> &[u8; Identifier::LEN] {
+    pub fn as_bytes(&self) -> &[u8; VerifyingKey::LEN] {
         self.0.as_bytes()
     }
 
@@ -135,18 +135,18 @@ impl fmt::Display for TreeId {
 }
 
 impl Verifiable for TreeId {
-    fn verifying_key(&self) -> Identifier {
+    fn verifying_key(&self) -> VerifyingKey {
         self.0.clone()
     }
 }
 
-impl From<Identifier> for TreeId {
-    fn from(id: Identifier) -> Self {
+impl From<VerifyingKey> for TreeId {
+    fn from(id: VerifyingKey) -> Self {
         Self(id)
     }
 }
 
-impl From<TreeId> for Identifier {
+impl From<TreeId> for VerifyingKey {
     fn from(tree: TreeId) -> Self {
         tree.0
     }
@@ -154,7 +154,7 @@ impl From<TreeId> for Identifier {
 
 impl From<&SigningKey> for TreeId {
     fn from(key: &SigningKey) -> Self {
-        Self(Identifier::from(key))
+        Self(VerifyingKey::from(key))
     }
 }
 
@@ -172,7 +172,7 @@ impl Decode for TreeId {
 
 impl StreamDecode for TreeId {
     fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), DecodeError> {
-        Identifier::decode_next(bytes).map(|(id, rest)| (Self(id), rest))
+        VerifyingKey::decode_next(bytes).map(|(id, rest)| (Self(id), rest))
     }
 }
 
@@ -202,17 +202,17 @@ mod tests {
     #[test]
     fn keys_round_trip() {
         bolero::check!().with_type::<[u8; 32]>().for_each(|seed| {
-            let key = SigningKey::from_seed(&(*seed).into());
-            let id = Identifier::from(&key);
+            let key = SigningKey::from_seed(seed);
+            let id = VerifyingKey::from(&key);
 
             let member = MemberId::from(&key);
             assert_eq!(member.verifying_key(), id);
-            assert_eq!(Identifier::from(member.clone()), id);
+            assert_eq!(VerifyingKey::from(member.clone()), id);
             assert_eq!(MemberId::from(id.clone()), member);
 
             let tree = TreeId::from(&key);
             assert_eq!(tree.verifying_key(), id);
-            assert_eq!(Identifier::from(tree.clone()), id);
+            assert_eq!(VerifyingKey::from(tree.clone()), id);
             assert_eq!(TreeId::from(id), tree);
         });
     }

@@ -177,7 +177,7 @@ impl<T: Sealable> EncryptedSecret<T> {
         paired_pk: &ShareKey,
         csprng: &mut R,
     ) -> Result<Self, CgkaError> {
-        let (ct, key) = paired_pk.encapsulate_key(T::CONTEXT, csprng);
+        let (ct, key) = paired_pk.encapsulate_key(T::CONTEXT, secret.secret_bytes(), csprng);
         let paired = paired_pk.digest();
         let aad = node_aad(doc_id, &encrypter_pk.digest(), &paired);
         Ok(EncryptedSecret {
@@ -391,7 +391,7 @@ mod tests {
     use keyhive_crypto::signer::SigningKey;
 
     fn doc(n: u8) -> TreeId {
-        TreeId::from(&SigningKey::from_seed(&[n; 32].into()))
+        TreeId::from(&SigningKey::from_seed(&[n; 32]))
     }
 
     fn share_sk(n: u8) -> ShareSecretKey {
@@ -486,9 +486,10 @@ mod tests {
     #[test]
     fn an_invited_secret_opens_only_for_its_invitee_and_update() {
         let invitee = share_sk(5);
-        let (ct, key) = invitee
-            .share_key()
-            .encapsulate_key(PcsKey::CONTEXT, &mut rand::rng());
+        let (ct, key) =
+            invitee
+                .share_key()
+                .encapsulate_key(PcsKey::CONTEXT, b"hedge", &mut rand::rng());
         let secret = PcsKey::new(share_sk(1));
         let digest = invitee.share_key().digest();
         let sealed =

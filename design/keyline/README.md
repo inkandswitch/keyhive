@@ -53,7 +53,7 @@ Every diagram after this one draws arrows the way authority flows: from where it
 
 ## Nodes
 
-All nodes in the graph are ML-DSA-65 verifying keys. At this level there is _no distinction_ between individuals, groups, and documents; they are all merely keys that can appear as the issuer, audience, or subject of a delegation. Higher layers of Keyhive assign meaning to particular keys (this one is a person, that one is a document), but the authority graph itself doesn't care. A delegation from a "document" to a "group" and a delegation from one "person" to another are the same kind of edge, checked the same way.
+All nodes in the graph are composite ML-DSA-65 / ECDSA P-384 verifying keys. At this level there is _no distinction_ between individuals, groups, and documents; they are all merely keys that can appear as the issuer, audience, or subject of a delegation. Higher layers of Keyhive assign meaning to particular keys (this one is a person, that one is a document), but the authority graph itself doesn't care. A delegation from a "document" to a "group" and a delegation from one "person" to another are the same kind of edge, checked the same way.
 
 ## Delegations
 
@@ -61,12 +61,12 @@ A delegation is a signed statement extending the issuer's own authority over a s
 
 | Field      | Type                           | Notes                                                   |
 |------------|--------------------------------|---------------------------------------------------------|
-| `issuer`   | ML-DSA-65 verifying key        | The key that signs; the edge rides this key's standing  |
-| `audience` | ML-DSA-65 verifying key        | The key the delegation is issued to                     |
-| `subject`  | ML-DSA-65 verifying key        | The _scope_: which routes this edge may participate in  |
+| `issuer`   | Composite verifying key        | The key that signs; the edge rides this key's standing  |
+| `audience` | Composite verifying key        | The key the delegation is issued to                     |
+| `subject`  | Composite verifying key        | The _scope_: which routes this edge may participate in  |
 | `power`    | `Relay < Read < Edit < Admin`  | Power level                                             |
 | `citation` | `Option<Digest<RevocationId>>` | Freshness + heal provenance; zero semantics (see below) |
-| signature  | ML-DSA-65 signature            | Over all of the above                                   |
+| signature  | Composite signature            | Over all of the above                                   |
 
 In the encoding, the issuer travels in the signed envelope beside the payload rather than inside it, the same for every signed type ([implementation, Domain Separation](implementation.md#domain-separation)).
 
@@ -253,10 +253,10 @@ A revocation breaks a previously issued delegation, identified by hash:
 
 | Field     | Type                    | Notes                                             |
 |-----------|-------------------------|---------------------------------------------------|
-| `issuer`  | ML-DSA-65 verifying key | The key that signs                                |
+| `issuer`  | Composite verifying key | The key that signs                                |
 | `revoke`  | `Digest<Delegation>`    | The delegation being revoked                      |
 | `retain`  | subject ↦ watermark     | Content-layer retention; never read by evaluation |
-| signature | ML-DSA-65 signature     | Over all of the above                             |
+| signature | Composite signature     | Over all of the above                             |
 
 `retain` answers a question that the authority graph cannot answer: what happens to the content that the revoked key already wrote ([whiteout](#open-questions)). It plays no part in anything below. It is in the certificate so that the answer is signed by the same act that revokes the edge.
 

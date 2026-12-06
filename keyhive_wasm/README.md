@@ -24,17 +24,18 @@ import {
   Signer,
 } from "@keyhive/keyhive";
 
-// A Signer holds the local ML-DSA-65 key. WebCrypto has no ML-DSA, so
-// signing happens in Wasm. `Signer.generate()` prefers a wrapped signer,
-// whose 32-byte seed is encrypted under a non-extractable WebCrypto
-// AES-256-GCM key and decrypted only while it signs, and falls back to
-// memory. `Signer.generateMemory()` forces an in-memory key (e.g. in tests).
+// A Signer holds the local composite ML-DSA-65 / ECDSA P-384 key
+// (`MLDSA65-ECDSA-P384-SHA512`). `Signer.generate()` makes both halves
+// non-extractable WebCrypto keys where WebCrypto has ML-DSA-65 (Chrome 155+,
+// Node 24.7+); elsewhere it falls back to a wrapped signer (a seed encrypted
+// under a non-extractable AES-256-GCM key), then to memory.
+// `Signer.generateMemory()` forces an in-memory key (e.g. in tests).
 const signer = await Signer.generate();
 
-// Store a wrapped signer's parts (the CryptoKey survives IndexedDB) and load
-// them again later. The app does the storing.
-const parts = signer.wrappedParts(); // undefined for an in-memory signer
-const reloaded = await Signer.fromWrapped(parts.wrappingKey, parts.wrappedSeed);
+// Store a WebCrypto signer's keys (CryptoKeys survive IndexedDB) with its
+// verifying key, and load them again later. The app does the storing.
+const keys = signer.webCryptoKeys(); // undefined for any other kind of signer
+const reloaded = Signer.fromWebCrypto(keys.mlDsaKey, keys.ecdsaKey, signer.verifyingKey);
 const store = CiphertextStore.newInMemory();
 const keyhive = await Keyhive.init(signer, store, console.log);
 
@@ -65,10 +66,12 @@ const delegation = await keyhive.addMember(
 
 ## Signer storage
 
-A wrapped signer's seed is ciphertext at rest under a key no script can read, so a dump of the app's storage yields neither. Each signature decrypts the seed, copies it into Wasm memory, overwrites the JavaScript buffer in the same task, signs, and wipes the seed and the expanded key.
+A WebCrypto signer's two keys never leave WebCrypto: no script can read them, and a dump of the app's storage holds only `CryptoKey` handles. The root keys of the documents and groups it creates are WebCrypto keys too, used once and never stored. Wasm computes the composite's message representative, WebCrypto signs it with each key, and Wasm joins the halves and checks the result.
 
 > [!WARNING]
-> Code running in your origin (XSS, a compromised dependency) can ask WebCrypto to decrypt the seed and take it. Wiping the JavaScript side is best effort: WebCrypto's own buffers and copies the engine made are out of reach. Running Keyhive in a dedicated Worker keeps the seed out of the page's memory, but not out of reach of code in the same origin.
+> Code running in your origin (XSS, a compromised dependency) can still ask WebCrypto to sign while it runs: a non-extractable key turns a compromise into a signing oracle, not a stolen key. Keys are stored with the browser profile, not in hardware. Call `navigator.storage.persist()`: if the browser evicts the keys, the device's identity is gone.
+
+The wrapped signer (`Signer.generateWrapped`, `Signer.fromWrapped`, `signer.wrappedParts()`) is the fallback where WebCrypto has no ML-DSA-65. Its seed is ciphertext at rest under a non-extractable AES-256-GCM key; each signature decrypts the seed into Wasm memory, overwrites the JavaScript buffer in the same task, signs, and wipes the seed and the expanded keys. Code in your origin can ask WebCrypto to decrypt the seed and take it, so it protects storage only.
 
 ## Building
 

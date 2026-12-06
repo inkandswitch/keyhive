@@ -2,10 +2,10 @@
 
 use super::sync_signer::SyncSignerBasic;
 use crate::{
-    identifier::Identifier,
     signature::Signature,
     signer::{SigningError, SigningKey},
     verifiable::Verifiable,
+    verifying_key::VerifyingKey,
 };
 use alloc::boxed::Box;
 use core::future::Future;
@@ -48,8 +48,8 @@ impl EphemeralSigner {
     /// ```
     pub fn with_signer<T, R: rand::CryptoRng>(
         csprng: &mut R,
-        f: impl FnOnce(Identifier, Box<dyn SyncSignerBasic>) -> T,
-    ) -> (T, Identifier) {
+        f: impl FnOnce(VerifyingKey, Box<dyn SyncSignerBasic>) -> T,
+    ) -> (T, VerifyingKey) {
         let signer = Self::generate(csprng);
         let id = signer.verifying_key();
         (f(id.clone(), Box::new(signer)), id)
@@ -78,8 +78,8 @@ impl EphemeralSigner {
     /// ```
     pub async fn with_signer_async<T, R: rand::CryptoRng, Fut: Future<Output = T>>(
         csprng: &mut R,
-        f: impl FnOnce(Identifier, Box<dyn SyncSignerBasic>) -> Fut,
-    ) -> (Fut, Identifier) {
+        f: impl FnOnce(VerifyingKey, Box<dyn SyncSignerBasic>) -> Fut,
+    ) -> (Fut, VerifyingKey) {
         let signer = Self::generate(csprng);
         let id = signer.verifying_key();
         (f(id.clone(), Box::new(signer)), id)
@@ -98,7 +98,7 @@ impl SyncSignerBasic for EphemeralSigner {
 }
 
 impl Verifiable for EphemeralSigner {
-    fn verifying_key(&self) -> Identifier {
-        Identifier::from(&self.0)
+    fn verifying_key(&self) -> VerifyingKey {
+        self.0.verifying_key().clone()
     }
 }

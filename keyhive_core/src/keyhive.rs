@@ -62,13 +62,13 @@ use keyhive_content::{
 use keyhive_crypto::{
     bytes::Bytes,
     digest::Digest,
-    identifier::Identifier,
     share_key::{ShareKey, ShareSecretKey},
     signable::Signable,
-    signer::{async_signer::AsyncSigner, ephemeral::EphemeralSigner, SigningError},
+    signer::{async_signer::AsyncSigner, SigningError},
     symmetric_key::SymmetricKey,
     verifiable::Verifiable,
     verified::{self, SignError, Verified, VerifyError},
+    verifying_key::VerifyingKey,
 };
 use keyline::{
     certificate::{Certificate, CertificateId, VerifiedCertificate},
@@ -291,7 +291,7 @@ where
     #[instrument(skip_all)]
     pub async fn generate_group(
         &self,
-        coparents: Vec<Identifier>,
+        coparents: Vec<VerifyingKey>,
     ) -> Result<GroupId, GenerateGroupError<K::Error>> {
         let (group_id, roots) = self
             .found::<GenerateGroupError<K::Error>>(coparents)
@@ -307,20 +307,23 @@ where
         E: From<NotFound> + From<KeylineStorageError<K::Error>> + From<CertificateError>,
     >(
         &self,
-        coparents: Vec<Identifier>,
-    ) -> Result<(Identifier, Vec<VerifiedCertificate<ContentHeads<T>>>), E> {
+        coparents: Vec<VerifyingKey>,
+    ) -> Result<(VerifyingKey, Vec<VerifiedCertificate<ContentHeads<T>>>), E> {
         for id in &coparents {
             if !self.has_agent(id.dupe()).await? {
                 return Err(NotFound::new(id.dupe()).into());
             }
         }
-        let creators = std::iter::once(Identifier::from(self.id())).chain(coparents);
-        let (roots, subject) = {
+        let creators = std::iter::once(VerifyingKey::from(self.id())).chain(coparents);
+        let ephemeral = {
             let mut csprng = self.csprng.lock().await;
-            EphemeralSigner::with_signer(&mut *csprng, |subject, signer| {
-                root_edges(&*signer, subject, creators)
-            })
-        };
+            self.active.signer.generate_ephemeral(&mut *csprng)
+        }
+        .await
+        .map_err(|err| CertificateError::from(SignError::from(err)))?;
+        let subject = ephemeral.verifying_key();
+        let roots = root_edges::<F, _, _>(&ephemeral, creators).await;
+        drop(ephemeral);
         Ok((
             subject,
             roots?
@@ -398,7 +401,7 @@ where
     /// The protocol for removing CGKA members of `doc` that a CGKA batch's certificate
     /// set (what it and the batches before it cite) does not entitle to remain in the
     /// CGKA group.
-    fn implicit_removes_protocol(&self, doc: Identifier) -> KeylineImplicitRemovesProtocol {
+    fn implicit_removes_protocol(&self, doc: VerifyingKey) -> KeylineImplicitRemovesProtocol {
         KeylineImplicitRemovesProtocol::new(doc, self.certificates.cited.dupe())
     }
 
@@ -408,7 +411,7 @@ where
     async fn members_over<Ids: Sync>(
         &self,
         cited: &Ids,
-        resource: Identifier,
+        resource: VerifyingKey,
     ) -> Result<Members, KeylineStorageError<K::Error>>
     where
         for<'a> &'a Ids: IntoIterator<Item = &'a CitationId>,
@@ -435,8 +438,8 @@ where
     async fn readers_over(
         &self,
         cited: &CitationSet,
-        resource: Identifier,
-    ) -> Result<BTreeSet<Identifier>, KeylineStorageError<K::Error>> {
+        resource: VerifyingKey,
+    ) -> Result<BTreeSet<VerifyingKey>, KeylineStorageError<K::Error>> {
         Ok(self
             .members_over(cited, resource)
             .await?
@@ -451,8 +454,8 @@ where
     async fn is_reader_over(
         &self,
         cited: &CitationSet,
-        resource: Identifier,
-        who: Identifier,
+        resource: VerifyingKey,
+        who: VerifyingKey,
     ) -> Result<bool, KeylineStorageError<K::Error>> {
         Ok(self
             .members_over(cited, resource)
@@ -465,7 +468,7 @@ where
     /// graph queries, fetching those not already cached.
     async fn cache_replay_answers(
         &self,
-        doc: Identifier,
+        doc: VerifyingKey,
         cgka: &Cgka<KeylineImplicitRemovesProtocol>,
     ) -> Result<(), KeylineStorageError<K::Error>> {
         for set in cgka.membership_sets().unwrap_or_default() {
@@ -490,7 +493,7 @@ where
     /// lacks an answer.
     async fn require_keyline_answers<V, E: LacksKeylineAnswer>(
         &self,
-        doc: Identifier,
+        doc: VerifyingKey,
         cgka: &mut Cgka<KeylineImplicitRemovesProtocol>,
         mut f: impl FnMut(&mut Cgka<KeylineImplicitRemovesProtocol>) -> Result<V, E>,
     ) -> Result<Result<V, E>, KeylineStorageError<K::Error>> {
@@ -520,7 +523,7 @@ where
     /// fetching the required membership answers.
     async fn settle_cgka(
         &self,
-        doc: Identifier,
+        doc: VerifyingKey,
         state: &mut DocumentState<T>,
     ) -> Result<(), CgkaSyncError<K::Error>> {
         self.require_keyline_answers(doc, state.cgka_mut(), Cgka::replay_if_pending)
@@ -545,7 +548,7 @@ where
     /// first if operations are pending.
     pub(crate) async fn cgka_group_members(
         &self,
-        doc: Identifier,
+        doc: VerifyingKey,
         state: &Arc<Mutex<DocumentState<T>>>,
     ) -> Result<BTreeSet<IndividualId>, CgkaSyncError<K::Error>> {
         let mut locked = state.lock().await;
@@ -581,7 +584,7 @@ where
         secrets: &BTreeMap<ShareKey, ShareSecretKey>,
         check_authorization: bool,
     ) -> Result<RebuiltCgka, KeylineStorageError<K::Error>> {
-        let doc = Identifier::from(doc_id.dupe());
+        let doc = VerifyingKey::from(doc_id.dupe());
         let mut cgka = Cgka::new(
             doc_id.dupe(),
             me.dupe(),
@@ -688,7 +691,7 @@ where
         doc_id: DocumentId,
         fresh: &mut Vec<Arc<Verified<CgkaOperation>>>,
     ) -> Result<(), EncryptError> {
-        let doc = Identifier::from(doc_id.dupe());
+        let doc = VerifyingKey::from(doc_id.dupe());
         let Some(state) = self.document_state(doc_id.dupe()).await else {
             return Ok(());
         };
@@ -778,7 +781,7 @@ where
         &self,
         _reconciled: &Reconciled<'_>,
         doc_id: DocumentId,
-        doc: Identifier,
+        doc: VerifyingKey,
         state: &Arc<Mutex<DocumentState<T>>>,
         fresh: &mut Vec<Arc<Verified<CgkaOperation>>>,
     ) -> Result<ImpliedCgkaOpsOutcome, CgkaSyncError<K::Error>> {
@@ -798,7 +801,7 @@ where
         } = self.next_citations(doc.dupe(), state).await?;
         let triggers_removes = members
             .iter()
-            .any(|member| !readers.contains(&Identifier::from(member.dupe())));
+            .any(|member| !readers.contains(&VerifyingKey::from(member.dupe())));
         if !may_sign {
             return Ok(if triggers_removes {
                 ImpliedCgkaOpsOutcome::RemoveBlocked
@@ -873,7 +876,7 @@ where
     /// from that.
     async fn next_citations(
         &self,
-        doc: Identifier,
+        doc: VerifyingKey,
         state: &Arc<Mutex<DocumentState<T>>>,
     ) -> Result<NextCitations, KeylineStorageError<K::Error>> {
         let predecessor_set = {
@@ -917,7 +920,7 @@ where
     /// in that predecessor set.
     async fn citations_for(
         &self,
-        doc: Identifier,
+        doc: VerifyingKey,
         predecessor_set: &CitationSet,
     ) -> Result<BTreeSet<CitationId>, KeylineStorageError<K::Error>> {
         let closure = self
@@ -985,7 +988,7 @@ where
     async fn record_closure_citations(
         &self,
         op: &CgkaOperation,
-        doc: Identifier,
+        doc: VerifyingKey,
     ) -> Result<bool, KeylineStorageError<K::Error>> {
         let closure: HashMap<CitationId, Certificate<ContentHeads<T>>> = self
             .closure(doc)
@@ -1134,12 +1137,12 @@ where
             *fresh = self.insert_fresh(reconciled, batch).await?;
             return Ok(());
         }
-        let docs: Vec<(DocumentId, Identifier, Arc<Mutex<DocumentState<T>>>)> = self
+        let docs: Vec<(DocumentId, VerifyingKey, Arc<Mutex<DocumentState<T>>>)> = self
             .documents
             .lock()
             .await
             .iter()
-            .map(|(id, d)| (id.dupe(), Identifier::from(id.dupe()), d.dupe()))
+            .map(|(id, d)| (id.dupe(), VerifyingKey::from(id.dupe()), d.dupe()))
             .collect();
 
         let mut before = Vec::with_capacity(docs.len());
@@ -1178,7 +1181,7 @@ where
     /// added.
     async fn readers(
         &self,
-        doc: Identifier,
+        doc: VerifyingKey,
     ) -> Result<(Version, BTreeSet<IndividualId>), KeylineStorageError<K::Error>> {
         let answer = self
             .keyline()
@@ -1202,8 +1205,8 @@ where
     /// left out.
     async fn content_watermark(
         &self,
-        subject: Identifier,
-    ) -> Result<BTreeMap<Identifier, ContentHeads<T>>, KeylineStorageError<K::Error>> {
+        subject: VerifyingKey,
+    ) -> Result<BTreeMap<VerifyingKey, ContentHeads<T>>, KeylineStorageError<K::Error>> {
         let documents: Vec<_> = {
             self.documents
                 .lock()
@@ -1214,7 +1217,7 @@ where
         };
         let mut retain = BTreeMap::new();
         for (doc_id, state) in documents {
-            let doc = Identifier::from(doc_id);
+            let doc = VerifyingKey::from(doc_id);
             if doc != subject
                 && self
                     .positive_power(doc.dupe(), subject.dupe())
@@ -1240,9 +1243,9 @@ where
     /// those delegations dead.
     async fn adopt(
         &self,
-        subject: Identifier,
-        removed: Identifier,
-        revoker: Identifier,
+        subject: VerifyingKey,
+        removed: VerifyingKey,
+        revoker: VerifyingKey,
         held: Power,
     ) -> Result<Vec<Delegation>, KeylineStorageError<K::Error>> {
         let closure = self
@@ -1257,7 +1260,7 @@ where
             let Certificate::Delegation(signed) = cert else {
                 continue;
             };
-            let (admitted_issuer, admitted): (Identifier, Delegation) = decode_stored(&signed)?;
+            let (admitted_issuer, admitted): (VerifyingKey, Delegation) = decode_stored(&signed)?;
             if admitted_issuer != removed
                 || admitted.subject != subject
                 || admitted.audience == removed
@@ -1290,7 +1293,7 @@ where
     /// the walk ends.
     async fn unrevoked(
         &self,
-        issuer: Identifier,
+        issuer: VerifyingKey,
         mut d: Delegation,
     ) -> Result<Delegation, KeylineStorageError<K::Error>> {
         loop {
@@ -1335,7 +1338,7 @@ where
     #[instrument(skip_all)]
     pub async fn generate_doc(
         &self,
-        coparents: Vec<Identifier>,
+        coparents: Vec<VerifyingKey>,
         initial_content_heads: NonEmpty<T>,
     ) -> Result<DocumentId, GenerateDocError<K::Error>> {
         let (doc_id, roots) = self.found::<GenerateDocError<K::Error>>(coparents).await?;
@@ -1379,7 +1382,7 @@ where
     ) -> Result<(), GenerateDocError<K::Error>> {
         *fresh = self.insert_fresh(reconciled, roots).await?;
 
-        let doc_kl = Identifier::from(doc_id.dupe());
+        let doc_kl = VerifyingKey::from(doc_id.dupe());
         let (signer, owner, owner_pk) = {
             let active = &self.active;
             let owner_pk = active.pick_prekey(doc_id.dupe()).await;
@@ -1562,7 +1565,7 @@ where
     /// checks fails, nothing is inserted.
     pub async fn add_member_to_each(
         &self,
-        to_add: impl Into<Identifier>,
+        to_add: impl Into<VerifyingKey>,
         resources: &[MemberedId],
         can: Power,
     ) -> Result<AddMembersUpdate, AddMemberError<K::Error>> {
@@ -1594,7 +1597,7 @@ where
     /// cannot grant `can` on it.
     pub async fn add_member(
         &self,
-        to_add: impl Into<Identifier>,
+        to_add: impl Into<VerifyingKey>,
         resource: impl Into<MemberedId>,
         can: Power,
     ) -> Result<AddMemberUpdate, AddMemberError<K::Error>> {
@@ -1622,14 +1625,14 @@ where
     /// that `resource` is known and that we hold at least `can` on it.
     async fn sign_delegation(
         &self,
-        to_add: Identifier,
+        to_add: VerifyingKey,
         resource: MemberedId,
         can: Power,
     ) -> Result<Arc<Verified<Delegation>>, AddMemberError<K::Error>> {
         self.ensure_known::<AddMemberError<K::Error>>(resource.dupe())
             .await?;
-        let issuer = Identifier::from(self.id());
-        let subject = Identifier::from(resource);
+        let issuer = VerifyingKey::from(self.id());
+        let subject = VerifyingKey::from(resource);
         let held = self
             .keyline()
             .effective_power(subject.dupe(), issuer.dupe())
@@ -1669,7 +1672,7 @@ where
     #[instrument(skip_all)]
     pub async fn revoke_member(
         &self,
-        to_revoke: impl Into<Identifier>,
+        to_revoke: impl Into<VerifyingKey>,
         retain_all_other_members: bool,
         resource: impl Into<MemberedId>,
     ) -> Result<RevokeMemberUpdate<T>, RevokeMemberError<K::Error>> {
@@ -1677,8 +1680,8 @@ where
         let resource = resource.into();
         self.ensure_known::<RevokeMemberError<K::Error>>(resource.dupe())
             .await?;
-        let issuer = Identifier::from(self.id());
-        let subject = Identifier::from(resource);
+        let issuer = VerifyingKey::from(self.id());
+        let subject = VerifyingKey::from(resource);
         let audience = to_revoke.dupe();
 
         // An Admin's revocation reaches every route through the resource; a
@@ -1709,7 +1712,7 @@ where
         if revocable.is_empty() {
             return Err(RevokeMemberError::NoAuthority);
         }
-        let admins: Vec<Identifier> = self
+        let admins: Vec<VerifyingKey> = self
             .members_of(subject.dupe())
             .await?
             .into_iter()
@@ -1764,7 +1767,7 @@ where
     /// document it holds, or another Keyline subject, such as a group or a
     /// document it only relays.
     #[instrument(skip_all)]
-    pub async fn has_agent(&self, id: Identifier) -> Result<bool, KeylineStorageError<K::Error>> {
+    pub async fn has_agent(&self, id: VerifyingKey) -> Result<bool, KeylineStorageError<K::Error>> {
         if self.has_individual(IndividualId(id.dupe())).await
             || self.has_document(DocumentId(id.dupe())).await
         {
@@ -2178,7 +2181,7 @@ where
     #[instrument(skip_all)]
     pub async fn docs_reachable_by_agent(
         &self,
-        who: impl Into<Identifier>,
+        who: impl Into<VerifyingKey>,
     ) -> Result<BTreeMap<DocumentId, Power>, KeylineStorageError<K::Error>> {
         Ok(self
             .standing_of(who.into())
@@ -2197,7 +2200,7 @@ where
     #[instrument(skip_all)]
     pub async fn membered_reachable_by_agent(
         &self,
-        who: impl Into<Identifier>,
+        who: impl Into<VerifyingKey>,
     ) -> Result<BTreeMap<MemberedId, Power>, KeylineStorageError<K::Error>> {
         self.standing_of(who.into()).await
     }
@@ -2209,8 +2212,8 @@ where
     pub async fn reachable_members(
         &self,
         membered: impl Into<MemberedId>,
-    ) -> Result<BTreeMap<Identifier, Power>, KeylineStorageError<K::Error>> {
-        self.members_of(Identifier::from(membered.into())).await
+    ) -> Result<BTreeMap<VerifyingKey, Power>, KeylineStorageError<K::Error>> {
+        self.members_of(VerifyingKey::from(membered.into())).await
     }
 
     /// The live delegations whose subject is `subject`: its direct members,
@@ -2219,7 +2222,7 @@ where
     #[instrument(skip_all)]
     pub async fn delegations_about(
         &self,
-        subject: impl Into<Identifier>,
+        subject: impl Into<VerifyingKey>,
     ) -> Result<Vec<Arc<verified::Signed<Delegation>>>, KeylineStorageError<K::Error>> {
         let subject = subject.into();
         let mut live = Vec::new();
@@ -2227,7 +2230,7 @@ where
             let Certificate::Delegation(signed) = cert else {
                 continue;
             };
-            let (_, d): (Identifier, Delegation) = decode_stored(&signed)?;
+            let (_, d): (VerifyingKey, Delegation) = decode_stored(&signed)?;
             if d.subject != subject {
                 continue;
             }
@@ -2253,20 +2256,20 @@ where
     pub async fn revoked_members(
         &self,
         membered: impl Into<MemberedId>,
-    ) -> Result<BTreeMap<Identifier, Power>, KeylineStorageError<K::Error>> {
-        let subject = Identifier::from(membered.into());
+    ) -> Result<BTreeMap<VerifyingKey, Power>, KeylineStorageError<K::Error>> {
+        let subject = VerifyingKey::from(membered.into());
         let members = self
             .keyline()
             .members(subject.dupe())
             .await
             .map_err(KeylineStorageError::new)?
             .value;
-        let mut revoked: BTreeMap<Identifier, Power> = BTreeMap::new();
+        let mut revoked: BTreeMap<VerifyingKey, Power> = BTreeMap::new();
         for cert in self.closure(subject.dupe()).await? {
             let Certificate::Delegation(signed) = cert else {
                 continue;
             };
-            let (_, d): (Identifier, Delegation) = decode_stored(&signed)?;
+            let (_, d): (VerifyingKey, Delegation) = decode_stored(&signed)?;
             if d.subject != subject || members.contains_key(&d.audience) {
                 continue;
             }
@@ -2287,8 +2290,8 @@ where
     /// Keyline's members of `subject`, by identifier.
     pub(crate) async fn members_of(
         &self,
-        subject: Identifier,
-    ) -> Result<BTreeMap<Identifier, Power>, KeylineStorageError<K::Error>> {
+        subject: VerifyingKey,
+    ) -> Result<BTreeMap<VerifyingKey, Power>, KeylineStorageError<K::Error>> {
         Ok(self
             .keyline()
             .members(subject)
@@ -2304,7 +2307,7 @@ where
     /// or not (as a relay does), and a group otherwise.
     async fn standing_of(
         &self,
-        who: Identifier,
+        who: VerifyingKey,
     ) -> Result<BTreeMap<MemberedId, Power>, KeylineStorageError<K::Error>> {
         let audience = who;
         let subjects = self
@@ -2349,7 +2352,7 @@ where
     #[instrument(skip_all)]
     pub async fn events_for_agent(
         &self,
-        who: impl Into<Identifier>,
+        who: impl Into<VerifyingKey>,
     ) -> Result<HashMap<Digest<Event<T>>, Event<T>>, KeylineStorageError<K::Error>> {
         let (certs, cgka_ops, prekeys) = self.ops_for_agent(who.into()).await?;
         let mut ops = HashMap::new();
@@ -2377,7 +2380,7 @@ where
     #[allow(clippy::type_complexity)]
     async fn ops_for_agent(
         &self,
-        who: Identifier,
+        who: VerifyingKey,
     ) -> Result<
         (
             Vec<Certificate<ContentHeads<T>>>,
@@ -2399,7 +2402,7 @@ where
     /// against the added member's published prekeys.
     async fn prekey_ops_referenced_by(
         &self,
-        who: Identifier,
+        who: VerifyingKey,
         certs: &[Certificate<ContentHeads<T>>],
         cgka_ops: &[Arc<Verified<CgkaOperation>>],
     ) -> Result<KeyOps, KeylineStorageError<K::Error>> {
@@ -2411,7 +2414,7 @@ where
             referenced.extend(referenced_by_cgka_op(op));
         }
 
-        let mut map: HashMap<Identifier, CaMap<KeyOp>> = HashMap::new();
+        let mut map: HashMap<VerifyingKey, CaMap<KeyOp>> = HashMap::new();
         for id in referenced {
             if let Some(state) = self.individual_state(IndividualId(id.dupe())).await {
                 map.insert(id, state.lock().await.prekey_ops().clone());
@@ -2425,8 +2428,8 @@ where
     /// those it has only positive standing over, having been cut off.
     async fn standing_over(
         &self,
-        who: Identifier,
-    ) -> Result<(Vec<Identifier>, Vec<Identifier>), KeylineStorageError<K::Error>> {
+        who: VerifyingKey,
+    ) -> Result<(Vec<VerifyingKey>, Vec<VerifyingKey>), KeylineStorageError<K::Error>> {
         let audience = who;
         let (mut live, mut cut) = (Vec::new(), Vec::new());
         for subject in self.subjects().await? {
@@ -2450,7 +2453,7 @@ where
     }
 
     /// Every subject in Keyline.
-    async fn subjects(&self) -> Result<BTreeSet<Identifier>, KeylineStorageError<K::Error>> {
+    async fn subjects(&self) -> Result<BTreeSet<VerifyingKey>, KeylineStorageError<K::Error>> {
         Ok(self
             .keyline()
             .subjects()
@@ -2466,9 +2469,9 @@ where
         let mut views = Vec::new();
         for subject in self.subjects().await? {
             let closure = self.closure(subject.dupe()).await?;
-            let live: BTreeSet<Identifier> =
+            let live: BTreeSet<VerifyingKey> =
                 self.members_of(subject.dupe()).await?.into_keys().collect();
-            let mut referenced: BTreeSet<Identifier> = BTreeSet::new();
+            let mut referenced: BTreeSet<VerifyingKey> = BTreeSet::new();
             for cert in &closure {
                 referenced.extend(referenced_by(cert)?);
             }
@@ -2501,7 +2504,7 @@ where
     /// about it.
     async fn closure(
         &self,
-        subject: Identifier,
+        subject: VerifyingKey,
     ) -> Result<Vec<Certificate<ContentHeads<T>>>, KeylineStorageError<K::Error>> {
         Ok(self
             .keyline()
@@ -2517,7 +2520,7 @@ where
     /// nothing that happens after.
     pub async fn certificates_for_agent(
         &self,
-        who: Identifier,
+        who: VerifyingKey,
     ) -> Result<Vec<Certificate<ContentHeads<T>>>, KeylineStorageError<K::Error>> {
         let mut certs = BTreeMap::new();
         let (live, cut) = self.standing_over(who.dupe()).await?;
@@ -2539,7 +2542,7 @@ where
     #[instrument(skip_all)]
     pub async fn static_events_for_agent(
         &self,
-        who: impl Into<Identifier>,
+        who: impl Into<VerifyingKey>,
     ) -> Result<HashMap<Digest<StaticEvent<T>>, StaticEvent<T>>, KeylineStorageError<K::Error>>
     {
         Ok(self
@@ -2557,7 +2560,7 @@ where
     #[instrument(skip_all)]
     pub async fn cgka_ops_reachable_by_agent(
         &self,
-        who: impl Into<Identifier>,
+        who: impl Into<VerifyingKey>,
     ) -> Result<Vec<Arc<Verified<CgkaOperation>>>, KeylineStorageError<K::Error>> {
         let standing = self.standing_of(who.into()).await?;
         let mut ops = Vec::new();
@@ -2590,7 +2593,7 @@ where
     #[instrument(skip_all)]
     pub async fn reachable_prekey_ops_for_agent(
         &self,
-        who: impl Into<Identifier>,
+        who: impl Into<VerifyingKey>,
     ) -> Result<KeyOps, KeylineStorageError<K::Error>> {
         Ok(self.ops_for_agent(who.into()).await?.2)
     }
@@ -2619,13 +2622,14 @@ where
         views: &[SubjectView<T>],
         all_cgka: &AllCgkaOps,
     ) -> Result<AllReachablePrekeyOps, KeylineStorageError<K::Error>> {
-        let active_id: Identifier = { self.active.id().into() };
+        let active_id: VerifyingKey = { self.active.id().into() };
 
         // What each source references.
-        let mut referenced_by_closure: HashMap<Identifier, BTreeSet<Identifier>> = HashMap::new();
-        let mut referenced_by_explanation: HashMap<Identifier, BTreeSet<Identifier>> =
+        let mut referenced_by_closure: HashMap<VerifyingKey, BTreeSet<VerifyingKey>> =
             HashMap::new();
-        let mut sources: HashMap<Identifier, BTreeSet<Identifier>> = HashMap::new();
+        let mut referenced_by_explanation: HashMap<VerifyingKey, BTreeSet<VerifyingKey>> =
+            HashMap::new();
+        let mut sources: HashMap<VerifyingKey, BTreeSet<VerifyingKey>> = HashMap::new();
         for view in views {
             let referenced = referenced_by_closure
                 .entry(view.subject.dupe())
@@ -2646,7 +2650,7 @@ where
                 }
             }
         }
-        let referenced_by_cgka: HashMap<Identifier, BTreeSet<Identifier>> = all_cgka
+        let referenced_by_cgka: HashMap<VerifyingKey, BTreeSet<VerifyingKey>> = all_cgka
             .ops
             .iter()
             .map(|(doc, ops)| {
@@ -2660,7 +2664,7 @@ where
             .collect();
 
         // Every principal that is sent anything, and everyone this replica knows.
-        let mut agents: BTreeSet<Identifier> = self
+        let mut agents: BTreeSet<VerifyingKey> = self
             .individuals
             .lock()
             .await
@@ -2672,7 +2676,7 @@ where
         agents.extend(referenced_by_explanation.keys().map(Dupe::dupe));
         agents.extend(all_cgka.index.keys().map(Dupe::dupe));
 
-        let mut index: HashMap<Identifier, HashSet<Identifier>> = HashMap::new();
+        let mut index: HashMap<VerifyingKey, HashSet<VerifyingKey>> = HashMap::new();
         for agent in &agents {
             let needs = index.entry(agent.dupe()).or_default();
             needs.insert(agent.dupe());
@@ -2703,8 +2707,8 @@ where
             }
         }
 
-        let mut key_ops_cache: HashMap<Identifier, CaMap<KeyOp>> = HashMap::new();
-        let candidates: BTreeSet<Identifier> = index.values().flatten().map(Dupe::dupe).collect();
+        let mut key_ops_cache: HashMap<VerifyingKey, CaMap<KeyOp>> = HashMap::new();
+        let candidates: BTreeSet<VerifyingKey> = index.values().flatten().map(Dupe::dupe).collect();
         for id in candidates {
             if let Some(state) = self.individual_state(IndividualId(id.dupe())).await {
                 key_ops_cache.insert(id, state.lock().await.prekey_ops().clone());
@@ -2727,8 +2731,8 @@ where
     pub async fn cgka_ops_for_all_agents(
         &self,
     ) -> Result<AllCgkaOps, KeylineStorageError<K::Error>> {
-        let mut ops: HashMap<Identifier, Vec<Arc<Verified<CgkaOperation>>>> = HashMap::new();
-        let mut index: HashMap<Identifier, HashSet<Identifier>> = HashMap::new();
+        let mut ops: HashMap<VerifyingKey, Vec<Arc<Verified<CgkaOperation>>>> = HashMap::new();
+        let mut index: HashMap<VerifyingKey, HashSet<VerifyingKey>> = HashMap::new();
 
         let docs: Vec<(DocumentId, Arc<Mutex<DocumentState<T>>>)> = {
             let documents = self.documents.lock().await;
@@ -2753,7 +2757,7 @@ where
             if doc_ops.is_empty() {
                 continue;
             }
-            let source_id: Identifier = doc_id.into();
+            let source_id: VerifyingKey = doc_id.into();
             for agent_id in self.members_of(source_id.dupe()).await?.into_keys() {
                 index.entry(agent_id).or_default().insert(source_id.dupe());
             }
@@ -2766,7 +2770,7 @@ where
     /// Every event `agent` is sent, under the digests they are sent by.
     pub async fn event_digests_for_agent(
         &self,
-        agent: impl Into<Identifier>,
+        agent: impl Into<VerifyingKey>,
     ) -> Result<HashSet<EventDigest<T>>, KeylineStorageError<K::Error>> {
         let (certs, cgka_ops, prekeys) = self.ops_for_agent(agent.into()).await?;
         let mut digests = HashSet::new();
@@ -2825,8 +2829,8 @@ where
         // stands over, itself included, and for those it was cut off from,
         // what explains that.
         let mut membership_sources = HashMap::new();
-        let mut membership_index: HashMap<Identifier, HashSet<Identifier>> = HashMap::new();
-        let mut explained: HashMap<Identifier, HashSet<EventDigest<T>>> = HashMap::new();
+        let mut membership_index: HashMap<VerifyingKey, HashSet<VerifyingKey>> = HashMap::new();
+        let mut explained: HashMap<VerifyingKey, HashSet<EventDigest<T>>> = HashMap::new();
         for view in views {
             for (who, certs) in view.cut {
                 let digests = explained.entry(who).or_default();
@@ -2871,7 +2875,7 @@ where
     #[instrument(skip_all)]
     /// Any identifier, as this replica knows it: a transient handle, built on
     /// demand.
-    pub fn get_principal(&self, id: Identifier) -> Principal<Self> {
+    pub fn get_principal(&self, id: VerifyingKey) -> Principal<Self> {
         Principal::new(self.dupe(), id)
     }
 
@@ -2938,7 +2942,7 @@ where
     /// neither an individual nor a document here.
     #[instrument(skip_all)]
     pub async fn has_group(&self, id: GroupId) -> Result<bool, KeylineStorageError<K::Error>> {
-        let ident = Identifier::from(id);
+        let ident = VerifyingKey::from(id);
         if self.has_individual(IndividualId(ident.dupe())).await
             || self.has_document(DocumentId(ident.dupe())).await
         {
@@ -3081,7 +3085,7 @@ where
     ) -> Result<Result<(), CgkaUnauthorized>, KeylineStorageError<K::Error>> {
         use CgkaUnauthorized::{Denied, Pending};
 
-        let doc = Identifier::from(doc_id);
+        let doc = VerifyingKey::from(doc_id);
         let signer = signed_op.issuer();
         let op = signed_op.payload();
 
@@ -3112,7 +3116,7 @@ where
                     .filter(|c| citations.delegation(c).is_some())
                     .copied(),
             );
-            let root_audiences: Vec<Identifier> = cited
+            let root_audiences: Vec<VerifyingKey> = cited
                 .iter()
                 .filter_map(|c| citations.delegation(c))
                 .filter(|(issuer, d)| *issuer == doc && d.subject == doc)
@@ -3209,8 +3213,8 @@ where
     /// ignores revocations and so only ever rises.
     async fn positive_power(
         &self,
-        subject: Identifier,
-        audience: Identifier,
+        subject: VerifyingKey,
+        audience: VerifyingKey,
     ) -> Result<Option<Power>, KeylineStorageError<K::Error>> {
         Ok(self
             .keyline()
@@ -3224,8 +3228,8 @@ where
     /// operations from before a revocation still merge.
     async fn ever_stands_over(
         &self,
-        doc: Identifier,
-        who: Identifier,
+        doc: VerifyingKey,
+        who: VerifyingKey,
     ) -> Result<bool, KeylineStorageError<K::Error>> {
         Ok(self.positive_power(doc, who).await?.is_some())
     }
@@ -3332,7 +3336,7 @@ where
         me: IndividualId,
         secrets: &BTreeMap<ShareKey, ShareSecretKey>,
     ) -> Result<bool, ReceiveCgkaOpError<K::Error>> {
-        let doc = Identifier::from(doc_id.dupe());
+        let doc = VerifyingKey::from(doc_id.dupe());
         if let Some(state) = self.document_state(doc_id.dupe()).await {
             let mut locked = state.lock().await;
             return self
@@ -3407,7 +3411,10 @@ where
     /// onwards, since an add of oneself wraps no root secrets.
     pub async fn add_self_to(&self, doc_id: DocumentId) -> Result<bool, CgkaSyncError<K::Error>> {
         let me = self.active.id();
-        let (doc, my_id) = (Identifier::from(doc_id.dupe()), Identifier::from(me.dupe()));
+        let (doc, my_id) = (
+            VerifyingKey::from(doc_id.dupe()),
+            VerifyingKey::from(me.dupe()),
+        );
         let Some(prekey) = self.active.pick_prekey(doc_id.dupe()).await else {
             return Ok(false);
         };
@@ -4108,7 +4115,7 @@ where
     /// `None` for a principal we have not heard of.
     pub async fn access_for_doc(
         &self,
-        who: impl Into<Identifier>,
+        who: impl Into<VerifyingKey>,
         doc: DocumentId,
     ) -> Result<Option<Power>, KeylineStorageError<K::Error>> {
         Ok(self.members_of(doc.into()).await?.get(&who.into()).copied())
@@ -4357,7 +4364,7 @@ impl<
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
     > Verifiable for Keyhive<F, S, T, P, C, L, R, K>
 {
-    fn verifying_key(&self) -> Identifier {
+    fn verifying_key(&self) -> VerifyingKey {
         self.active.verifying_key()
     }
 }
@@ -4503,7 +4510,7 @@ fn cgka_ops_for(cgka: &Cgka<KeylineImplicitRemovesProtocol>) -> Vec<Arc<Verified
 /// Whether `proof` is a prekey operation, signed by `member`, whose key is `pk`.
 fn proves_key(proof: Option<&[u8]>, member: &MemberId, pk: &ShareKey) -> bool {
     proof.and_then(KeyOp::from_key_proof).is_some_and(|key_op| {
-        key_op.issuer() == Identifier::from(member.clone()) && key_op.new_key() == pk
+        key_op.issuer() == VerifyingKey::from(member.clone()) && key_op.new_key() == pk
     })
 }
 
@@ -4636,10 +4643,10 @@ struct Certificates<K> {
 /// and for each principal cut off from it, the certificates that explain
 /// that.
 struct SubjectView<T: ContentRef> {
-    subject: Identifier,
+    subject: VerifyingKey,
     closure: Vec<Certificate<ContentHeads<T>>>,
-    live: BTreeSet<Identifier>,
-    cut: Vec<(Identifier, Vec<Certificate<ContentHeads<T>>>)>,
+    live: BTreeSet<VerifyingKey>,
+    cut: Vec<(VerifyingKey, Vec<Certificate<ContentHeads<T>>>)>,
 }
 
 /// The identifiers a certificate references: a delegation's issuer, audience and
@@ -4649,10 +4656,10 @@ struct SubjectView<T: ContentRef> {
 /// delegation's audience is referenced too.
 fn referenced_by<W, E: core::error::Error + 'static>(
     cert: &Certificate<W>,
-) -> Result<Vec<Identifier>, KeylineStorageError<E>> {
+) -> Result<Vec<VerifyingKey>, KeylineStorageError<E>> {
     Ok(match cert {
         Certificate::Delegation(signed) => {
-            let (issuer, d): (Identifier, Delegation) = decode_stored(signed)?;
+            let (issuer, d): (VerifyingKey, Delegation) = decode_stored(signed)?;
             vec![issuer, d.audience, d.subject]
         }
         Certificate::Revocation(signed) => vec![signed.issuer()],
@@ -4661,7 +4668,7 @@ fn referenced_by<W, E: core::error::Error + 'static>(
 
 /// The individuals a CGKA operation references: its issuer and, for an add, the
 /// added member.
-fn referenced_by_cgka_op(op: &Verified<CgkaOperation>) -> Vec<Identifier> {
+fn referenced_by_cgka_op(op: &Verified<CgkaOperation>) -> Vec<VerifyingKey> {
     match &op.payload().change {
         CgkaChange::Add { added_id, .. } => vec![op.issuer(), added_id.id()],
         _ => vec![op.issuer()],
@@ -4769,7 +4776,7 @@ struct NextCitations {
     /// The certificates it cites.
     cited: BTreeSet<CitationId>,
     /// The readers of the document according to its certificate set.
-    readers: BTreeSet<Identifier>,
+    readers: BTreeSet<VerifyingKey>,
     /// Whether this replica has `Read` in its signing set, which receivers
     /// require of its signer.
     may_sign: bool,
@@ -4900,8 +4907,8 @@ mod tests {
     /// Keyline's members of `subject`, by Keyhive identifier.
     async fn keyline_members(
         hive: &TestKeyhive,
-        subject: impl Into<Identifier>,
-    ) -> BTreeMap<Identifier, Power> {
+        subject: impl Into<VerifyingKey>,
+    ) -> BTreeMap<VerifyingKey, Power> {
         let subject = subject.into();
         Keyline::<Sendable>::members(hive.keyline(), subject)
             .await
@@ -4950,7 +4957,7 @@ mod tests {
         let hive = make_keyhive().await;
         let signed = hive.sign_bytes(b"hello".to_vec()).await?;
         assert_eq!(signed.payload().as_slice(), b"hello");
-        assert_eq!(signed.issuer(), Identifier::from(hive.id()));
+        assert_eq!(signed.issuer(), VerifyingKey::from(hive.id()));
 
         let frame = signed.signed().encode();
         let read = verified::Signed::<Bytes>::decode(frame.as_bytes())?.verify()?;
@@ -4964,9 +4971,9 @@ mod tests {
     async fn writes_produce_certificates() -> TestResult {
         let hive = make_keyhive().await;
         let (bob, carol) = (make_keyhive().await, make_keyhive().await);
-        let bob_id: Identifier = introduce(&hive, &bob).await.into();
-        let carol_id: Identifier = introduce(&hive, &carol).await.into();
-        let me: Identifier = hive.id().into();
+        let bob_id: VerifyingKey = introduce(&hive, &bob).await.into();
+        let carol_id: VerifyingKey = introduce(&hive, &carol).await.into();
+        let me: VerifyingKey = hive.id().into();
 
         let group_id = hive.generate_group(vec![bob_id.dupe()]).await?;
         assert_eq!(
@@ -4987,7 +4994,10 @@ mod tests {
             .await?;
         let members = keyline_members(&hive, doc_id).await;
         assert_eq!(members.get(&carol_id), Some(&Power::Read));
-        assert_eq!(members.get(&Identifier::from(group_id)), Some(&Power::Edit));
+        assert_eq!(
+            members.get(&VerifyingKey::from(group_id)),
+            Some(&Power::Edit)
+        );
         assert_eq!(
             members.get(&bob_id),
             Some(&Power::Edit),
@@ -5002,7 +5012,7 @@ mod tests {
     async fn revocations_retain_the_heads_they_bound() -> TestResult {
         let hive = make_keyhive().await;
         let bob = make_keyhive().await;
-        let bob_id: Identifier = introduce(&hive, &bob).await.into();
+        let bob_id: VerifyingKey = introduce(&hive, &bob).await.into();
 
         let group_id = hive.generate_group(vec![]).await?;
         let shared = hive.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
@@ -5018,12 +5028,12 @@ mod tests {
         let from_group = hive.revoke_member(bob_id.dupe(), false, group_id).await?;
         assert_eq!(
             from_group.revocations()[0].payload().retain,
-            BTreeMap::from([(Identifier::from(shared), heads([1u8; 32]))]),
+            BTreeMap::from([(VerifyingKey::from(shared), heads([1u8; 32]))]),
         );
         let from_doc = hive.revoke_member(bob_id, false, unrelated.dupe()).await?;
         assert_eq!(
             from_doc.revocations()[0].payload().retain,
-            BTreeMap::from([(Identifier::from(unrelated), heads([2u8; 32]))]),
+            BTreeMap::from([(VerifyingKey::from(unrelated), heads([2u8; 32]))]),
         );
         Ok(())
     }
@@ -5273,7 +5283,7 @@ mod tests {
 
         let prekeys = alice.reachable_prekey_ops_for_agent(bob_id).await?;
         assert!(
-            prekeys.get(&Identifier::from(carol_id)).is_none(),
+            prekeys.get(&VerifyingKey::from(carol_id)).is_none(),
             "bob is not sent carol's prekeys"
         );
         Ok(())
@@ -5352,7 +5362,7 @@ mod tests {
         alice.add_member(bob_id, doc.dupe(), Power::Admin).await?;
         send(&alice, &bob, true).await?;
 
-        let doc_kl = Identifier::from(doc.dupe());
+        let doc_kl = VerifyingKey::from(doc.dupe());
         let heads = [[7u8; 32], [8u8; 32]];
         bob.set_content_heads(doc.dupe(), heads).await?;
         bob.add_member(carol_id.dupe(), doc.dupe(), Power::Read)
@@ -5373,7 +5383,7 @@ mod tests {
     async fn revocation_writes_revocations() -> TestResult {
         let hive = make_keyhive().await;
         let bob = make_keyhive().await;
-        let bob_id: Identifier = introduce(&hive, &bob).await.into();
+        let bob_id: VerifyingKey = introduce(&hive, &bob).await.into();
         let doc_id = hive.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
 
         hive.add_member(bob_id.dupe(), doc_id.dupe(), Power::Read)
@@ -5388,7 +5398,7 @@ mod tests {
             .await
             .contains_key(&bob_id));
 
-        let subject = Identifier::from(doc_id);
+        let subject = VerifyingKey::from(doc_id);
         let to_bob = Keyline::<Sendable>::delegations_to(hive.keyline(), subject, bob_id)
             .await?
             .value;
@@ -5414,7 +5424,7 @@ mod tests {
     async fn received_certificates_converge() -> TestResult {
         let alice = make_keyhive().await;
         let bob = make_keyhive().await;
-        let bob_id: Identifier = introduce(&alice, &bob).await.into();
+        let bob_id: VerifyingKey = introduce(&alice, &bob).await.into();
         let doc_id = alice.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
         alice.add_member(bob_id, doc_id.dupe(), Power::Read).await?;
 
@@ -5460,8 +5470,8 @@ mod tests {
             let alice = make_keyhive().await;
             let bob = make_keyhive().await;
             let carol = make_keyhive().await;
-            let bob_id: Identifier = introduce(&alice, &bob).await.into();
-            let carol_id: Identifier = introduce(&alice, &carol).await.into();
+            let bob_id: VerifyingKey = introduce(&alice, &bob).await.into();
+            let carol_id: VerifyingKey = introduce(&alice, &carol).await.into();
             introduce(&bob, &carol).await;
             let group_id = alice.generate_group(vec![]).await?;
             alice
@@ -5477,7 +5487,7 @@ mod tests {
             }
             let carol_by_bob = Delegation::new(
                 carol_id.dupe(),
-                Identifier::from(group_id.dupe()),
+                VerifyingKey::from(group_id.dupe()),
                 Power::Read,
             );
             let signed = bob.sign_certificate(&carol_by_bob).await?;
@@ -5513,8 +5523,8 @@ mod tests {
     async fn cgka_authorization_is_monotone() -> TestResult {
         let alice = make_keyhive().await;
         let (bob, carol) = (make_keyhive().await, make_keyhive().await);
-        let bob_id: Identifier = introduce(&alice, &bob).await.into();
-        let carol_id: Identifier = introduce(&alice, &carol).await.into();
+        let bob_id: VerifyingKey = introduce(&alice, &bob).await.into();
+        let carol_id: VerifyingKey = introduce(&alice, &carol).await.into();
         let doc_id = alice.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
         alice
             .add_member(bob_id.dupe(), doc_id.dupe(), Power::Read)
@@ -5559,9 +5569,9 @@ mod tests {
             make_keyhive().await,
             make_keyhive().await,
         );
-        let id = |kh: &TestKeyhive| Identifier::from(kh.id());
+        let id = |kh: &TestKeyhive| VerifyingKey::from(kh.id());
         let doc_id = alice.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
-        let doc = Identifier::from(doc_id);
+        let doc = VerifyingKey::from(doc_id);
 
         let to_bob = Delegation::new(id(&bob), doc.dupe(), Power::Admin);
         let bob_to_carol = Delegation::new(id(&carol), doc.dupe(), Power::Read);
@@ -5637,7 +5647,7 @@ mod tests {
     async fn archives_carry_certificates() -> TestResult {
         let hive = make_keyhive().await;
         let bob = make_keyhive().await;
-        let bob_id: Identifier = introduce(&hive, &bob).await.into();
+        let bob_id: VerifyingKey = introduce(&hive, &bob).await.into();
         let doc_id = hive.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
         hive.add_member(bob_id, doc_id.dupe(), Power::Read).await?;
 
@@ -5669,8 +5679,12 @@ mod tests {
         let bob = make_keyhive().await;
         let bob_id = introduce(&hive, &bob).await;
         let doc_id = hive.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
-        hive.add_member(Identifier::from(bob_id.dupe()), doc_id.dupe(), Power::Read)
-            .await?;
+        hive.add_member(
+            VerifyingKey::from(bob_id.dupe()),
+            doc_id.dupe(),
+            Power::Read,
+        )
+        .await?;
         let heads = hive
             .document_state(doc_id.dupe())
             .await
@@ -5849,8 +5863,12 @@ mod tests {
         let bob = make_keyhive().await;
         let bob_id = introduce(&hive, &bob).await;
         let doc_id = hive.generate_doc(vec![], nonempty![[1u8; 32]]).await?;
-        hive.add_member(Identifier::from(bob_id.dupe()), doc_id.dupe(), Power::Read)
-            .await?;
+        hive.add_member(
+            VerifyingKey::from(bob_id.dupe()),
+            doc_id.dupe(),
+            Power::Read,
+        )
+        .await?;
         hive.force_pcs_update(doc_id).await?;
 
         let mut archive = hive.into_archive().await?;
@@ -5900,7 +5918,7 @@ mod tests {
     async fn an_archived_pending_event_that_does_not_verify_is_dropped_on_load() -> TestResult {
         let hive = make_keyhive().await;
         let mut archive = hive.into_archive().await?;
-        let issuer = Identifier::from(hive.id());
+        let issuer = VerifyingKey::from(hive.id());
         let genuine = StaticEvent::Delegated(
             Verified::sign_sync(
                 &Delegation::new(issuer.dupe(), issuer.dupe(), Power::Edit),
@@ -5913,9 +5931,7 @@ mod tests {
         let forged = StaticEvent::Delegated(verified::Signed::new(
             issuer.dupe(),
             Delegation::new(issuer.dupe(), issuer, Power::Read).encode(),
-            keyhive_crypto::signature::Signature::from_bytes(
-                [0; keyhive_crypto::signature::Signature::LEN],
-            ),
+            keyhive_crypto::signature::Signature::filled(0),
         ));
         archive.pending_events.extend([genuine.clone(), forged]);
 
@@ -6132,7 +6148,7 @@ mod tests {
         let right = make_keyhive().await;
         // Middle reads the document; Right only relays it.
         let reader_card = middle.get_existing_contact_card().await;
-        let reader = Identifier::from(left.receive_contact_card(&reader_card).await?);
+        let reader = VerifyingKey::from(left.receive_contact_card(&reader_card).await?);
         right.receive_contact_card(&reader_card).await?;
 
         // Two root edges: to Left and to the reader.
@@ -6508,7 +6524,7 @@ mod tests {
         // a per-agent call. Count checked after all per-agent comparisons below.
 
         // Check the active individual
-        let active_id: Identifier = alice.id().into();
+        let active_id: VerifyingKey = alice.id().into();
         let active_all_ops = all_results.ops_for_agent(&active_id);
         assert!(
             active_all_ops.is_some(),
@@ -6528,11 +6544,11 @@ mod tests {
         );
 
         // For each agent in the index, compare with per-agent result
-        let mut expected_checked: HashSet<Identifier> = HashSet::new();
+        let mut expected_checked: HashSet<VerifyingKey> = HashSet::new();
         expected_checked.insert(active_id);
         let agents: Vec<IndividualId> = vec![bob_id, carol_id, dan_id, eve_id, frank_id];
         for id in &agents {
-            let agent_id: Identifier = id.dupe().into();
+            let agent_id: VerifyingKey = id.dupe().into();
             expected_checked.insert(agent_id.dupe());
 
             let all_ops = all_results.ops_for_agent(&agent_id);
@@ -6691,8 +6707,8 @@ mod tests {
                 signer,
             )?;
             let delegation = Delegation::new(
-                Identifier::from(indie.id()),
-                Identifier::from(doc),
+                VerifyingKey::from(indie.id()),
+                VerifyingKey::from(doc),
                 Power::Read,
             );
             let delegated = Verified::sign_sync(&delegation, signer)?;
@@ -6832,7 +6848,7 @@ mod tests {
             .expect("selects events");
 
         // Helper to collect flattened CGKA digests from the all-agents result
-        let all_digests_for = |agent_id: &Identifier| -> Vec<_> {
+        let all_digests_for = |agent_id: &VerifyingKey| -> Vec<_> {
             let mut digests: Vec<_> = all_results
                 .ops_for_agent(agent_id)
                 .map(|ops| ops.map(|op| op.digest()).collect())
@@ -6855,7 +6871,7 @@ mod tests {
         }
 
         // Eve: registered but not on any doc and should not appear
-        let eve_identifier: Identifier = eve_id.dupe().into();
+        let eve_identifier: VerifyingKey = eve_id.dupe().into();
         assert!(
             !all_results.index.contains_key(&eve_identifier),
             "eve should not be in all_results since she is not a member of any doc"
@@ -6867,7 +6883,7 @@ mod tests {
         );
 
         // Bob: revoked from doc1, no other docs and should have zero CGKA ops
-        let bob_identifier: Identifier = bob_id.dupe().into();
+        let bob_identifier: VerifyingKey = bob_id.dupe().into();
         let bob_all = all_digests_for(&bob_identifier);
         let bob_per_agent = per_agent_digests!(bob_id);
         assert_eq!(
@@ -6877,7 +6893,7 @@ mod tests {
         assert!(bob_all.is_empty(), "revoked bob should have no CGKA ops");
 
         // Carol: on doc1 directly + doc2 via group and should see ops from both
-        let carol_identifier: Identifier = carol_id.dupe().into();
+        let carol_identifier: VerifyingKey = carol_id.dupe().into();
         let carol_all = all_digests_for(&carol_identifier);
         let carol_per_agent = per_agent_digests!(carol_id);
         assert_eq!(
@@ -6892,7 +6908,7 @@ mod tests {
         );
 
         // Dave: only on doc2 via group
-        let dave_identifier: Identifier = dave_id.dupe().into();
+        let dave_identifier: VerifyingKey = dave_id.dupe().into();
         let dave_all = all_digests_for(&dave_identifier);
         let dave_per_agent = per_agent_digests!(dave_id);
         assert_eq!(
@@ -6907,7 +6923,7 @@ mod tests {
         );
 
         // Active agent (alice): should see all docs she owns
-        let active_id: Identifier = alice.id().into();
+        let active_id: VerifyingKey = alice.id().into();
         let active_all = all_digests_for(&active_id);
         let active_per_agent = per_agent_digests!(active_id);
         assert_eq!(

@@ -25,11 +25,11 @@ use keyhive_content::{
 };
 use keyhive_crypto::{
     digest::Digest,
-    identifier::Identifier,
     share_key::{ShareKey, ShareSecretKey},
     signer::async_signer::AsyncSigner,
     symmetric_key::SymmetricKey,
     verified::Verified,
+    verifying_key::VerifyingKey,
 };
 use nonempty::NonEmpty;
 use rand::CryptoRng;
@@ -309,16 +309,16 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
 /// documents it has standing over in Keyline.
 #[derive(Debug)]
 pub struct AllCgkaOps {
-    /// CGKA ops per doc, keyed by doc Identifier.
-    pub ops: HashMap<Identifier, Vec<Arc<Verified<CgkaOperation>>>>,
+    /// CGKA ops per doc, keyed by doc VerifyingKey.
+    pub ops: HashMap<VerifyingKey, Vec<Arc<Verified<CgkaOperation>>>>,
 
     /// For each principal: the set of doc identifiers whose ops are reachable.
-    pub index: HashMap<Identifier, HashSet<Identifier>>,
+    pub index: HashMap<VerifyingKey, HashSet<VerifyingKey>>,
 }
 
 impl AllCgkaOps {
     /// Returns the set of principal identifiers that have reachable CGKA ops.
-    pub fn agents(&self) -> impl Iterator<Item = &Identifier> {
+    pub fn agents(&self) -> impl Iterator<Item = &VerifyingKey> {
         self.index.keys()
     }
 
@@ -326,7 +326,7 @@ impl AllCgkaOps {
     /// (flattened across all documents), or `None` if the principal is not in the index.
     pub fn ops_for_agent(
         &self,
-        agent_id: &Identifier,
+        agent_id: &VerifyingKey,
     ) -> Option<impl Iterator<Item = &Arc<Verified<CgkaOperation>>>> {
         self.index.get(agent_id).map(|doc_ids| {
             doc_ids

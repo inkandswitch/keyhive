@@ -48,5 +48,6 @@ pub mod signing_error;
 pub mod stats;
 pub mod summary;
 pub mod symmetric;
+pub mod webcrypto;
 
 pub(crate) mod base64;

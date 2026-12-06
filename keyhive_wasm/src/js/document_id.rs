@@ -1,7 +1,7 @@
 use crate::js::identifier::{parse_identifier, JsIdentifier};
 use dupe::Dupe;
 use keyhive_core::principal::document::id::DocumentId;
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 use std::fmt;
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
@@ -14,7 +14,7 @@ pub struct JsDocumentId(pub(crate) keyhive_core::principal::document::id::Docume
 #[wasm_refgen(js_ref = JsDocumentIdRef)]
 #[wasm_bindgen(js_class = DocumentId)]
 impl JsDocumentId {
-    /// Build a document id from its encoded key (1952 bytes).
+    /// Build a document id from its encoded composite verifying key (2049 bytes).
     #[wasm_bindgen(constructor)]
     pub fn new(bytes: Vec<u8>) -> Result<Self, JsParseDocIdError> {
         let id = parse_identifier(&bytes).map_err(|_| JsParseDocIdError)?;
@@ -38,7 +38,7 @@ impl JsDocumentId {
 
     #[wasm_bindgen(js_name = toIdentifier)]
     pub fn to_identifier(&self) -> JsIdentifier {
-        JsIdentifier(Identifier::from(self.0.dupe()))
+        JsIdentifier(VerifyingKey::from(self.0.dupe()))
     }
 }
 

@@ -69,7 +69,7 @@ async fn an_invitation_cannot_pair_a_secret_with_an_update_that_did_not_produce_
 
     // An inviter chooses the op hash and the encrypted root secret, which
     // could be selected to be incorrect.
-    let (ct, key) = bob_pk.encapsulate_key(<PcsKey as Sealable>::CONTEXT, &mut rng);
+    let (ct, key) = bob_pk.encapsulate_key(<PcsKey as Sealable>::CONTEXT, b"hedge", &mut rng);
     let create_add_with_invitation_wrapping = |secret: PcsKey| CgkaOperation {
         doc_id: doc_id.clone(),
         predecessors: Default::default(),

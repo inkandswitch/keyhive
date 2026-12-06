@@ -477,7 +477,12 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
         if ancestor_secrets.is_empty() {
             return None;
         }
-        let (ct, key) = invitee_pk.encapsulate_key(<PcsKey as Sealable>::CONTEXT, csprng);
+        // Hedge with the newest secret being handed over: the inviter holds
+        // it, and an attacker who knows it gains nothing from the invitation.
+        let hedge = ancestor_secrets
+            .last()
+            .map_or(&[][..], |(_, secret)| secret.secret_bytes());
+        let (ct, key) = invitee_pk.encapsulate_key(<PcsKey as Sealable>::CONTEXT, hedge, csprng);
         let invitee = invitee_pk.digest();
         let invitation_secrets: Vec<InvitationSecret> = ancestor_secrets
             .iter()

@@ -25,11 +25,11 @@ use futures::{lock::Mutex, prelude::*};
 use keyhive_codec::{error::DecodeError, traits::Decode};
 use keyhive_content::reference::ContentRef;
 use keyhive_crypto::{
-    identifier::Identifier,
     share_key::{ShareKey, ShareSecretKey},
     signer::async_signer::AsyncSigner,
     verifiable::Verifiable,
     verified::{SignError, Verified},
+    verifying_key::VerifyingKey,
 };
 use rand::CryptoRng;
 use std::{collections::BTreeMap, fmt, marker::PhantomData, sync::Arc};
@@ -363,7 +363,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> fmt:
 impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Verifiable
     for Active<F, S, T, L>
 {
-    fn verifying_key(&self) -> Identifier {
+    fn verifying_key(&self) -> VerifyingKey {
         self.signer.verifying_key()
     }
 }
