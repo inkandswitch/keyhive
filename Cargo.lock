@@ -988,6 +988,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "keyhive"
+version = "0.0.0-alpha.3"
+dependencies = [
+ "beekem",
+ "dupe",
+ "future_form",
+ "futures",
+ "keyhive_codec",
+ "keyhive_content",
+ "keyhive_core",
+ "keyhive_crypto",
+ "keyline",
+ "keyline_memory",
+ "nonempty",
+ "rand 0.10.5",
+ "tokio-test",
+]
+
+[[package]]
 name = "keyhive_codec"
 version = "0.1.0"
 dependencies = [

@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
   "beekem",
+  "keyhive",
   "keyhive_codec",
   "keyhive_content",
   "keyhive_core",

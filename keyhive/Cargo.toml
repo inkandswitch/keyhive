@@ -1,0 +1,30 @@
+[package]
+name = "keyhive"
+version.workspace = true
+description = "Keyhive: local-first access control and end-to-end encryption"
+
+authors.workspace = true
+license.workspace = true
+edition.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+beekem = { workspace = true }
+dupe = { workspace = true }
+future_form = { workspace = true }
+futures = { workspace = true, features = ["std"] }
+keyhive_codec = { workspace = true }
+keyhive_content = { workspace = true }
+keyhive_core = { workspace = true }
+keyhive_crypto = { workspace = true }
+keyline = { workspace = true }
+keyline_memory = { workspace = true }
+rand = { workspace = true, features = ["sys_rng"] }
+
+[dev-dependencies]
+nonempty = { workspace = true }
+tokio-test = { workspace = true }
+
+[lints]
+workspace = true
