@@ -8,13 +8,31 @@
 We're excited to announce that we're opening the _pre-alpha_ code for the following libraries:
 
 * [`beekem`]: BeeKEM, a concurrent TreeKEM variant for continuous group key agreement
+* [`keyhive`]: The entry point for applications: the `Keyhive` replica, with everything from `keyhive_core` and the crates below re-exported
 * [`keyhive_codec`]: The canonical binary encoding traits shared by the other crates
 * [`keyhive_content`]: Encrypted content: its format, application secrets, causal envelopes and ciphertext store
 * [`keyhive_core`]: The core signing, encryption, and delegation system
 * [`keyhive_crypto`]: Shared cryptographic primitives (digests, signatures, key exchange)
-* [`keyhive_wasm`]: [Wasm] wrapper around `keyhive_core`, plus TypeScript bindings
+* [`keyhive_wasm`]: [Wasm] wrapper around `keyhive`, plus TypeScript bindings
 * [`keyline`]: The authority graph: delegation and revocation certificates, and the `Keyline` store interface
 * [`keyline_memory`]: The in-memory reference `Keyline` store
+
+Each arrow points from a crate to one it depends on. Edges that follow from others (such as everything's dependency on `keyhive_codec`) are left out.
+
+```mermaid
+flowchart TB
+    keyhive_wasm --> keyhive
+    keyhive --> keyhive_core
+    keyhive --> keyline_memory
+    keyhive_core --> beekem
+    keyhive_core --> keyhive_content
+    keyhive_core --> keyline
+    keyline_memory --> keyline
+    beekem --> keyhive_crypto
+    keyhive_content --> keyhive_crypto
+    keyline --> keyhive_crypto
+    keyhive_crypto --> keyhive_codec
+```
 
 Auth-enabled sync over end-to-end encrypted data lives in a separate repository: [Subduction] (the successor to Beelay).
 
@@ -45,6 +63,7 @@ If you have any questions, thoughts, or feedback, please contact the team by fil
 [Wasm]: https://webassembly.org/
 
 [`beekem`]: https://github.com/inkandswitch/keyhive/tree/main/beekem
+[`keyhive`]: https://github.com/inkandswitch/keyhive/tree/main/keyhive
 [`keyhive_codec`]: https://github.com/inkandswitch/keyhive/tree/main/keyhive_codec
 [`keyhive_content`]: https://github.com/inkandswitch/keyhive/tree/main/keyhive_content
 [`keyhive_core`]: https://github.com/inkandswitch/keyhive/tree/main/keyhive_core

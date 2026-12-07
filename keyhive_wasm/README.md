@@ -1,6 +1,6 @@
 # Keyhive Wasm bindings
 
-`@keyhive/keyhive` wraps [`keyhive_core`](../keyhive_core) for JavaScript and TypeScript via `wasm-bindgen`. It runs in browsers and Node, and ships as a single npm package with per-environment builds selected through conditional exports (see [HACKING.md](./HACKING.md)).
+`@keyhive/keyhive` wraps [`keyhive`](../keyhive) for JavaScript and TypeScript via `wasm-bindgen`. It runs in browsers and Node, and ships as a single npm package with per-environment builds selected through conditional exports (see [HACKING.md](./HACKING.md)).
 
 > [!WARNING]
 > Pre-alpha. See the [root README](../README.md) and [threat model](../design/threat_model.md) before depending on this.
