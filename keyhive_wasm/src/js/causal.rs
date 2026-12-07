@@ -7,6 +7,7 @@ use super::{
     decrypt_failure::JsDecryptFailure, decrypted_content::JsDecryptedContent,
     document_id::JsDocumentId, keyhive::JsKeyhive,
 };
+use dupe::Dupe;
 use future_form::{FutureForm, Local};
 use keyhive_codec::traits::Decode;
 use keyhive_content::{
@@ -35,7 +36,7 @@ pub(crate) async fn causal_decrypt(
     };
     let walked = keyhive
         .0
-        .try_causal_decrypt_from_keys::<Local, _, _>(doc_id.0, start, &store)
+        .try_causal_decrypt_from_keys::<Local, _, _>(doc_id.0.dupe(), start, &store)
         .await;
     let (state, cannot) = match walked {
         Ok(state) => (state, Default::default()),

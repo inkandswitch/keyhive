@@ -1,11 +1,11 @@
+use dupe::Dupe;
 use keyhive_core::{contact_card::ContactCard, event::Event};
-use keyhive_crypto::{identifier::Identifier, verifiable::Verifiable};
+use keyhive_crypto::{verifiable::Verifiable, verifying_key::VerifyingKey};
 use wasm_bindgen::prelude::*;
 
 use crate::js::{event::JsEvent, identifier::JsIdentifier};
 
 use super::{individual_id::JsIndividualId, share_key::JsShareKey};
-use ed25519_dalek::VerifyingKey;
 
 #[wasm_bindgen(js_name = ContactCard)]
 #[derive(Debug, Clone)]
@@ -15,7 +15,7 @@ pub struct JsContactCard(pub(crate) ContactCard);
 impl JsContactCard {
     #[wasm_bindgen(getter)]
     pub fn id(&self) -> JsIdentifier {
-        let identifier = Identifier::from(self.0.id());
+        let identifier = VerifyingKey::from(self.0.id());
         JsIdentifier(identifier)
     }
 
@@ -26,7 +26,7 @@ impl JsContactCard {
 
     #[wasm_bindgen(getter, js_name = "shareKey")]
     pub fn share_key(&self) -> JsShareKey {
-        (*self.0.share_key()).into()
+        self.0.share_key().dupe().into()
     }
 
     #[wasm_bindgen(getter)]
@@ -36,7 +36,7 @@ impl JsContactCard {
 
     #[wasm_bindgen(getter)]
     pub fn signature(&self) -> Vec<u8> {
-        self.0.signature().to_bytes().to_vec()
+        self.0.signature().as_bytes().to_vec()
     }
 
     /// Read a card from `toBytes`, checking its signature.

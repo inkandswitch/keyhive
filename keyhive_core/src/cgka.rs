@@ -16,6 +16,7 @@ use beekem::{
     operation::{CgkaBatch, CgkaChange, CgkaOperation, CitationId},
     pcs_key::PcsKey,
 };
+use dupe::Dupe;
 use future_form::FutureForm;
 use keyhive_content::{
     application_secret::{ApplicationSecret, GroupSecret},
@@ -24,11 +25,11 @@ use keyhive_content::{
 };
 use keyhive_crypto::{
     digest::Digest,
-    identifier::Identifier,
     share_key::{ShareKey, ShareSecretKey},
     signer::async_signer::AsyncSigner,
     symmetric_key::SymmetricKey,
     verified::Verified,
+    verifying_key::VerifyingKey,
 };
 use nonempty::NonEmpty;
 use rand::CryptoRng;
@@ -151,21 +152,22 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
     /// Add a member, returning its add operation or `None` if the member
     /// is already in the CGKA group. `key_proof` is the encoded prekey operation in
     /// which the member published `pk`.
-    pub async fn add<F: FutureForm, S: AsyncSigner<F>>(
+    pub async fn add<F: FutureForm, S: AsyncSigner<F>, R: rand::CryptoRng>(
         &mut self,
         id: IndividualId,
         pk: ShareKey,
         key_proof: Option<Vec<u8>>,
         citations: BTreeSet<CitationId>,
         signer: &S,
+        csprng: &mut R,
     ) -> Result<Option<Verified<CgkaOperation>>, CgkaError> {
         self.0
-            .add(MemberId::from(id), pk, key_proof, citations, signer)
+            .add(MemberId::from(id), pk, key_proof, citations, signer, csprng)
             .await
     }
 
     #[allow(clippy::type_complexity)]
-    pub async fn add_multiple<F: FutureForm, S: AsyncSigner<F>>(
+    pub async fn add_multiple<F: FutureForm, S: AsyncSigner<F>, R: rand::CryptoRng>(
         &mut self,
         members: NonEmpty<(
             IndividualId,
@@ -174,10 +176,11 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
             BTreeSet<CitationId>,
         )>,
         signer: &S,
+        csprng: &mut R,
     ) -> Result<Vec<Verified<CgkaOperation>>, CgkaError> {
         let converted =
             members.map(|(id, pk, proof, cited)| (MemberId::from(id), pk, proof, cited));
-        self.0.add_multiple(converted, signer).await
+        self.0.add_multiple(converted, signer, csprng).await
     }
 
     /// Create a [`CgkaChange::Remove`] without explicitly listing
@@ -279,9 +282,10 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
         op: Arc<Verified<CgkaOperation>>,
         sk: &ShareSecretKey,
     ) -> Result<bool, CgkaError> {
-        let CgkaChange::Add { added_id, pk, .. } = op.payload().change else {
+        let CgkaChange::Add { added_id, pk, .. } = &op.payload().change else {
             return Err(CgkaError::UnexpectedInviteOperation);
         };
+        let (added_id, pk) = (added_id.clone(), pk.dupe());
         // Don't merge an op we already have.
         if self.op(&op.digest()).is_some() {
             return Ok(false);
@@ -305,16 +309,16 @@ impl<M: ImplicitRemovesProtocol> Cgka<M> {
 /// documents it has standing over in Keyline.
 #[derive(Debug)]
 pub struct AllCgkaOps {
-    /// CGKA ops per doc, keyed by doc Identifier.
-    pub ops: HashMap<Identifier, Vec<Arc<Verified<CgkaOperation>>>>,
+    /// CGKA ops per doc, keyed by doc VerifyingKey.
+    pub ops: HashMap<VerifyingKey, Vec<Arc<Verified<CgkaOperation>>>>,
 
     /// For each principal: the set of doc identifiers whose ops are reachable.
-    pub index: HashMap<Identifier, HashSet<Identifier>>,
+    pub index: HashMap<VerifyingKey, HashSet<VerifyingKey>>,
 }
 
 impl AllCgkaOps {
     /// Returns the set of principal identifiers that have reachable CGKA ops.
-    pub fn agents(&self) -> impl Iterator<Item = &Identifier> {
+    pub fn agents(&self) -> impl Iterator<Item = &VerifyingKey> {
         self.index.keys()
     }
 
@@ -322,7 +326,7 @@ impl AllCgkaOps {
     /// (flattened across all documents), or `None` if the principal is not in the index.
     pub fn ops_for_agent(
         &self,
-        agent_id: &Identifier,
+        agent_id: &VerifyingKey,
     ) -> Option<impl Iterator<Item = &Arc<Verified<CgkaOperation>>>> {
         self.index.get(agent_id).map(|doc_ids| {
             doc_ids
@@ -337,7 +341,6 @@ impl AllCgkaOps {
 mod tests {
     use super::*;
     use beekem::{cgka::NoImplicitRemoves, predecessors::Predecessors};
-    use ed25519_dalek::SigningKey;
     use keyhive_crypto::signer::memory::MemorySigner;
     use rand::{rand_core::UnwrapErr, rngs::SysRng};
 
@@ -346,15 +349,19 @@ mod tests {
         let mut csprng = UnwrapErr(SysRng);
         let signer = MemorySigner::generate(&mut csprng);
         let doc_id = DocumentId::generate(&mut csprng);
-        let owner = IndividualId::from(MemberId::from(&SigningKey::generate(&mut csprng)));
-        let mut cgka = Cgka::new(doc_id, owner, ShareKeyMap::new(), NoImplicitRemoves);
+        let owner = IndividualId::from(MemberId::from(
+            &keyhive_crypto::signer::generate_signing_key(&mut csprng),
+        ));
+        let mut cgka = Cgka::new(doc_id.dupe(), owner, ShareKeyMap::new(), NoImplicitRemoves);
         let invitee_sk = ShareSecretKey::generate(&mut csprng);
         let invite = Verified::sign_sync(
             &CgkaOperation {
                 doc_id: TreeId::from(doc_id),
                 predecessors: Predecessors::from([Digest::from([9u8; 32])]),
                 change: CgkaChange::Add {
-                    added_id: MemberId::from(&SigningKey::generate(&mut csprng)),
+                    added_id: MemberId::from(&keyhive_crypto::signer::generate_signing_key(
+                        &mut csprng,
+                    )),
                     pk: invitee_sk.share_key(),
                     invitation: None,
                     key_proof: None,

@@ -1,7 +1,7 @@
 //! Keyline: Keyhive's convergent authority graph.
 //!
-//! A flat namespace of Ed25519 verifying keys
-//! ([`Identifier`](keyhive_crypto::identifier::Identifier)) and a set of signed
+//! A flat namespace of composite ML-DSA-65 / ECDSA P-384 verifying keys
+//! ([`VerifyingKey`](keyhive_crypto::verifying_key::VerifyingKey)) and a set of signed
 //! certificates over them: [`delegation::Delegation`]s that grant a
 //! [`power::Power`] level over a subject, and [`revocation::Revocation`]s that
 //! withdraw a delegation by hash. Authority is reachability over that graph,
@@ -32,7 +32,7 @@
 //! database or an incremental engine can implement it (see [`contract`]); each
 //! backend owns its concurrency control. Signing is async too, because the key
 //! may sit behind WebCrypto or an HSM. A caller converts its typed handles to
-//! [`Identifier`](keyhive_crypto::identifier::Identifier)s at the boundary.
+//! [`VerifyingKey`](keyhive_crypto::verifying_key::VerifyingKey)s at the boundary.
 //!
 //! # `no_std` support
 //!

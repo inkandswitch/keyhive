@@ -123,7 +123,7 @@ mod tests {
         assert!(deque.is_empty().await);
         let (first, second, third) = (event(), event(), event());
         for e in [&first, &second, &third] {
-            deque.push(e.clone()).await;
+            deque.push(e.dupe()).await;
         }
         assert_eq!(deque.len().await, 3);
         assert!(!deque.is_empty().await);

@@ -13,14 +13,9 @@ rust-version.workspace = true
 arbitrary = { workspace = true, optional = true }
 bijoux = { workspace = true }
 bolero = { workspace = true, optional = true }
-# `zeroize` clears signing keys on drop and is `no_std`. `fast` (precomputed
-# tables) is left to the consumer: it speeds up verification but grows Wasm
-# binaries.
-ed25519-dalek = { workspace = true, features = ["alloc", "zeroize"] }
 future_form = { workspace = true }
 keyhive_codec = { workspace = true }
 keyhive_crypto = { workspace = true }
-sha2 = { workspace = true, optional = true }
 thiserror = { workspace = true }
 tracing = { workspace = true, features = ["attributes"] }
 
@@ -31,12 +26,10 @@ required-features = ["test_utils"]
 [dev-dependencies]
 arbitrary = { workspace = true }
 bolero = { workspace = true }
-curve25519-dalek = { workspace = true }
-ed25519-dalek = { workspace = true, features = ["fast", "hazmat", "rand_core", "zeroize"] }
 futures = { workspace = true }
 keyhive_codec = { workspace = true, features = ["laws"] }
 keyhive_crypto = { workspace = true, features = ["unchecked"] }
-sha2 = { workspace = true }
+rand = { workspace = true }
 
 [features]
 default = ["std"]
@@ -50,7 +43,7 @@ std = [
 arbitrary = ["dep:arbitrary", "keyhive_crypto/arbitrary", "std"]
 # The fixtures and conformance scenarios, without `std`: what a backend needs to
 # run the scenarios in a `no_std` build.
-conformance = ["dep:sha2", "ed25519-dalek/hazmat", "keyhive_crypto/unchecked"]
+conformance = ["keyhive_crypto/unchecked"]
 # Everything the full test suite needs: the scenarios plus the generator, the
 # oracles, and the `bolero` laws.
 test_utils = ["arbitrary", "conformance", "dep:bolero"]

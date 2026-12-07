@@ -3,7 +3,7 @@
 use crate::{
     collections::{Map, Set},
     content_addressed_map::CaMap,
-    encrypted::EncryptedSecret,
+    encrypted::SealedSecret,
     error::CgkaError,
     id::{MemberId, TreeId},
     pcs_key::PcsKey,
@@ -29,7 +29,7 @@ use keyhive_codec::{
 };
 use keyhive_crypto::{
     digest::Digest,
-    share_key::ShareKey,
+    share_key::{KemCiphertext, ShareKey},
     signable::{Kind, Kinded},
     verified::Verified,
 };
@@ -98,9 +98,9 @@ pub struct InvitationSecret {
     /// [`InvitationSecret::encrypted_root_secret`].
     pub update_op_hash: Digest<CgkaOperation>,
 
-    /// The root secret, encrypted to the `pk` of the [`CgkaChange::Add`]
-    /// wrapping this invitation.
-    pub encrypted_root_secret: EncryptedSecret<PcsKey>,
+    /// The root secret, sealed under the key of the invitation's
+    /// encapsulation to the `pk` of the [`CgkaChange::Add`] wrapping it.
+    pub encrypted_root_secret: SealedSecret<PcsKey>,
 }
 
 /// `update_op_hash ‖ encrypted_root_secret`.
@@ -120,7 +120,7 @@ impl Decode for InvitationSecret {
 impl StreamDecode for InvitationSecret {
     fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), DecodeError> {
         let (update_op_hash, rest) = Digest::decode_next(bytes)?;
-        let (encrypted_root_secret, rest) = EncryptedSecret::decode_next(rest)?;
+        let (encrypted_root_secret, rest) = SealedSecret::decode_next(rest)?;
         Ok((
             InvitationSecret {
                 update_op_hash,
@@ -137,9 +137,9 @@ impl StreamDecode for InvitationSecret {
 #[derive(Debug, Clone, Hash, Eq, PartialEq)]
 #[cfg_attr(any(test, feature = "arbitrary"), derive(arbitrary::Arbitrary))]
 pub struct Invitation {
-    /// The inviter's share key corresponding to the secret key it used to encrypt
-    /// each secret via Diffie-Hellman.
-    pub inviter_pk: ShareKey,
+    /// An encapsulation to the added member's `pk`. Its key seals each of
+    /// [`Invitation::ancestor_secrets`].
+    pub ct: KemCiphertext,
 
     /// The root secrets the inviter could derive when it built this invitation,
     /// for this add's nearest update ancestors and for every chainable update
@@ -147,10 +147,10 @@ pub struct Invitation {
     pub ancestor_secrets: Vec<InvitationSecret>,
 }
 
-/// `inviter_pk ‖ count:bijou32 ‖ ancestor_secrets`, in order.
+/// `ct ‖ count:bijou32 ‖ ancestor_secrets`, in order.
 impl Encode for Invitation {
     fn encode_into(&self, out: &mut Vec<u8>) {
-        self.inviter_pk.encode_into(out);
+        self.ct.encode_into(out);
         encode_list(&self.ancestor_secrets, out);
     }
 }
@@ -163,11 +163,11 @@ impl Decode for Invitation {
 
 impl StreamDecode for Invitation {
     fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), DecodeError> {
-        let (inviter_pk, rest) = ShareKey::decode_next(bytes)?;
+        let (ct, rest) = KemCiphertext::decode_next(bytes)?;
         let (ancestor_secrets, rest) = decode_list(rest)?;
         Ok((
             Invitation {
-                inviter_pk,
+                ct,
                 ancestor_secrets,
             },
             rest,
@@ -604,7 +604,7 @@ impl CgkaOperationGraph {
             return None;
         };
         let (_, root_node) = new_path.path.last()?;
-        Some(root_node.pk)
+        Some(root_node.pk.clone())
     }
 
     /// Whether every one of `op_hashes` is in the graph.
@@ -765,9 +765,9 @@ impl CgkaOperationGraph {
                 continue;
             };
             if matches!(
-                op.payload().change,
+                &op.payload().change,
                 CgkaChange::Add { added_id, .. }
-                    if added_id == member
+                    if *added_id == member
             ) {
                 return true;
             }
@@ -969,11 +969,11 @@ mod causal_graph_tests {
         let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut trunk = CgkaOperationGraph::new();
-        let root = signed_add(&signer, doc_id, &[]).await;
+        let root = signed_add(&signer, doc_id.clone(), &[]).await;
         trunk.add_op(&root).expect("a root has no predecessors");
 
         let mut forked = trunk.fork();
-        let on_fork = signed_add(&signer, doc_id, &[&root]).await;
+        let on_fork = signed_add(&signer, doc_id.clone(), &[&root]).await;
         let on_fork_hash = on_fork.digest();
         forked
             .add_op(&on_fork)
@@ -1018,7 +1018,7 @@ mod causal_graph_tests {
         let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut one = CgkaOperationGraph::new();
-        let root = signed_add(&signer, doc_id, &[]).await;
+        let root = signed_add(&signer, doc_id.clone(), &[]).await;
         one.add_op(&root).expect("a root has no predecessors");
         let mut two = one.fork();
 
@@ -1052,7 +1052,7 @@ mod causal_graph_tests {
         let mut signed = BTreeMap::new();
         for (name, preds) in ops {
             let preds: Vec<_> = preds.iter().map(|pred| &signed[pred]).collect();
-            let op = signed_add(&signer, doc_id, &preds).await;
+            let op = signed_add(&signer, doc_id.clone(), &preds).await;
             graph.add_op(&op).expect("predecessors are listed first");
             signed.insert(*name, op);
         }
@@ -1087,7 +1087,7 @@ mod causal_graph_tests {
         for _ in 0..24 {
             let count = rng.random_range(1..=3).min(ops.len());
             let preds: Vec<_> = ops.iter().sample(rng, count);
-            let op = signed_add_from(rng, &signer, doc_id, &preds).await;
+            let op = signed_add_from(rng, &signer, doc_id.clone(), &preds).await;
             ops.push(op);
         }
         let mut graph = CgkaOperationGraph::new();
@@ -1277,8 +1277,8 @@ mod causal_graph_tests {
         let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
-        let root = signed_add(&signer, doc_id, &[]).await;
-        let child = signed_add(&signer, doc_id, &[&root]).await;
+        let root = signed_add(&signer, doc_id.clone(), &[]).await;
+        let child = signed_add(&signer, doc_id.clone(), &[&root]).await;
         let grandchild = signed_add(&signer, doc_id, &[&child]).await;
         for op in [&root, &child, &grandchild] {
             graph.add_op(op).expect("predecessors are added first");
@@ -1297,9 +1297,9 @@ mod causal_graph_tests {
         let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
-        let root = signed_add(&signer, doc_id, &[]).await;
+        let root = signed_add(&signer, doc_id.clone(), &[]).await;
         graph.add_op(&root).expect("a root has no predecessors");
-        let unknown = signed_add(&signer, doc_id, &[]).await;
+        let unknown = signed_add(&signer, doc_id.clone(), &[]).await;
         let before = graph.clone();
 
         let result = graph.add_op(&signed_add(&signer, doc_id, &[&root, &unknown]).await);
@@ -1348,8 +1348,8 @@ mod causal_graph_tests {
         let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
-        let first_add = signed_add(&signer, doc_id, &[]).await;
-        let update = signed_update(&signer, doc_id, &[&first_add]).await;
+        let first_add = signed_add(&signer, doc_id.clone(), &[]).await;
+        let update = signed_update(&signer, doc_id.clone(), &[&first_add]).await;
         let second_add = signed_add(&signer, doc_id, &[]).await;
         for op in [&first_add, &update, &second_add] {
             graph.add_op(op).expect("predecessors are added first");
@@ -1371,8 +1371,8 @@ mod causal_graph_tests {
         let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
-        let root = signed_add(&signer, doc_id, &[]).await;
-        let update = signed_update(&signer, doc_id, &[&root]).await;
+        let root = signed_add(&signer, doc_id.clone(), &[]).await;
+        let update = signed_update(&signer, doc_id.clone(), &[&root]).await;
         let other_signer = MemorySigner::generate(&mut rand::rng());
         let other_update = signed_update(&other_signer, doc_id, &[&root]).await;
         for op in [&root, &update, &other_update] {
@@ -1411,7 +1411,7 @@ mod causal_graph_tests {
         let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
-        let first_root = signed_add(&signer, doc_id, &[]).await;
+        let first_root = signed_add(&signer, doc_id.clone(), &[]).await;
         let second_root = signed_add(&signer, doc_id, &[]).await;
         for op in [&first_root, &second_root] {
             graph.add_op(op).expect("a root has no predecessors");
@@ -1431,7 +1431,7 @@ mod causal_graph_tests {
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
         graph
-            .add_op(&signed_add(&signer, doc_id, &[]).await)
+            .add_op(&signed_add(&signer, doc_id.clone(), &[]).await)
             .expect("a root add is accepted");
         let before = graph.clone();
 
@@ -1453,8 +1453,8 @@ mod causal_graph_tests {
         let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
-        let root = signed_add(&signer, doc_id, &[]).await;
-        let u1 = signed_update(&signer, doc_id, &[&root]).await;
+        let root = signed_add(&signer, doc_id.clone(), &[]).await;
+        let u1 = signed_update(&signer, doc_id.clone(), &[&root]).await;
         let u2 = signed_update(&signer, doc_id, &[&u1]).await;
         for op in [&root, &u1, &u2] {
             graph.add_op(op).expect("predecessors are added first");
@@ -1471,10 +1471,10 @@ mod causal_graph_tests {
         let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
-        let root = signed_add(&signer, doc_id, &[]).await;
-        let earlier = signed_update(&signer, doc_id, &[&root]).await;
-        let later = signed_update(&signer, doc_id, &[&earlier]).await;
-        let add = signed_add(&signer, doc_id, &[&later]).await;
+        let root = signed_add(&signer, doc_id.clone(), &[]).await;
+        let earlier = signed_update(&signer, doc_id.clone(), &[&root]).await;
+        let later = signed_update(&signer, doc_id.clone(), &[&earlier]).await;
+        let add = signed_add(&signer, doc_id.clone(), &[&later]).await;
         let later_add = signed_add(&signer, doc_id, &[&add]).await;
         for op in [&root, &earlier, &later, &add, &later_add] {
             graph.add_op(op).expect("predecessors are added first");
@@ -1492,7 +1492,7 @@ mod causal_graph_tests {
         let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
-        let root = signed_add(&signer, doc_id, &[]).await;
+        let root = signed_add(&signer, doc_id.clone(), &[]).await;
         let update = signed_update(&signer, doc_id, &[&root]).await;
         for op in [&root, &update] {
             graph.add_op(op).expect("predecessors are added first");
@@ -1507,7 +1507,7 @@ mod causal_graph_tests {
         let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
-        let root = signed_add(&signer, doc_id, &[]).await;
+        let root = signed_add(&signer, doc_id.clone(), &[]).await;
         let add = signed_add(&signer, doc_id, &[&root]).await;
         for op in [&root, &add] {
             graph.add_op(op).expect("predecessors are added first");
@@ -1524,16 +1524,24 @@ mod causal_graph_tests {
         let mut rng = rand::rng();
         let founder = member_id();
         let joiner = member_id();
-        let root = signed_add_of(&mut rng, &signer, doc_id, founder, &[]).await;
-        let before = signed_update(&signer, doc_id, &[&root]).await;
-        let join = signed_add_of(&mut rng, &signer, doc_id, joiner, &[&before]).await;
+        let root = signed_add_of(&mut rng, &signer, doc_id.clone(), founder.clone(), &[]).await;
+        let before = signed_update(&signer, doc_id.clone(), &[&root]).await;
+        let join = signed_add_of(
+            &mut rng,
+            &signer,
+            doc_id.clone(),
+            joiner.clone(),
+            &[&before],
+        )
+        .await;
         let after = signed_update(&signer, doc_id, &[&join]).await;
         for op in [&root, &before, &join, &after] {
             graph.add_op(op).expect("predecessors are added first");
         }
 
         let all = [&root, &before, &join, &after].map(|op| op.digest());
-        let rebuildable = |member| all.map(|op_hash| graph.has_add_before(member, op_hash));
+        let rebuildable =
+            |member: MemberId| all.map(|op_hash| graph.has_add_before(member.clone(), op_hash));
         assert_eq!(
             rebuildable(joiner),
             [false, false, true, true],
@@ -1551,15 +1559,15 @@ mod causal_graph_tests {
         let signer = MemorySigner::generate(&mut rand::rng());
         let doc_id = TreeId::from(&signer.0);
         let mut graph = CgkaOperationGraph::new();
-        let root = signed_add(&signer, doc_id, &[]).await;
+        let root = signed_add(&signer, doc_id.clone(), &[]).await;
         graph.add_op(&root).expect("a root add has no predecessors");
 
         // Two concurrent branches, each an update followed by an add.
         let mut expected = Set::new();
         let mut heads = Set::new();
         for _ in 0..2 {
-            let update = signed_update(&signer, doc_id, &[&root]).await;
-            let add = signed_add(&signer, doc_id, &[&update]).await;
+            let update = signed_update(&signer, doc_id.clone(), &[&root]).await;
+            let add = signed_add(&signer, doc_id.clone(), &[&update]).await;
             for op in [&update, &add] {
                 graph.add_op(op).expect("predecessors are added first");
             }

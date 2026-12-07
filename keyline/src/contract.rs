@@ -36,8 +36,8 @@ use future_form::FutureForm;
 use keyhive_codec::traits::{Decode, Encode};
 use keyhive_crypto::{
     digest::Digest,
-    identifier::Identifier,
     signable::{Kind, Kinded},
+    verifying_key::VerifyingKey,
 };
 
 /// A set of certificates and the authority they imply, behind whatever
@@ -119,9 +119,9 @@ pub trait Keyline<F: FutureForm> {
     #[allow(clippy::type_complexity)]
     fn delegations_to(
         &self,
-        subject: Identifier,
-        audience: Identifier,
-    ) -> Query<'_, F, BTreeMap<Digest<Delegation>, (Identifier, Delegation)>, Self::Error>;
+        subject: VerifyingKey,
+        audience: VerifyingKey,
+    ) -> Query<'_, F, BTreeMap<Digest<Delegation>, (VerifyingKey, Delegation)>, Self::Error>;
 
     /// `audience`'s effective power over `subject`: the maximum over live
     /// routes of the minimum along each. `None` if no live route exists.
@@ -130,16 +130,16 @@ pub trait Keyline<F: FutureForm> {
     /// `effective_power(x, x)` is `Some(Admin)` for every `x`.
     fn effective_power(
         &self,
-        subject: Identifier,
-        audience: Identifier,
+        subject: VerifyingKey,
+        audience: VerifyingKey,
     ) -> Query<'_, F, Option<Power>, Self::Error>;
 
-    /// Every `Identifier` other than `subject` itself with a live route to
+    /// Every `VerifyingKey` other than `subject` itself with a live route to
     /// `subject`, with its effective power.
     fn members(
         &self,
-        subject: Identifier,
-    ) -> Query<'_, F, BTreeMap<Identifier, Power>, Self::Error>;
+        subject: VerifyingKey,
+    ) -> Query<'_, F, BTreeMap<VerifyingKey, Power>, Self::Error>;
 
     /// [`Keyline::members`] over only the certificates of `subset` that the
     /// background set contains. Identities the background set does not contain
@@ -147,12 +147,12 @@ pub trait Keyline<F: FutureForm> {
     fn members_for_subset(
         &self,
         subset: BTreeSet<CertificateId>,
-        subject: Identifier,
-    ) -> Query<'_, F, BTreeMap<Identifier, Power>, Self::Error>;
+        subject: VerifyingKey,
+    ) -> Query<'_, F, BTreeMap<VerifyingKey, Power>, Self::Error>;
 
     /// The subject of every delegation in the set, live or not: everything
     /// the set says something about. Monotone in the set.
-    fn subjects(&self) -> Query<'_, F, BTreeSet<Identifier>, Self::Error>;
+    fn subjects(&self) -> Query<'_, F, BTreeSet<VerifyingKey>, Self::Error>;
 
     /// Whether `delegation` is live: its issuer has standing over its subject
     /// on a derivation that avoids every node its revocations cover, and its
@@ -183,8 +183,8 @@ pub trait Keyline<F: FutureForm> {
     /// authorized".
     fn positive_power(
         &self,
-        subject: Identifier,
-        audience: Identifier,
+        subject: VerifyingKey,
+        audience: VerifyingKey,
     ) -> Query<'_, F, Option<Power>, Self::Error>;
 
     /// The closure of `subject`: every node with standing over `subject` in
@@ -197,7 +197,7 @@ pub trait Keyline<F: FutureForm> {
     /// sends. It only grows as the set does.
     fn closure(
         &self,
-        subject: Identifier,
+        subject: VerifyingKey,
     ) -> Query<'_, F, Vec<Certificate<Self::RetentionWatermark>>, Self::Error>;
 
     /// A digest of the whole set. Same set (in any order), same digest.

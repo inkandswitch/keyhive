@@ -1,6 +1,7 @@
 use super::{change_id::JsChangeId, document_id::JsDocumentId, identifier::JsIdentifier};
+use dupe::Dupe;
 use keyhive_core::content::heads::ContentHeads;
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 use keyline::revocation::Revocation;
 use wasm_bindgen::prelude::*;
 
@@ -8,7 +9,7 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen(js_name = Revocation)]
 #[derive(Debug, Clone)]
 pub struct JsRevocation {
-    pub(crate) issuer: Identifier,
+    pub(crate) issuer: VerifyingKey,
     pub(crate) revocation: Revocation<ContentHeads<JsChangeId>>,
 }
 
@@ -16,7 +17,7 @@ pub struct JsRevocation {
 impl JsRevocation {
     #[wasm_bindgen(getter)]
     pub fn issuer(&self) -> JsIdentifier {
-        JsIdentifier(self.issuer)
+        JsIdentifier(self.issuer.dupe())
     }
 
     /// The digest of the delegation revoked.
@@ -29,7 +30,7 @@ impl JsRevocation {
     /// revocation records them: content from the revoked member that does not
     /// causally precede them came after the revocation.
     pub fn retained(&self, doc: &JsDocumentId) -> Option<Vec<JsChangeId>> {
-        let doc = Identifier::from(doc.0);
+        let doc = VerifyingKey::from(doc.0.dupe());
         self.revocation
             .retain
             .get(&doc)

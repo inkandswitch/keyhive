@@ -1,33 +1,33 @@
 # BeeKEM Overview
 
-BeeKEM is a Continuous Group Key Agreement (CGKA) protocol designed for local-first, peer-to-peer applications. It's an adaptation of TreeKEM (used by MLS) that drops the requirement for a central ordering server, relying only on causal ordering of operations and using only standard cryptographic primitives such as Diffie-Hellman key exchange (DH) and BLAKE3 hashing.
+BeeKEM is a Continuous Group Key Agreement (CGKA) protocol designed for local-first, peer-to-peer applications. It's an adaptation of TreeKEM (used by MLS) that drops the requirement for a central ordering server, relying only on causal ordering of operations and using only standard cryptographic primitives: a key encapsulation mechanism (ML-KEM-768), BLAKE3 hashing, and an AEAD.
 
 A dynamic group of peers needs to maintain shared encryption keys over time, supporting offline operation, concurrent membership changes, and no central coordinator. BeeKEM provides post-compromise security: after a rotation or removal, an adversary holding the old keys cannot read future updates. It does not provide forward secrecy. Members retain old path and root secrets so that [causal encryption](../design/causal_encryption.md) can reach document history, and a compromised replica yields them.
 
 ## Tree Structure
 
 BeeKEM uses a binary tree:
-* Each leaf holds a member's identity and DH public key or, after concurrent rotations by its instances, several keys
+* Each leaf holds a member's identity and share key (a composite ML-KEM-768 / ECDH P-384 encapsulation key) or, after concurrent rotations by its instances, several keys
 * The root holds the group's shared encryption key (encrypted)
-* Each inner node holds a DH public key and encrypted secrets (which effectively function as the shared key for its subtree/subgroup)
+* Each inner node holds a share key and encrypted secrets (which effectively function as the shared key for its subtree/subgroup)
 
-Each leaf has an implicit secret known only to that member. Inner node secrets are encrypted via DH key exchange with sibling nodes, so any member can decrypt up the tree from their leaf to the root in O(log n) steps.
+Each leaf has an implicit secret known only to that member. Inner node secrets are encapsulated to the sibling's keys and sealed for the encrypting child's own subtree, so any member can decrypt up the tree from their leaf to the root in O(log n) steps.
 
 ## Core Operations
 
-1. **Update (key rotation)**: A member generates a fresh leaf keypair, then encrypts new secrets at each ancestor node using DH with the sibling's public key. This "path encryption" refreshes the root secret.
+1. **Update (key rotation)**: A member generates a fresh leaf keypair, then encrypts new secrets at each ancestor node: encapsulated to the sibling's share key, and sealed for its own subtree. This "path encryption" refreshes the root secret.
 
 2. **Add**: Places a new member at the next available leaf and blanks the path from that leaf to root (invalidating the old root key, requiring a subsequent update to refresh it).
 
 3. **Remove**: Blanks the removed member's leaf and its entire path to root.
 
-4. **Decrypt**: Traverses from your leaf to the root. At each parent, performs DH with the sibling's public key to derive the symmetric key that decrypts their shared parent's secret. Continues until it reaches the root.
+4. **Decrypt**: Traverses from your leaf to the root. At each parent, either decapsulates the entry for a node on its path or, on the encrypter's side, opens the child seal with the child's secret, to get the parent's secret. Continues until it reaches the root.
 
-When a sibling is blank (from an add/remove), you can't do a single DH exchange. Instead, you must find the **sibling resolution**, i.e., the highest non-blank descendants of the blank subtree, and encrypt separately for each. This degrades to O(n) in the worst case but is typically O(log n).
+When a sibling is blank (from an add/remove), there is no single key to encapsulate to. Instead, you must find the **sibling resolution**, i.e., the highest non-blank descendants of the blank subtree, and encrypt separately for each. This degrades to O(n) in the worst case but is typically O(log n).
 
 ## What Makes BeeKEM Novel: Handling Concurrency
 
-BeeKEM's innovation is in how it handles concurrent operations without a central server to pick winners. When two members concurrently update overlapping path nodes, both DH public keys are retained as **conflict keys** at that node.
+BeeKEM's innovation is in how it handles concurrent operations without a central server to pick winners. When two members concurrently update overlapping path nodes, both share keys are retained as **conflict keys** at that node.
 
 An inner node with conflict keys is treated similarly to a blank node during subsequent updates: you encrypt for its resolution rather than using a single key. This prevents an adversary who compromised one fork from decrypting the other fork's path to root. A later update whose path passes through the conflicted node, and whose causal past contains the origins of every conflicting version, replaces them with a single fresh key.
 
@@ -43,7 +43,7 @@ Space is O(n log n) worst case for conflict key storage.
 
 * **No forward secrecy**: Old root and path secrets are kept so that earlier content stays decryptable; compromising a member reveals them. Application secrets are derived from the root secret with BLAKE3 `derive_key`, so compromising one application secret reveals neither the root secret nor other application secrets.
 * **Post-compromise security**: Leaf key rotation introduces fresh entropy and conflict key handling ensures an adversary with outdated leaf secrets can't decrypt new paths.
-* **Standard crypto only**: Unlike Causal TreeKEM (which requires commutative/associative primitives like BLS), BeeKEM uses only X25519 Diffie-Hellman, BLAKE3, and XChaCha20-Poly1305.
+* **Standard crypto only**: Unlike Causal TreeKEM (which requires commutative/associative primitives like BLS), BeeKEM uses only a KEM (composite ML-KEM-768 / ECDH P-384), BLAKE3, and XChaCha20-Poly1305.
 
 # BeeKEM Deep Dive: The Algorithms
 
@@ -51,10 +51,10 @@ Space is O(n log n) worst case for conflict key storage.
 
 * **Encrypter child**: the child node that last encrypted its parent's secret.
 * **Blank node**: a node set to empty. Either an inner node whose secret has been invalidated, an unoccupied leaf, or a removed member's leaf (functioning as a tombstone).
-* **Resolution of a node**: if the node has a single public key, the resolution is just that node. If the node is blank or contains conflict keys, the resolution is the set of its highest descendants that are neither blank nor conflicted inner nodes. During encryption, resolution is taken on sibling nodes (not on the node being encrypted), so the worst case for a single resolution is n/2 (all leaves in one subtree).
+* **Resolution of a node**: if the node has a single share key, the resolution is just that node. If the node is blank or contains conflict keys, the resolution is the set of its highest descendants that are neither blank nor conflicted inner nodes. During encryption, resolution is taken on sibling nodes (not on the node being encrypted), so the worst case for a single resolution is n/2 (all leaves in one subtree).
 * **Path**: the sequence of inner nodes from a leaf's parent up to and including the root.
-* **Secret store**: what an update stores at an inner node on its path: a public key for the node, the encrypter child's public key, and a map of encrypted secrets keyed by tree node indices. An inner node has one or more secret stores, called its "versions".
-* **Path node**: what an update sends for each inner node on its path (the node's public key and the map of encrypted secrets).
+* **Secret store**: what an update stores at an inner node on its path: a share key for the node, the encrypter child's share key, a map of encapsulated secrets keyed by tree node indices, and the secret sealed for the encrypter child's subtree (the **child seal**). An inner node has one or more secret stores, called its "versions".
+* **Path node**: what an update sends for each inner node on its path (the node's share key, the map of encapsulated secrets, and the child seal).
 
 ## The Tree
 
@@ -70,27 +70,27 @@ A new BeeKEM tree is created empty, with every leaf and inner node blank. Member
 
 When a member rotates their leaf key, they encrypt a new secret at every ancestor up to the root.
 
-1. **Generate a new leaf keypair.** Store the secret key in the member's local key map. The new public key is written to the leaf in step 5.
+1. **Generate a new leaf keypair.** Store the secret key in the member's local key map. The new share key is written to the leaf in step 5.
 
 2. **Walk up the path from the leaf toward the root.** At each parent node:
 
    a. **Sample a new parent secret** from the CSPRNG. Every ancestor's secret is sampled independently, so learning one secret on the path reveals nothing about the secrets above it. The encrypter keeps each sampled secret in its own key map so that it can derive the root secret later without decrypting its own path.
 
-   b. **Compute the new parent public key** from the new parent secret.
+   b. **Compute the new parent share key** from the new parent secret.
 
    c. **Find the sibling's resolution.** Look at the sibling of the current child:
-      * If the sibling has a single public key (the common case), the resolution is just that one node.
+      * If the sibling has a single share key (the common case), the resolution is just that one node.
       * If the sibling is blank or has conflict keys, recursively descend into the sibling's subtree to find the highest descendants that are neither blank nor conflicted inner nodes.
 
-   d. **Encrypt the new parent secret for each node in the sibling resolution.** For each resolved node, derive a symmetric key via DH between the child's secret key and the resolved node's public key, then use that symmetric key to encrypt the new parent secret (using XChaCha20-Poly1305 with a synthetic IV derived by BLAKE3 from the key, plaintext, and tree ID; see [`design/ciphersuite.md`](../design/ciphersuite.md)). Each encrypted secret also records which public key it was paired with during DH. This is needed later during decryption so that non-encrypter members can identify the correct secret key to use. Store all encrypted secrets in a map keyed by tree node index, plus an additional entry for the encrypter child's own index (a copy of the first entry, enabling the encrypter to decrypt this node later using the same DH pair).
+   d. **Encapsulate the new parent secret to each node in the sibling resolution.** For each resolved node, encapsulate to its share key with the composite KEM, derive a symmetric key from the shared secret, the ciphertext and the key, and encrypt the new parent secret under it (XChaCha20-Poly1305 with a synthetic nonce; see [`design/ciphersuite.md`](../design/ciphersuite.md)). Each entry carries its ciphertext and the digest of the key it was encapsulated to, so that a member can find which of its keys opens it. Store the entries in a map keyed by tree node index.
 
-   e. **Handle the empty resolution case.** If the sibling's entire subtree is blank (no members), generate a throwaway keypair and use it for the DH. The encrypted secret is stored keyed by the child's own index only (so the encrypter can still decrypt it later).
+   e. **Seal the new parent secret for the child's own subtree.** Derive a symmetric key from the child's secret and seal the parent secret under it: the child seal. A KEM is not symmetric the way Diffie-Hellman is, so the encrypter cannot open its own encapsulations to the sibling; whoever holds the child's secret opens the parent through the child seal instead. If the sibling's subtree is blank, the map is empty and the child seal is the only copy of the secret.
 
-   f. **Add the new path node** (parent's public key and encrypted secret map) to the path change. It is written to the parent, with its encrypter's key, in step 5.
+   f. **Add the new path node** (parent's share key, encapsulated secret map and child seal) to the path change. It is written to the parent, with its encrypter's key, in step 5.
 
 3. **After reaching the root**, record which leaf performed this encryption.
 
-4. **Emit a path change** containing the leaf's new public key and a path node for every inner node on the path.
+4. **Emit a path change** containing the leaf's new share key and a path node for every inner node on the path.
 
 5. **Sign the path change, then write it into the tree** as any received update is written, tagged with its digest. Its predecessors include every head so it replaces every version on its path. The tree then has a valid root secret that any member can decrypt.
 
@@ -102,17 +102,17 @@ Any group member can derive the current root secret by traversing from their lea
 
    a. **Skip blank and conflict parents.** If a parent is blank or has conflict keys, skip it and move up to the next ancestor. You must hold onto the last secret you decrypted.
 
-   b. **Decrypt the parent's secret.** Look up the encrypted secret in the parent's secret store. The secret store maps tree node indices to encrypted secrets. Search your seen indices (most recent first) to find which index has a corresponding entry. This handles the case where the encrypter encrypted for a resolution that included a node on your path closer to your leaf rather than the child node immediately below this parent.
+   b. **On the encrypter's side, open the child seal.** If you hold the secret of the parent's encrypter child (it is your leaf key or a secret you decrypted lower on your path), derive the child-seal key from it and decrypt the parent's secret.
 
-   c. **Encrypter vs. non-encrypter decryption.** Each encrypted secret records which public key it was paired with during DH. If your public key matches the stored encrypter child public key (i.e., you are on the encrypter's side), derive the symmetric key via DH between your secret key and the paired public key, and decrypt. Otherwise (non-encrypter side), the paired public key corresponds to your node (or a node on your path to this point). Look up the secret key for it, derive the symmetric key via DH between that secret key and the encrypter child's public key, and decrypt.
+   c. **Otherwise, decapsulate an entry.** Look up the encapsulated secret in the parent's map: search your seen indices (most recent first) to find which index has an entry. This handles the case where the encrypter encrypted for a resolution that included a node on your path closer to your leaf rather than the child node immediately below this parent. The entry names the key it was encapsulated to by its digest. Look up your secret for that key, decapsulate the ciphertext, derive the symmetric key, and decrypt.
 
-   d. **Store the decrypted secret** in your key map (mapping the parent's public key to the decrypted secret). This is reusable for future decryptions.
+   d. **Store the decrypted secret** in your key map (mapping the parent's share key to the decrypted secret). This is reusable for future decryptions.
 
 2. **Once you reach the root**, the last secret you decrypted is the root secret. Return it.
 
 ## Adding a Member
 
-1. Place the new member's identity and public key at the next available leaf index.
+1. Place the new member's identity and share key at the next available leaf index.
 2. If the tree capacity is exceeded, grow the tree (double it).
 3. Blank the entire path from the new leaf to the root. This invalidates the root secret.
 4. Record the operation with its causal predecessors.
@@ -144,7 +144,7 @@ When applying a path change from another member that was created concurrently:
 
    a. **Find which versions it replaces.** Every version at a tree node is tagged with the operations that generated it. At the leaf and at each node on the path, this update drops the origins in its causal past from every version. A version left with no origins is replaced. So an update cannot remove a concurrent update's keys and a new key equal to an old one does not remove the old version unless its origin is in the past.
 
-   b. **At the leaf**: remove the replaced versions and add the new public key. Any version left from a concurrent write is kept as a **conflict key**. A leaf's conflict keys come from concurrent rotations by one member's instances. They remain until an update that has observed them replaces them. A conflicted leaf remains in its parent's resolution and encrypters encrypt to its lowest key.
+   b. **At the leaf**: remove the replaced versions and add the new share key. Any version left from a concurrent write is kept as a **conflict key**. A leaf's conflict keys come from concurrent rotations by one member's instances. They remain until an update that has observed them replaces them. A conflicted leaf remains in its parent's resolution and encrypters encrypt to its lowest key.
 
    c. **At each inner node on the path**: if the node is not blank, remove the replaced versions and add the update's path node, with its encrypter's key, as a new version, tagged with this update. If the node was blank, that becomes its only version. Two operations that generated identical versions leave one version with both as origins. It is removed once each origin has been in the causal past of some update at that node.
 
@@ -188,10 +188,11 @@ Concurrent updates are merged into the tree as they arrive. A concurrent add or 
 
 Each inner node stores one or more **versions**, each a secret store. In the normal case, there is exactly one version. After concurrent updates that overlap at that node, there may be several.
 
-A secret store contains the three components of an inner node described in an earlier section:
-* **A public key** for the node corresponding to the encrypted secret.
-* **The map from tree node indices to encrypted secrets.**
-* **The encrypter child's public key.**
+A secret store contains the four components of an inner node described in an earlier section:
+* **A share key** for the node corresponding to the encrypted secret.
+* **The map from tree node indices to encapsulated secrets.**
+* **The child seal**, the secret sealed for the encrypter child's subtree.
+* **The encrypter child's share key.**
 
 Each version also records the digests of the operations that generated it.
 

@@ -77,6 +77,7 @@
 //! `keyhive_crypto`, `keyline`, `keyline_memory`, `nonempty`, `rand`, and
 //! `tokio` with the `macros` and `rt-multi-thread` features.
 
+use dupe::Dupe;
 use future_form::Sendable;
 use keyhive_codec::traits::{Decode, Encode};
 use keyhive_content::{
@@ -86,7 +87,7 @@ use keyhive_core::{
     content::heads::ContentHeads, keyhive::Keyhive, listener::no_listener::NoListener,
     principal::document::id::DocumentId,
 };
-use keyhive_crypto::{identifier::Identifier, signer::memory::MemorySigner};
+use keyhive_crypto::{signer::memory::MemorySigner, verifying_key::VerifyingKey};
 use keyline::power::Power;
 use keyline_memory::MemoryKeyline;
 use nonempty::nonempty;
@@ -113,9 +114,9 @@ async fn main() -> Result<(), Error> {
             .await?;
     }
     let names = [
-        ("Alice", Identifier::from(alice.id())),
-        ("Bob", Identifier::from(bob.id())),
-        ("Carol", Identifier::from(carol.id())),
+        ("Alice", VerifyingKey::from(alice.id())),
+        ("Bob", VerifyingKey::from(bob.id())),
+        ("Carol", VerifyingKey::from(carol.id())),
     ];
     println!("   Alice, Bob and Carol each made a signing key and swapped contact cards");
 
@@ -152,10 +153,12 @@ async fn main() -> Result<(), Error> {
     // conveys no more than its issuer holds. Readers join the document's key
     // agreement, which is what lets them derive its keys; a relay does not.
     println!("\n3. delegation");
-    alice.add_member(carol.id(), doc, Power::Relay).await?;
-    alice.add_member(bob.id(), doc, Power::Read).await?;
+    alice
+        .add_member(carol.id(), doc.dupe(), Power::Relay)
+        .await?;
+    alice.add_member(bob.id(), doc.dupe(), Power::Read).await?;
     println!("   Alice delegated Relay to Carol and Read to Bob");
-    print_members(&alice, doc, &names).await?;
+    print_members(&alice, doc.dupe(), &names).await?;
 
     // 4. Content.
     //
@@ -165,13 +168,15 @@ async fn main() -> Result<(), Error> {
     // carries the predecessor's key: whoever can read v2 can read v1 through
     // it, with no key agreement at all. This is causal encryption.
     println!("\n4. content");
-    let v1_encrypted = alice.try_encrypt_content(doc, &v1_ref, &[], &v1).await?;
+    let v1_encrypted = alice
+        .try_encrypt_content(doc.dupe(), &v1_ref, &[], &v1)
+        .await?;
     let v2 = b"Design doc, v2: now with diagrams".to_vec();
     let v2_ref = content_ref(&v2);
     let v2_encrypted = alice
-        .try_encrypt_content(doc, &v2_ref, &[v1_ref], &v2)
+        .try_encrypt_content(doc.dupe(), &v2_ref, &[v1_ref], &v2)
         .await?;
-    alice.set_content_heads(doc, [v2_ref]).await?;
+    alice.set_content_heads(doc.dupe(), [v2_ref]).await?;
     println!(
         "   Alice wrote {} and edited it to {}",
         as_text(&v1),
@@ -203,14 +208,14 @@ async fn main() -> Result<(), Error> {
         .map(|bytes| EncryptedContent::<Vec<u8>, [u8; 32]>::decode(bytes));
     let (v1_forwarded, v2_forwarded) = (v1_forwarded?, v2_forwarded?);
 
-    let Err(refusal) = carol.try_decrypt_content(doc, &v2_forwarded).await else {
+    let Err(refusal) = carol.try_decrypt_content(doc.dupe(), &v2_forwarded).await else {
         return Err("a relay decrypted the document".into());
     };
     println!(
         "   Carol stores v1 and v2 but cannot decrypt them (relays are not in the key agreement): {refusal}"
     );
 
-    let opened = bob.try_decrypt_content(doc, &v2_forwarded).await?;
+    let opened = bob.try_decrypt_content(doc.dupe(), &v2_forwarded).await?;
     ensure(opened.plaintext == v2, "Bob's v2 differs from Alice's")?;
     println!(
         "   Bob decrypts the v2 Carol forwarded: {}",
@@ -224,7 +229,7 @@ async fn main() -> Result<(), Error> {
         .ancestors
         .get(&v1_ref)
         .ok_or("v2 carries no key for v1")?;
-    let (from_v2, _) = Envelope::open(&v1_forwarded, v1_key, doc.into())?;
+    let (from_v2, _) = Envelope::open(&v1_forwarded, v1_key, doc.dupe().into())?;
     ensure(
         from_v2.plaintext == v1,
         "the key v2 carries opened the wrong v1",
@@ -253,20 +258,20 @@ async fn main() -> Result<(), Error> {
     println!("\n6. revocation");
     let retain_all_other_members = true;
     alice
-        .revoke_member(bob.id(), retain_all_other_members, doc)
+        .revoke_member(bob.id(), retain_all_other_members, doc.dupe())
         .await?;
     let v3 = b"Design doc, v3: after Bob left".to_vec();
     let v3_ref = content_ref(&v3);
     let v3_encrypted = alice
-        .try_encrypt_content(doc, &v3_ref, &[v2_ref], &v3)
+        .try_encrypt_content(doc.dupe(), &v3_ref, &[v2_ref], &v3)
         .await?;
-    alice.set_content_heads(doc, [v3_ref]).await?;
+    alice.set_content_heads(doc.dupe(), [v3_ref]).await?;
     sync(&alice, &bob).await?;
     println!("   Alice revoked Bob and wrote {}", as_text(&v3));
-    print_members(&alice, doc, &names).await?;
+    print_members(&alice, doc.dupe(), &names).await?;
 
     let still = bob
-        .try_decrypt_content(doc, v2_encrypted.encrypted_content())
+        .try_decrypt_content(doc.dupe(), v2_encrypted.encrypted_content())
         .await?;
     ensure(
         still.plaintext == v2,
@@ -323,12 +328,16 @@ async fn new_peer() -> Result<Peer, Error> {
 /// Send `to` every event `from` holds that `to` is entitled to see.
 async fn sync(from: &Peer, to: &Peer) -> Result<(), Error> {
     let events = from.static_events_for_agent(to.id()).await?;
-    let waiting = to
+    let ingested = to
         .ingest_unsorted_static_events(events.into_values().collect())
         .await;
     ensure(
-        waiting.is_empty(),
-        &format!("{} events are missing a dependency", waiting.len()),
+        ingested.rejected.is_empty(),
+        &format!("{} events were rejected", ingested.rejected.len()),
+    )?;
+    ensure(
+        ingested.pending.is_empty(),
+        &format!("{} events are missing a dependency", ingested.pending.len()),
     )
 }
 
@@ -336,7 +345,7 @@ async fn sync(from: &Peer, to: &Peer) -> Result<(), Error> {
 async fn print_members(
     peer: &Peer,
     doc: DocumentId,
-    names: &[(&str, Identifier)],
+    names: &[(&str, VerifyingKey)],
 ) -> Result<(), Error> {
     let members = peer.reachable_members(doc).await?;
     let holders: Vec<String> = names

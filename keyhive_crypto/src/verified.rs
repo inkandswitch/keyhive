@@ -23,17 +23,17 @@
 
 use crate::{
     digest::Digest,
-    identifier::{Identifier, InvalidIdentifier},
     signable::{head, message, Kinded, Signable, TAG},
+    signature::Signature,
     signer::{async_signer::AsyncSigner, sync_signer::SyncSignerBasic, SigningError},
     verifiable::Verifiable,
+    verifying_key::VerifyingKey,
 };
 use alloc::{sync::Arc, vec::Vec};
 use core::{
     fmt,
     hash::{Hash, Hasher},
 };
-use ed25519_dalek::{Signature, VerifyingKey};
 use future_form::FutureForm;
 use keyhive_codec::{
     encoded::Encoded,
@@ -41,22 +41,20 @@ use keyhive_codec::{
     traits::{decode_exact, Decode, Encode, StreamDecode},
 };
 
-const SIGNATURE_LEN: usize = 64;
-
 /// The two-byte tag, then the kind and version bytes.
 const HEADER_LEN: usize = 4;
 
 /// A signed statement: its issuer, its payload's canonical bytes, and the
 /// issuer's signature over them.
 ///
-/// Equality is by issuer, encoded bytes _and_ signature. Ed25519 signing as
-/// specified in RFC 8032 is deterministic, so one key signing one payload
-/// twice yields equal values. A signer that picks its nonce another way
+/// Equality is by issuer, encoded bytes _and_ signature. Keyhive's signers use
+/// FIPS 204's deterministic ML-DSA, so one key signing one payload twice
+/// yields equal values. A signer that uses hedged (randomized) ML-DSA
 /// produces a different signature that verifies just as well, and so a
 /// different `Signed<T>` with the same [`Signed::digest`]. Compare digests
 /// when "same statement" is what is meant.
 pub struct Signed<T> {
-    issuer: Identifier,
+    issuer: VerifyingKey,
     encoded: Encoded<T>,
     signature: Signature,
 }
@@ -65,7 +63,7 @@ impl<T> Signed<T> {
     /// Assemble from parts received over a transport. Nothing is checked;
     /// call [`Signed::verify`] before trusting the payload. To produce a
     /// signed statement, use [`Verified::sign`].
-    pub fn new(issuer: Identifier, encoded: Encoded<T>, signature: Signature) -> Self {
+    pub fn new(issuer: VerifyingKey, encoded: Encoded<T>, signature: Signature) -> Self {
         Signed {
             issuer,
             encoded,
@@ -74,8 +72,8 @@ impl<T> Signed<T> {
     }
 
     /// Who signed: the key the signature is checked against.
-    pub fn issuer(&self) -> Identifier {
-        self.issuer
+    pub fn issuer(&self) -> VerifyingKey {
+        self.issuer.clone()
     }
 
     /// The payload's canonical bytes.
@@ -103,9 +101,9 @@ impl<T: Signable> Signed<T> {
     /// The payload must decode and then re-encode to exactly the received
     /// bytes, so a `Verified<T>` is always canonical. The re-encode check
     /// covers what a decoder cannot vouch for itself, such as a consumer's own
-    /// codec for a nested value. The signature is then checked with
-    /// `verify_strict`, which rejects the malleable and small-order signatures
-    /// that plain `verify` accepts.
+    /// codec for a nested value. The composite signature is then checked
+    /// (RFC 10073: both halves must verify), which also rejects a signature
+    /// whose halves are malformed.
     pub fn verify(self) -> Result<Verified<T>, VerifyError> {
         let payload = self
             .encoded
@@ -121,8 +119,7 @@ impl<T: Signable> Signed<T> {
                 tracing::debug!(digest = %self.digest(), error = %e, "signed value failed to decode");
             })?;
         self.issuer
-            .verifying_key()
-            .verify_strict(
+            .verify(
                 &message::<T>(&self.issuer, self.encoded.as_bytes()),
                 &self.signature,
             )
@@ -143,7 +140,7 @@ impl<T: Kinded> Encode for Signed<T> {
         let payload = self.encoded.as_bytes();
         out.extend_from_slice(&head::<T>(&self.issuer, payload.len()));
         out.extend_from_slice(payload);
-        out.extend_from_slice(&self.signature.to_bytes());
+        out.extend_from_slice(self.signature.as_bytes());
     }
 }
 
@@ -166,30 +163,19 @@ impl<T: Kinded> StreamDecode for Signed<T> {
         if version != T::VERSION {
             return Err(DecodeError::UnsupportedVersion { kind, version });
         }
-        let (issuer, rest) =
-            Identifier::decode_next(&bytes[HEADER_LEN..]).map_err(|e| match e {
-                DecodeError::InvalidField(_) => DecodeError::InvalidField("issuer"),
-                other => other,
-            })?;
+        let (issuer, rest) = VerifyingKey::decode_next(&bytes[HEADER_LEN..])?;
         let (len, rest) = u64::decode_next(rest)?;
         let len = usize::try_from(len).map_err(|_| DecodeError::UnexpectedEnd)?;
-        // Checked: on a 32-bit target a declared length near the maximum
-        // overflows `len + SIGNATURE_LEN`.
-        let framed = len
-            .checked_add(SIGNATURE_LEN)
-            .ok_or(DecodeError::UnexpectedEnd)?;
-        if rest.len() < framed {
+        if rest.len() < len {
             return Err(DecodeError::UnexpectedEnd);
         }
         let (payload, rest) = rest.split_at(len);
-        let (signature, rest) = rest
-            .split_first_chunk::<SIGNATURE_LEN>()
-            .expect("the payload and signature are there, checked above");
+        let (signature, rest) = Signature::decode_next(rest)?;
         Ok((
             Signed {
                 issuer,
                 encoded: Encoded::from_bytes_unchecked(payload.to_vec()),
-                signature: Signature::from_bytes(signature),
+                signature,
             },
             rest,
         ))
@@ -212,9 +198,9 @@ pub fn header(bytes: &[u8]) -> Result<(u8, u8), DecodeError> {
 impl<T> Clone for Signed<T> {
     fn clone(&self) -> Self {
         Signed {
-            issuer: self.issuer,
+            issuer: self.issuer.clone(),
             encoded: self.encoded.clone(),
-            signature: self.signature,
+            signature: self.signature.clone(),
         }
     }
 }
@@ -233,7 +219,7 @@ impl<T> Hash for Signed<T> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.issuer.hash(state);
         self.encoded.hash(state);
-        self.signature.to_bytes().hash(state);
+        self.signature.hash(state);
     }
 }
 
@@ -270,8 +256,8 @@ impl<T> Verified<T> {
     }
 
     /// Who signed it.
-    pub fn issuer(&self) -> Identifier {
-        self.signed.issuer
+    pub fn issuer(&self) -> VerifyingKey {
+        self.signed.issuer.clone()
     }
 
     /// The signed form as received, for forwarding without re-encoding.
@@ -301,18 +287,18 @@ impl<T: Signable> Verified<T> {
         value: &T,
         signer: &S,
     ) -> Result<Self, SignError> {
-        let (issuer, encoded, bytes) = signing_input(value, signer)?;
+        let (issuer, encoded, bytes) = signing_input(value, signer);
         let signature = signer.try_sign_bytes_async(&bytes).await?;
         Ok(Signed::new(issuer, encoded, signature).verify()?)
     }
 
     /// [`Verified::sign`] for a signer that answers synchronously, such as an
-    /// in-memory `ed25519_dalek::SigningKey`.
+    /// in-memory [`SigningKey`](crate::signer::SigningKey).
     pub fn sign_sync<S: SyncSignerBasic + Verifiable>(
         value: &T,
         signer: &S,
     ) -> Result<Self, SignError> {
-        let (issuer, encoded, bytes) = signing_input(value, signer)?;
+        let (issuer, encoded, bytes) = signing_input(value, signer);
         let signature = signer.try_sign_bytes_sync_basic(&bytes)?;
         Ok(Signed::new(issuer, encoded, signature).verify()?)
     }
@@ -334,7 +320,7 @@ impl<T: Signable> Verified<T> {
 
 impl<T> Verifiable for Verified<T> {
     fn verifying_key(&self) -> VerifyingKey {
-        self.signed.issuer.verifying_key()
+        self.signed.issuer.clone()
     }
 }
 
@@ -375,11 +361,6 @@ impl<T> Hash for Verified<T> {
 /// Why [`Verified::sign`] or [`Verified::sign_sync`] failed.
 #[derive(Debug, thiserror::Error)]
 pub enum SignError {
-    /// The signer's verifying key cannot be an issuer: it is not a canonical
-    /// curve point of large order.
-    #[error("signer's key cannot be an issuer: {0}")]
-    InvalidIssuer(#[from] InvalidIdentifier),
-
     /// The signer failed.
     #[error(transparent)]
     Signer(#[from] SigningError),
@@ -406,20 +387,19 @@ pub enum VerifyError {
 fn signing_input<T: Signable, S: Verifiable>(
     value: &T,
     signer: &S,
-) -> Result<(Identifier, Encoded<T>, Vec<u8>), SignError> {
-    let issuer = Identifier::try_from(signer.verifying_key())?;
+) -> (VerifyingKey, Encoded<T>, Vec<u8>) {
+    let issuer = signer.verifying_key();
     let encoded = value.encode();
     let bytes = message::<T>(&issuer, encoded.as_bytes());
-    Ok((issuer, encoded, bytes))
+    (issuer, encoded, bytes)
 }
 
 #[cfg(all(test, feature = "std"))]
 mod tests {
     use super::*;
-    use crate::signable::Kind;
+    use crate::{signable::Kind, signer::SigningKey};
     use alloc::vec;
     use core::hash::BuildHasher;
-    use ed25519_dalek::SigningKey;
     use std::collections::hash_map::RandomState;
 
     /// A four-byte payload, framed with the delegation kind for these tests.
@@ -469,7 +449,7 @@ mod tests {
     }
 
     fn key(n: u8) -> SigningKey {
-        SigningKey::from_bytes(&[n; 32])
+        SigningKey::from_seed(&[n; 32])
     }
 
     fn signed(n: u8, note: Note) -> Signed<Note> {
@@ -541,22 +521,16 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_with_an_invalid_issuer_is_refused() {
-        let mut bytes = frame(1, Note([0; 4]));
-        // The issuer follows the tag, kind and version.
-        bytes[4..4 + Identifier::LEN].copy_from_slice(&[0x02; Identifier::LEN]);
-        assert_eq!(
-            Signed::<Note>::decode(&bytes),
-            Err(DecodeError::InvalidField("issuer"))
-        );
-    }
-
-    #[test]
     fn a_frame_cut_short_is_unexpected_end() {
         let bytes = frame(1, Note([0; 4]));
         // The payload length is one byte here: four.
-        let payload_at = 4 + Identifier::LEN + 1;
-        for cut in [payload_at + 2, payload_at + 4, bytes.len() - 1] {
+        let payload_at = 4 + VerifyingKey::LEN + 1;
+        for cut in [
+            4 + VerifyingKey::LEN - 1,
+            payload_at + 2,
+            payload_at + 4,
+            bytes.len() - 1,
+        ] {
             assert_eq!(
                 Signed::<Note>::decode(&bytes[..cut]),
                 Err(DecodeError::UnexpectedEnd),
@@ -568,7 +542,7 @@ mod tests {
     #[test]
     fn a_declared_length_past_the_input_is_unexpected_end() {
         let mut bytes = frame(1, Note([0; 4]));
-        bytes[4 + Identifier::LEN] = 0x7f;
+        bytes[4 + VerifyingKey::LEN] = 0x7f;
         assert_eq!(
             Signed::<Note>::decode(&bytes),
             Err(DecodeError::UnexpectedEnd)
@@ -582,7 +556,11 @@ mod tests {
 
         let other_issuer = signed(2, Note([1; 4]));
         let other_bytes = signed(1, Note([2; 4]));
-        let other_signature = Signed::new(s.issuer(), s.encoded().clone(), other_bytes.signature);
+        let other_signature = Signed::new(
+            s.issuer(),
+            s.encoded().clone(),
+            other_bytes.signature.clone(),
+        );
         for different in [&other_issuer, &other_bytes, &other_signature] {
             assert_ne!(&s, different);
         }
@@ -596,7 +574,11 @@ mod tests {
 
         let other_issuer = signed(2, Note([1; 4]));
         let other_bytes = signed(1, Note([2; 4]));
-        let other_signature = Signed::new(s.issuer(), s.encoded().clone(), other_bytes.signature);
+        let other_signature = Signed::new(
+            s.issuer(),
+            s.encoded().clone(),
+            other_bytes.signature.clone(),
+        );
         for different in [&other_issuer, &other_bytes, &other_signature] {
             assert_ne!(hash_of(&s, &state), hash_of(different, &state));
         }
@@ -619,7 +601,10 @@ mod tests {
     #[test]
     fn a_verified_value_answers_with_its_issuer_key() {
         let verified = Verified::sign_sync(&Note([0; 4]), &key(5)).expect("a valid key signs");
-        assert_eq!(Verifiable::verifying_key(&verified), key(5).verifying_key());
+        assert_eq!(
+            Verifiable::verifying_key(&verified),
+            VerifyingKey::from(&key(5))
+        );
     }
 
     #[test]
@@ -639,10 +624,10 @@ mod tests {
         assert_eq!(canonical.payload(), &Loose(7));
 
         let padded = Encoded::<Loose>::from_bytes_unchecked(vec![7, 0]);
-        let bytes = message::<Loose>(&Identifier::from(&key(1)), padded.as_bytes());
+        let bytes = message::<Loose>(&VerifyingKey::from(&key(1)), padded.as_bytes());
         let signature =
             SyncSignerBasic::try_sign_bytes_sync_basic(&key(1), &bytes).expect("a key signs");
-        let signed = Signed::new(Identifier::from(&key(1)), padded, signature);
+        let signed = Signed::new(VerifyingKey::from(&key(1)), padded, signature);
         assert_eq!(
             signed.verify(),
             Err(VerifyError::Decode(DecodeError::NonCanonical))

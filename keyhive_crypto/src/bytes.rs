@@ -61,10 +61,10 @@ impl Decode for Bytes {
 mod tests {
     use super::*;
     use crate::{
-        identifier::Identifier,
+        signer::SigningKey,
         verified::{Signed, Verified, VerifyError},
+        verifying_key::VerifyingKey,
     };
-    use ed25519_dalek::SigningKey;
     use keyhive_codec::encoded::Encoded;
 
     /// Stands in for any other kind: its decoder accepts whatever bytes it is
@@ -97,7 +97,7 @@ mod tests {
 
     #[test]
     fn signed_bytes_verify_and_read_back_from_their_frame() {
-        let key = SigningKey::from_bytes(&[1; 32]);
+        let key = SigningKey::from_seed(&[1; 32]);
         let verified =
             Verified::sign_sync(&Bytes::from(&b"hello"[..]), &key).expect("a valid key signs");
         assert_eq!(verified.payload().as_slice(), b"hello");
@@ -108,7 +108,7 @@ mod tests {
             .verify()
             .expect("and verifies");
         assert_eq!(read.payload(), verified.payload());
-        assert_eq!(read.issuer(), Identifier::from(&key));
+        assert_eq!(read.issuer(), VerifyingKey::from(&key));
     }
 
     /// The same issuer, payload bytes and signature, presented as any other
@@ -118,7 +118,7 @@ mod tests {
         bolero::check!()
             .with_arbitrary::<Vec<u8>>()
             .for_each(|payload| {
-                let key = SigningKey::from_bytes(&[2; 32]);
+                let key = SigningKey::from_seed(&[2; 32]);
                 let signed = Verified::sign_sync(&Bytes::from(payload.clone()), &key)
                     .expect("a valid key signs")
                     .signed()
@@ -128,7 +128,7 @@ mod tests {
                 let as_other = Signed::<Other>::new(
                     signed.issuer(),
                     Encoded::from_bytes_unchecked(payload.clone()),
-                    *signed.signature(),
+                    signed.signature().clone(),
                 );
                 assert_eq!(as_other.verify().err(), Some(VerifyError::BadSignature));
             });

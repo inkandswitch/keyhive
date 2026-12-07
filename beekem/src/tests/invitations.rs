@@ -1,5 +1,5 @@
 use crate::{
-    encrypted::encrypt_secret,
+    encrypted::{Sealable, SealedSecret},
     keys::ShareKeyMap,
     operation::{CgkaChange, CgkaOperation, Invitation, InvitationSecret},
     pcs_key::PcsKey,
@@ -7,7 +7,7 @@ use crate::{
 };
 use alloc::{boxed::Box, collections::BTreeSet, vec, vec::Vec};
 use future_form::Local;
-use keyhive_crypto::{share_key::ShareSecretKey, verified::Verified};
+use keyhive_crypto::verified::Verified;
 use rand::{rngs::StdRng, SeedableRng};
 
 #[tokio::test]
@@ -24,7 +24,7 @@ async fn changing_owner_records_an_invitation_addressed_to_the_new_one() {
 
     // Carol is added after the rotation, so her invitation wraps its secret.
     let carol = member(&mut rng);
-    group.add(0, carol.id, carol.pk).await;
+    group.add(0, carol.id.clone(), carol.pk.clone()).await;
 
     // Drop what the inviter derived for itself so the invitation is the only
     // route left to that secret.
@@ -33,7 +33,9 @@ async fn changing_owner_records_an_invitation_addressed_to_the_new_one() {
     let mut carol_sks = ShareKeyMap::new();
     carol_sks.insert(carol.pk, carol.sk);
 
-    let carol_view = from_alice.with_new_owner(carol.id, carol_sks).unwrap();
+    let carol_view = from_alice
+        .with_new_owner(carol.id.clone(), carol_sks)
+        .unwrap();
     assert_eq!(
         carol_view.root_secrets.get(&op_hash),
         Some(root),
@@ -45,10 +47,10 @@ async fn changing_owner_records_an_invitation_addressed_to_the_new_one() {
 async fn an_invitation_cannot_pair_a_secret_with_an_update_that_did_not_produce_it() {
     let mut rng = StdRng::seed_from_u64(0x5ec0_0003);
     let mut group = Group::new(2, &mut rng).await;
-    let doc_id = group.replicas[0].doc_id;
+    let doc_id = group.replicas[0].doc_id.clone();
     let alice_signer = group.members[0].signer.clone();
-    let bob_id = group.members[1].id;
-    let bob_pk = group.members[1].pk;
+    let bob_id = group.members[1].id.clone();
+    let bob_pk = group.members[1].pk.clone();
 
     let op1 = group.rotate(0, &mut rng).await;
     group.broadcast(&op1);
@@ -67,20 +69,25 @@ async fn an_invitation_cannot_pair_a_secret_with_an_update_that_did_not_produce_
 
     // An inviter chooses the op hash and the encrypted root secret, which
     // could be selected to be incorrect.
-    let inviter_sk = ShareSecretKey::generate(&mut rng);
-    let inviter_pk = inviter_sk.share_key();
+    let (ct, key) = bob_pk.encapsulate_key(<PcsKey as Sealable>::CONTEXT, b"hedge", &mut rng);
     let create_add_with_invitation_wrapping = |secret: PcsKey| CgkaOperation {
-        doc_id,
+        doc_id: doc_id.clone(),
         predecessors: Default::default(),
         change: CgkaChange::Add {
-            added_id: bob_id,
-            pk: bob_pk,
+            added_id: bob_id.clone(),
+            pk: bob_pk.clone(),
             invitation: Some(Box::new(Invitation {
-                inviter_pk,
+                ct: ct.clone(),
                 ancestor_secrets: vec![InvitationSecret {
                     update_op_hash: op2_hash,
-                    encrypted_root_secret: encrypt_secret(doc_id, &secret, &inviter_sk, &bob_pk)
-                        .unwrap(),
+                    encrypted_root_secret: SealedSecret::seal_invited(
+                        &key,
+                        &doc_id,
+                        &bob_pk.digest(),
+                        op2_hash.as_slice(),
+                        &secret,
+                    )
+                    .unwrap(),
                 }],
             })),
             key_proof: None,

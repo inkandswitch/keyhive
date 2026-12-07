@@ -5,6 +5,7 @@ mod bench_utils;
 use bench_utils::BenchKeyhive;
 
 use divan::Bencher;
+use dupe::Dupe;
 use keyhive_core::{
     principal::{group::id::GroupId, individual::id::IndividualId},
     test_utils::make_simple_keyhive,
@@ -42,13 +43,13 @@ async fn setup_many_docs_nested(n_docs: usize) -> (BenchKeyhive, GroupId, Indivi
 
     // g_bottom is a member of g_mid
     alice
-        .add_member(g_bottom_id, g_mid_id, Power::Read)
+        .add_member(g_bottom_id.dupe(), g_mid_id.dupe(), Power::Read)
         .await
         .unwrap();
 
     // g_mid is a member of g_top
     alice
-        .add_member(g_mid_id, g_top_id, Power::Read)
+        .add_member(g_mid_id, g_top_id.dupe(), Power::Read)
         .await
         .unwrap();
 
@@ -56,7 +57,7 @@ async fn setup_many_docs_nested(n_docs: usize) -> (BenchKeyhive, GroupId, Indivi
     for _ in 0..5 {
         let peer = make_peer_id(&alice).await;
         alice
-            .add_member(peer, g_bottom_id, Power::Read)
+            .add_member(peer, g_bottom_id.dupe(), Power::Read)
             .await
             .unwrap();
     }
@@ -72,7 +73,7 @@ async fn setup_many_docs_nested(n_docs: usize) -> (BenchKeyhive, GroupId, Indivi
         // Only the first and last docs contain the group chain
         if i == 0 || i == n_docs - 1 {
             alice
-                .add_member(g_top_id, doc_id, Power::Read)
+                .add_member(g_top_id.dupe(), doc_id, Power::Read)
                 .await
                 .unwrap();
         }
@@ -117,7 +118,10 @@ fn revoke_member_nested_groups(bencher: Bencher, n_docs: usize) {
             rt.block_on(async {
                 let (alice, membered, peer) = setup_many_docs_nested(n_docs).await;
                 // Add the member first so we can revoke them
-                alice.add_member(peer, membered, Power::Read).await.unwrap();
+                alice
+                    .add_member(peer.dupe(), membered.dupe(), Power::Read)
+                    .await
+                    .unwrap();
                 (alice, membered, peer)
             })
         })

@@ -8,7 +8,10 @@ use crate::{
     transact::{Fork, Merge},
 };
 use alloc::{collections::BTreeMap, string::ToString, vec, vec::Vec};
-use keyhive_crypto::share_key::{ShareKey, ShareSecretKey};
+use keyhive_crypto::{
+    digest::Digest,
+    share_key::{ShareKey, ShareSecretKey},
+};
 use nonempty::NonEmpty;
 use zeroize::Zeroizing;
 
@@ -38,17 +41,27 @@ impl ShareKeyMap {
         self.0.contains_key(pk)
     }
 
+    /// The secret of the key with digest `digest`, if held.
+    ///
+    /// A linear scan that hashes each key: the map holds the keys on one
+    /// member's path, so it stays small.
+    pub fn get_by_digest(&self, digest: &Digest<ShareKey>) -> Option<&ShareSecretKey> {
+        self.0
+            .iter()
+            .find_map(|(pk, sk)| (pk.digest() == *digest).then_some(sk))
+    }
+
     pub fn try_decrypt_encryption<T: Sealable>(
         &self,
-        doc_id: TreeId,
-        encrypter_pk: ShareKey,
+        doc_id: &TreeId,
+        encrypter_pk: &ShareKey,
         encrypted: &EncryptedSecret<T>,
     ) -> Result<Zeroizing<Vec<u8>>, CgkaError> {
         let sk = self
-            .get(&encrypted.paired_pk)
+            .get_by_digest(&encrypted.paired)
             .ok_or(CgkaError::SecretKeyNotFound)?;
         encrypted
-            .try_paired_decrypt(doc_id, sk, &encrypter_pk)
+            .try_paired_decrypt(doc_id, sk, encrypter_pk)
             .map_err(|e| CgkaError::Decryption(e.to_string()))
     }
 
@@ -64,7 +77,7 @@ impl ShareKeyMap {
 
     pub fn extend(&mut self, other: &ShareKeyMap) {
         self.0
-            .extend(other.0.iter().map(|(pk, sk)| (*pk, sk.clone())));
+            .extend(other.0.iter().map(|(pk, sk)| (pk.clone(), sk.clone())));
     }
 }
 
@@ -149,18 +162,18 @@ impl From<ConflictKeys> for Vec<ShareKey> {
 impl NodeKeys {
     pub fn keys(&self) -> Vec<ShareKey> {
         match self {
-            Self::ShareKey(pk) => vec![*pk],
+            Self::ShareKey(pk) => vec![pk.clone()],
             Self::ConflictKeys(keys) => keys.clone().into(),
         }
     }
 
     pub fn lowest(&self) -> ShareKey {
         match self {
-            Self::ShareKey(pk) => *pk,
+            Self::ShareKey(pk) => pk.clone(),
             Self::ConflictKeys(keys) => keys
                 .iter()
-                .copied()
                 .min()
+                .cloned()
                 .expect("ConflictKeys holds at least two keys"),
         }
     }
@@ -204,7 +217,7 @@ pub trait HasShareKey {
 
 impl HasShareKey for ShareKey {
     fn share_key(&self) -> ShareKey {
-        *self
+        self.clone()
     }
 }
 

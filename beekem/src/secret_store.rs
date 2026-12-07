@@ -1,7 +1,7 @@
 //! The secret store an update writes at an inner tree node.
 
 use crate::{
-    encrypted::EncryptedSecret,
+    encrypted::{EncryptedSecret, SealedSecret},
     error::CgkaError,
     id::TreeId,
     keys::{HasShareKey, NodeKeys, ShareKeyMap},
@@ -19,31 +19,42 @@ use keyhive_crypto::share_key::{ShareKey, ShareSecretKey};
 pub struct SecretStore {
     /// Every encrypted secret key corresponds to a single public key.
     pub pk: ShareKey,
-    /// This is a map in order to handle the case of blank siblings, when we must encrypt
-    /// the same secret key separately for each public key in the sibling resolution.
+
+    /// The secret, encapsulated to each node of the non-encrypting child's
+    /// resolution, by tree index. A map because a blank or conflicted sibling
+    /// has several keys in its resolution, or none.
     pub sk: BTreeMap<TreeNodeIndex, EncryptedSecret<ShareSecretKey>>,
+
+    /// The secret, sealed for the subtree of the child that encrypted it.
+    pub child_seal: SealedSecret<ShareSecretKey>,
+
     /// The share key of the child that encrypted this parent.
     pub encrypter_pk: ShareKey,
 }
 
-/// What an update writes at one inner node of its path. This includes the
-/// node's new key and its secret, encrypted for the resolution of the
-/// non-encrypting child.
+/// What an update writes at one inner node of its path: the node's new key
+/// and its secret, sealed for both children's subtrees.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(any(test, feature = "arbitrary"), derive(arbitrary::Arbitrary))]
 pub struct PathNode {
     /// The node's new key.
     pub pk: ShareKey,
-    /// The node's secret, encrypted for each node in the resolution, by tree
-    /// index.
+
+    /// The node's secret, encapsulated to each node in the sibling's
+    /// resolution, by tree index.
     pub sk: BTreeMap<TreeNodeIndex, EncryptedSecret<ShareSecretKey>>,
+
+    /// The node's secret, sealed for the subtree of the child below it on
+    /// the path.
+    pub child_seal: SealedSecret<ShareSecretKey>,
 }
 
-/// `pk || sk`, with `sk` in ascending index order.
+/// `pk ‖ sk ‖ child_seal`, with `sk` in ascending index order.
 impl Encode for PathNode {
     fn encode_into(&self, out: &mut Vec<u8>) {
         self.pk.encode_into(out);
         self.sk.encode_into(out);
+        self.child_seal.encode_into(out);
     }
 }
 
@@ -57,13 +68,14 @@ impl StreamDecode for PathNode {
     fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), DecodeError> {
         let (pk, rest) = ShareKey::decode_next(bytes)?;
         let (sk, rest) = BTreeMap::decode_next(rest)?;
-        Ok((PathNode { pk, sk }, rest))
+        let (child_seal, rest) = SealedSecret::decode_next(rest)?;
+        Ok((PathNode { pk, sk, child_seal }, rest))
     }
 }
 
 impl HasShareKey for SecretStore {
     fn share_key(&self) -> ShareKey {
-        self.pk
+        self.pk.clone()
     }
 }
 
@@ -75,12 +87,12 @@ impl SecretStore {
     /// Returns `None` if none of its encryptions is to a key in `sks`.
     pub(crate) fn decrypt_with_sibling_secret(
         &self,
-        doc_id: TreeId,
+        doc_id: &TreeId,
         sks: &ShareKeyMap,
     ) -> Option<ShareSecretKey> {
         self.sk.values().find_map(|encrypted| {
             let plaintext = sks
-                .try_decrypt_encryption(doc_id, self.encrypter_pk, encrypted)
+                .try_decrypt_encryption(doc_id, &self.encrypter_pk, encrypted)
                 .ok()?;
             ShareSecretKey::try_from_slice(&plaintext)
         })
@@ -92,18 +104,23 @@ impl SecretStore {
     /// Returns `None` if `child_sk` is not that child's secret.
     pub(crate) fn decrypt_with_child_secret(
         &self,
-        doc_id: TreeId,
+        doc_id: &TreeId,
         child_sk: &ShareSecretKey,
     ) -> Option<ShareSecretKey> {
-        self.sk
-            .values()
-            .find_map(|encrypted| encrypted.try_encrypter_decrypt(doc_id, child_sk).ok())
-            .and_then(|plaintext| ShareSecretKey::try_from_slice(&plaintext))
+        let plaintext = self
+            .child_seal
+            .open_as_child(doc_id, child_sk, &self.pk)
+            .ok()?;
+        ShareSecretKey::try_from_slice(&plaintext)
     }
 
+    /// Decrypt this node's secret from below. If the encrypter's secret is
+    /// among `child_node_keys` or `child_sks`, open the child seal with it;
+    /// otherwise open the encryption to the most recent of `seen_idxs` that
+    /// has one.
     pub fn decrypt_secret(
         &self,
-        doc_id: TreeId,
+        doc_id: &TreeId,
         child_node_keys: &NodeKeys,
         child_sks: &mut ShareKeyMap,
         seen_idxs: &[TreeNodeIndex],
@@ -112,35 +129,21 @@ impl SecretStore {
         // secrets too.
         let is_encrypter = child_node_keys.contains_key(&self.encrypter_pk)
             || child_sks.contains_key(&self.encrypter_pk);
-        let mut lookup_idx = seen_idxs.last().ok_or(CgkaError::EncryptedSecretNotFound)?;
-        if !self.sk.contains_key(lookup_idx) {
-            let mut found = false;
-            for idx in seen_idxs.iter().rev().skip(1) {
-                if self.sk.contains_key(idx) {
-                    lookup_idx = idx;
-                    found = true;
-                    break;
-                }
-            }
-            if !found {
-                return Err(CgkaError::EncryptedSecretNotFound);
-            }
-        }
-        let encrypted = self
-            .sk
-            .get(lookup_idx)
-            .ok_or(CgkaError::EncryptedSecretNotFound)?;
 
         let decrypted = if is_encrypter {
             let secret_key = child_sks
                 .get(&self.encrypter_pk)
                 .ok_or(CgkaError::SecretKeyNotFound)?;
-
-            encrypted
-                .try_encrypter_decrypt(doc_id, secret_key)
+            self.child_seal
+                .open_as_child(doc_id, secret_key, &self.pk)
                 .map_err(|e| CgkaError::Decryption(e.to_string()))?
         } else {
-            child_sks.try_decrypt_encryption(doc_id, self.encrypter_pk, encrypted)?
+            let encrypted = seen_idxs
+                .iter()
+                .rev()
+                .find_map(|idx| self.sk.get(idx))
+                .ok_or(CgkaError::EncryptedSecretNotFound)?;
+            child_sks.try_decrypt_encryption(doc_id, &self.encrypter_pk, encrypted)?
         };
 
         ShareSecretKey::try_from_slice(&decrypted).ok_or(CgkaError::Conversion)

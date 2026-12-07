@@ -109,7 +109,6 @@ fn format_details(details: &DebugEventDetails, verbose: bool) -> String {
                 CgkaOperationDetails::Add {
                     id,
                     share_key,
-                    inviter_share_key,
                     invited_updates,
                     predecessors,
                 } => {
@@ -119,13 +118,9 @@ fn format_details(details: &DebugEventDetails, verbose: bool) -> String {
                         .collect::<Vec<String>>()
                         .join(", ");
                     format!(
-                        "ID: {}\nShareKey: {}\nInviter ShareKey: {}\nInvited \
-                         Updates: {}\nPredecessors: {}",
+                        "ID: {}\nShareKey: {}\nInvited Updates: {}\nPredecessors: {}",
                         id.short_hex(),
                         share_key.short_hex(),
-                        inviter_share_key
-                            .as_ref()
-                            .map_or_else(|| "none".to_string(), |k| k.short_hex()),
                         if invited_updates.is_empty() {
                             "none".to_string()
                         } else {
@@ -245,14 +240,13 @@ mod tests {
         }
     }
 
-    fn add_event(inviter_share_key: Option<Hash>, invited_updates: Vec<Hash>) -> DebugEventDetails {
+    fn add_event(invited_updates: Vec<Hash>) -> DebugEventDetails {
         DebugEventDetails::CgkaOperation {
             op_type: "Add".to_string(),
             doc_id: named("doc"),
             op_details: CgkaOperationDetails::Add {
                 id: named("added"),
                 share_key: named("share_key"),
-                inviter_share_key,
                 invited_updates,
                 predecessors: vec![named("pred")],
             },
@@ -261,14 +255,7 @@ mod tests {
 
     #[test]
     fn an_adds_invitation_appears_in_its_details() {
-        let details = format_details(
-            &add_event(
-                Some(named("inviter")),
-                vec![named("first"), named("second")],
-            ),
-            false,
-        );
-        assert!(details.contains("Inviter ShareKey: inviter"), "{details}");
+        let details = format_details(&add_event(vec![named("first"), named("second")]), false);
         assert!(
             details.contains("Invited Updates: first, second"),
             "{details}"
@@ -277,8 +264,7 @@ mod tests {
 
     #[test]
     fn an_add_with_no_invitation_reports_none() {
-        let details = format_details(&add_event(None, vec![]), false);
-        assert!(details.contains("Inviter ShareKey: none"), "{details}");
+        let details = format_details(&add_event(vec![]), false);
         assert!(details.contains("Invited Updates: none"), "{details}");
     }
 }

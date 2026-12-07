@@ -1,6 +1,7 @@
 //! Adding and revoking members.
 
 use beekem::id::TreeId;
+use dupe::Dupe;
 use keyhive_core::{
     principal::document::{id::DocumentId, AddMemberError},
     test_utils::{AddMemberUpdateExt, Instance, TestContext, TestError, TestResult as Result},
@@ -19,12 +20,12 @@ async fn readers_after_writing(
     content: &[u8],
     cast: &[&Instance],
 ) -> Result<BTreeSet<String>> {
-    let ct = ctx.encrypt(author, doc, content).await?;
+    let ct = ctx.encrypt(author, doc.dupe(), content).await?;
     ctx.sync_all_unsent().await?;
     let mut readers = BTreeSet::new();
     for who in cast {
         let reads = match who
-            .can_decrypt_content(doc, &ct)
+            .can_decrypt_content(doc.dupe(), &ct)
             .await
             .map_err(TestError::from)
         {
@@ -79,23 +80,27 @@ async fn revoking_a_group_from_a_document_removes_only_its_members() -> Result<(
     let inner = ctx.group(&alice, "inner").await?;
     let outer = ctx.group(&alice, "outer").await?;
     for who in [&dave, &eve, &frank] {
-        alice.add_member(who.id(), inner, Read).await?;
+        alice.add_member(who.id(), inner.dupe(), Read).await?;
     }
-    alice.add_member(carol.id(), outer, Read).await?;
-    alice.add_member(inner, outer, Read).await?;
+    alice.add_member(carol.id(), outer.dupe(), Read).await?;
+    alice.add_member(inner, outer.dupe(), Read).await?;
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(bob.id(), design_doc, Read).await?;
-    alice.add_member(outer, design_doc, Read).await?;
-    alice.add_member(frank.id(), design_doc, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
+    alice
+        .add_member(outer.dupe(), design_doc.dupe(), Read)
+        .await?;
+    alice
+        .add_member(frank.id(), design_doc.dupe(), Read)
+        .await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice", "bob", "carol", "dave", "eve", "frank"]),
         "everyone reaches the document to begin with"
     );
 
-    alice.revoke_member(outer, true, design_doc).await?;
+    alice.revoke_member(outer, true, design_doc.dupe()).await?;
 
     assert_eq!(
         readers_after_writing(&mut ctx, &alice, design_doc, b"after", &cast).await?,
@@ -141,18 +146,22 @@ async fn revoking_a_subgroup_removes_only_the_members_it_brought() -> Result<()>
     let inner = ctx.group(&alice, "inner").await?;
     let outer = ctx.group(&alice, "outer").await?;
     for who in [&dave, &eve, &frank] {
-        alice.add_member(who.id(), inner, Read).await?;
+        alice.add_member(who.id(), inner.dupe(), Read).await?;
     }
-    alice.add_member(carol.id(), outer, Read).await?;
-    alice.add_member(inner, outer, Read).await?;
+    alice.add_member(carol.id(), outer.dupe(), Read).await?;
+    alice.add_member(inner.dupe(), outer.dupe(), Read).await?;
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(bob.id(), design_doc, Read).await?;
-    alice.add_member(outer, design_doc, Read).await?;
-    alice.add_member(frank.id(), design_doc, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
+    alice
+        .add_member(outer.dupe(), design_doc.dupe(), Read)
+        .await?;
+    alice
+        .add_member(frank.id(), design_doc.dupe(), Read)
+        .await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice", "bob", "carol", "dave", "eve", "frank"]),
         "everyone reaches the document to begin with"
     );
@@ -180,15 +189,20 @@ async fn a_change_in_a_group_that_holds_a_document_leaves_the_document_alone() -
     let cast = [&alice, &bob, &dave];
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(bob.id(), design_doc, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
 
     let staff = ctx.group(&alice, "staff").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
-    alice.add_member(dave.id(), staff, Read).await?;
-    alice.add_member(design_doc, engineering, Read).await?;
-    alice.add_member(staff, engineering, Read).await?;
+    alice.add_member(dave.id(), staff.dupe(), Read).await?;
+    alice
+        .add_member(design_doc.dupe(), engineering.dupe(), Read)
+        .await?;
+    alice
+        .add_member(staff.dupe(), engineering.dupe(), Read)
+        .await?;
 
-    let before = readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?;
+    let before =
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?;
     assert_eq!(
         before,
         named(&["alice", "bob"]),
@@ -218,10 +232,12 @@ async fn adding_a_member_to_a_group_reaches_the_documents_it_holds() -> Result<(
 
     let engineering = ctx.group(&alice, "engineering").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(engineering, design_doc, Read).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Read)
+        .await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice"]),
         "bob is in nothing yet"
     );
@@ -250,14 +266,16 @@ async fn adding_a_member_deep_in_a_chain_reaches_the_document() -> Result<()> {
     let innermost = ctx.group(&alice, "innermost").await?;
     let middle = ctx.group(&alice, "middle").await?;
     let outermost = ctx.group(&alice, "outermost").await?;
-    alice.add_member(innermost, middle, Read).await?;
-    alice.add_member(middle, outermost, Read).await?;
+    alice
+        .add_member(innermost.dupe(), middle.dupe(), Read)
+        .await?;
+    alice.add_member(middle, outermost.dupe(), Read).await?;
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(outermost, design_doc, Read).await?;
+    alice.add_member(outermost, design_doc.dupe(), Read).await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice"]),
         "bob is in none of the three groups yet"
     );
@@ -286,11 +304,15 @@ async fn adding_a_member_to_a_group_reaches_every_document_it_holds() -> Result<
     let engineering = ctx.group(&alice, "engineering").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     let notes = ctx.doc(&alice, "notes").await?;
-    alice.add_member(engineering, design_doc, Read).await?;
-    alice.add_member(engineering, notes, Read).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Read)
+        .await?;
+    alice
+        .add_member(engineering.dupe(), notes.dupe(), Read)
+        .await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice"]),
         "bob is in the group holding neither document yet"
     );
@@ -324,21 +346,26 @@ async fn a_member_with_a_second_route_survives_a_revocation() -> Result<()> {
     let readers = ctx.group(&alice, "readers").await?;
     let left = ctx.group(&alice, "left").await?;
     let right = ctx.group(&alice, "right").await?;
-    alice.add_member(bob.id(), readers, Read).await?;
-    let readers_in_left = alice.add_member(readers, left, Read).await?.summary();
-    alice.add_member(readers, right, Read).await?;
+    alice.add_member(bob.id(), readers.dupe(), Read).await?;
+    let readers_in_left = alice
+        .add_member(readers.dupe(), left.dupe(), Read)
+        .await?
+        .summary();
+    alice.add_member(readers.dupe(), right.dupe(), Read).await?;
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(left, design_doc, Read).await?;
-    alice.add_member(right, design_doc, Read).await?;
+    alice
+        .add_member(left.dupe(), design_doc.dupe(), Read)
+        .await?;
+    alice.add_member(right, design_doc.dupe(), Read).await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice", "bob"]),
         "bob reaches the document by both routes to begin with, and carol by neither"
     );
 
-    alice.revoke_member(readers, true, left).await?;
+    alice.revoke_member(readers, true, left.dupe()).await?;
     assert!(
         !ctx.delegations_for(&alice, left)
             .await?
@@ -364,20 +391,22 @@ async fn revoking_one_route_leaves_the_other_document_alone() -> Result<()> {
     let cast = [&alice, &bob];
 
     let readers = ctx.group(&alice, "readers").await?;
-    alice.add_member(bob.id(), readers, Read).await?;
+    alice.add_member(bob.id(), readers.dupe(), Read).await?;
 
     let left = ctx.group(&alice, "left").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(readers, left, Read).await?;
-    alice.add_member(left, design_doc, Read).await?;
+    alice.add_member(readers.dupe(), left.dupe(), Read).await?;
+    alice
+        .add_member(left.dupe(), design_doc.dupe(), Read)
+        .await?;
 
     let right = ctx.group(&alice, "right").await?;
     let notes = ctx.doc(&alice, "notes").await?;
-    alice.add_member(readers, right, Read).await?;
-    alice.add_member(right, notes, Read).await?;
+    alice.add_member(readers.dupe(), right.dupe(), Read).await?;
+    alice.add_member(right, notes.dupe(), Read).await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice", "bob"]),
         "bob reaches design_doc to begin with"
     );
@@ -407,20 +436,26 @@ async fn revoking_a_group_from_one_document_leaves_the_other() -> Result<()> {
     let cast = [&alice, &bob];
 
     let engineering = ctx.group(&alice, "engineering").await?;
-    alice.add_member(bob.id(), engineering, Read).await?;
+    alice.add_member(bob.id(), engineering.dupe(), Read).await?;
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     let notes = ctx.doc(&alice, "notes").await?;
-    alice.add_member(engineering, design_doc, Read).await?;
-    alice.add_member(engineering, notes, Read).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Read)
+        .await?;
+    alice
+        .add_member(engineering.dupe(), notes.dupe(), Read)
+        .await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice", "bob"]),
         "bob reaches design_doc to begin with"
     );
 
-    alice.revoke_member(engineering, true, design_doc).await?;
+    alice
+        .revoke_member(engineering, true, design_doc.dupe())
+        .await?;
 
     assert_eq!(
         readers_after_writing(&mut ctx, &alice, design_doc, b"one", &cast).await?,
@@ -448,23 +483,29 @@ async fn a_direct_membership_survives_a_revocation_further_up() -> Result<()> {
 
     let readers = ctx.group(&alice, "readers").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
-    alice.add_member(bob.id(), readers, Read).await?;
+    alice.add_member(bob.id(), readers.dupe(), Read).await?;
     let readers_in_engineering = alice
-        .add_member(readers, engineering, Read)
+        .add_member(readers.dupe(), engineering.dupe(), Read)
         .await?
         .summary();
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(engineering, design_doc, Read).await?;
-    alice.add_member(readers, design_doc, Read).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Read)
+        .await?;
+    alice
+        .add_member(readers.dupe(), design_doc.dupe(), Read)
+        .await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice", "bob"]),
         "bob reaches the document by both routes to begin with, and carol by neither"
     );
 
-    alice.revoke_member(readers, true, engineering).await?;
+    alice
+        .revoke_member(readers, true, engineering.dupe())
+        .await?;
     assert!(
         !ctx.delegations_for(&alice, engineering)
             .await?
@@ -493,15 +534,19 @@ async fn revoking_a_link_removes_everyone_below_it() -> Result<()> {
     let innermost = ctx.group(&alice, "innermost").await?;
     let middle = ctx.group(&alice, "middle").await?;
     let outermost = ctx.group(&alice, "outermost").await?;
-    alice.add_member(bob.id(), innermost, Read).await?;
-    alice.add_member(innermost, middle, Read).await?;
-    alice.add_member(middle, outermost, Read).await?;
+    alice.add_member(bob.id(), innermost.dupe(), Read).await?;
+    alice.add_member(innermost, middle.dupe(), Read).await?;
+    alice
+        .add_member(middle.dupe(), outermost.dupe(), Read)
+        .await?;
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(outermost, design_doc, Read).await?;
+    alice
+        .add_member(outermost.dupe(), design_doc.dupe(), Read)
+        .await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice", "bob"])
     );
 
@@ -529,14 +574,14 @@ async fn a_cycle_does_not_stop_an_addition_reaching_the_document() -> Result<()>
 
     let first = ctx.group(&alice, "first").await?;
     let second = ctx.group(&alice, "second").await?;
-    alice.add_member(second, first, Read).await?;
-    alice.add_member(first, second, Read).await?;
+    alice.add_member(second.dupe(), first.dupe(), Read).await?;
+    alice.add_member(first.dupe(), second.dupe(), Read).await?;
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(first, design_doc, Read).await?;
+    alice.add_member(first, design_doc.dupe(), Read).await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice"]),
         "bob is in neither half of the cycle yet"
     );
@@ -565,15 +610,17 @@ async fn revoking_a_link_in_a_cycle_removes_access() -> Result<()> {
 
     let first = ctx.group(&alice, "first").await?;
     let second = ctx.group(&alice, "second").await?;
-    alice.add_member(second, first, Read).await?;
-    alice.add_member(first, second, Read).await?;
-    alice.add_member(bob.id(), second, Read).await?;
+    alice.add_member(second.dupe(), first.dupe(), Read).await?;
+    alice.add_member(first.dupe(), second.dupe(), Read).await?;
+    alice.add_member(bob.id(), second.dupe(), Read).await?;
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(first, design_doc, Read).await?;
+    alice
+        .add_member(first.dupe(), design_doc.dupe(), Read)
+        .await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice", "bob"])
     );
 
@@ -602,16 +649,18 @@ async fn revoking_a_link_in_a_longer_cycle_removes_access() -> Result<()> {
     let first = ctx.group(&alice, "first").await?;
     let second = ctx.group(&alice, "second").await?;
     let third = ctx.group(&alice, "third").await?;
-    alice.add_member(second, first, Read).await?;
-    alice.add_member(third, second, Read).await?;
-    alice.add_member(first, third, Read).await?;
+    alice.add_member(second.dupe(), first.dupe(), Read).await?;
+    alice.add_member(third.dupe(), second.dupe(), Read).await?;
+    alice.add_member(first.dupe(), third.dupe(), Read).await?;
     alice.add_member(bob.id(), third, Read).await?;
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(first, design_doc, Read).await?;
+    alice
+        .add_member(first.dupe(), design_doc.dupe(), Read)
+        .await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice", "bob"])
     );
 
@@ -638,20 +687,22 @@ async fn breaking_a_cycle_from_both_sides_terminates() -> Result<()> {
     let first = ctx.group(&alice, "first").await?;
     let second = ctx.group(&alice, "second").await?;
     let third = ctx.group(&alice, "third").await?;
-    alice.add_member(second, first, Read).await?;
-    alice.add_member(third, second, Read).await?;
-    alice.add_member(first, third, Read).await?;
-    alice.add_member(bob.id(), third, Read).await?;
+    alice.add_member(second.dupe(), first.dupe(), Read).await?;
+    alice.add_member(third.dupe(), second.dupe(), Read).await?;
+    alice.add_member(first.dupe(), third.dupe(), Read).await?;
+    alice.add_member(bob.id(), third.dupe(), Read).await?;
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(first, design_doc, Read).await?;
+    alice
+        .add_member(first.dupe(), design_doc.dupe(), Read)
+        .await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice", "bob"])
     );
 
-    alice.revoke_member(second, true, first).await?;
+    alice.revoke_member(second, true, first.dupe()).await?;
     alice.revoke_member(first, true, third).await?;
 
     assert_eq!(
@@ -677,23 +728,26 @@ async fn revoking_one_of_two_cyclic_groups_keeps_the_other_route() -> Result<()>
 
     let first = ctx.group(&alice, "first").await?;
     let second = ctx.group(&alice, "second").await?;
-    alice.add_member(second, first, Read).await?;
-    alice.add_member(first, second, Read).await?;
-    alice.add_member(bob.id(), first, Read).await?;
+    alice.add_member(second.dupe(), first.dupe(), Read).await?;
+    alice.add_member(first.dupe(), second.dupe(), Read).await?;
+    alice.add_member(bob.id(), first.dupe(), Read).await?;
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    let first_in_doc = alice.add_member(first, design_doc, Read).await?.summary();
-    alice.add_member(second, design_doc, Read).await?;
+    let first_in_doc = alice
+        .add_member(first.dupe(), design_doc.dupe(), Read)
+        .await?
+        .summary();
+    alice.add_member(second, design_doc.dupe(), Read).await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice", "bob"]),
         "bob reaches the document to begin with, and carol does not"
     );
 
-    alice.revoke_member(first, true, design_doc).await?;
+    alice.revoke_member(first, true, design_doc.dupe()).await?;
     assert!(
-        !ctx.delegations_for(&alice, design_doc)
+        !ctx.delegations_for(&alice, design_doc.dupe())
             .await?
             .contains(&first_in_doc),
         "first is no longer a member of the document in its own right"
@@ -717,15 +771,19 @@ async fn revoking_a_member_keeps_the_members_they_admitted() -> Result<()> {
 
     let engineering = ctx.group(&alice, "engineering").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(engineering, design_doc, Read).await?;
-    alice.add_member(carol.id(), engineering, Admin).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Read)
+        .await?;
+    alice
+        .add_member(carol.id(), engineering.dupe(), Admin)
+        .await?;
     ctx.sync_all_unsent().await?;
     // Dan is in the group because carol put him there.
-    carol.add_member(dan.id(), engineering, Read).await?;
+    carol.add_member(dan.id(), engineering.dupe(), Read).await?;
     ctx.sync_all_unsent().await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice", "carol", "dan"])
     );
 
@@ -748,15 +806,21 @@ async fn a_cascading_revocation_removes_the_member_it_names() -> Result<()> {
 
     let engineering = ctx.group(&alice, "engineering").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(engineering, design_doc, Read).await?;
-    alice.add_member(carol.id(), engineering, Admin).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Read)
+        .await?;
+    alice
+        .add_member(carol.id(), engineering.dupe(), Admin)
+        .await?;
 
     assert_eq!(
-        readers_after_writing(&mut ctx, &alice, design_doc, b"before", &cast).await?,
+        readers_after_writing(&mut ctx, &alice, design_doc.dupe(), b"before", &cast).await?,
         named(&["alice", "carol"])
     );
 
-    alice.revoke_member(carol.id(), false, engineering).await?;
+    alice
+        .revoke_member(carol.id(), false, engineering.dupe())
+        .await?;
 
     assert_eq!(
         ctx.named(alice.reachable_members(engineering).await?)
@@ -784,11 +848,12 @@ async fn a_non_admin_who_revokes_its_own_grant_removes_the_reader() -> Result<()
     let cast = [&alice, &bob, &carol];
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(bob.id(), design_doc, Edit).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Edit).await?;
     ctx.sync_all_unsent().await?;
-    bob.add_member(carol.id(), design_doc, Read).await?;
+    bob.add_member(carol.id(), design_doc.dupe(), Read).await?;
     ctx.sync_all_unsent().await?;
-    bob.revoke_member(carol.id(), false, design_doc).await?;
+    bob.revoke_member(carol.id(), false, design_doc.dupe())
+        .await?;
     ctx.sync_all_unsent().await?;
 
     assert_eq!(
@@ -812,9 +877,15 @@ async fn a_group_admin_removes_a_member_from_a_document_it_only_reads() -> Resul
 
     let engineering = ctx.group(&alice, "engineering").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(engineering, design_doc, Read).await?;
-    alice.add_member(dave.id(), engineering, Admin).await?;
-    alice.add_member(carol.id(), engineering, Read).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Read)
+        .await?;
+    alice
+        .add_member(dave.id(), engineering.dupe(), Admin)
+        .await?;
+    alice
+        .add_member(carol.id(), engineering.dupe(), Read)
+        .await?;
     ctx.sync_all_unsent().await?;
     dave.revoke_member(carol.id(), false, engineering).await?;
     ctx.sync_all_unsent().await?;
@@ -839,9 +910,11 @@ async fn reachable_docs_lists_each_readable_document_at_its_power() -> Result<()
     let design_doc = ctx.doc(&alice, "design_doc").await?;
     let budget = ctx.doc(&alice, "budget").await?;
     let _roadmap = ctx.doc(&alice, "roadmap").await?;
-    alice.add_member(engineering, design_doc, Read).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Read)
+        .await?;
     alice.add_member(bob.id(), engineering, Admin).await?;
-    alice.add_member(bob.id(), budget, Edit).await?;
+    alice.add_member(bob.id(), budget.dupe(), Edit).await?;
     ctx.sync_all_unsent().await?;
 
     assert_eq!(
@@ -861,10 +934,14 @@ async fn a_cascading_revocation_removes_the_members_they_admitted() -> Result<()
 
     let engineering = ctx.group(&alice, "engineering").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(engineering, design_doc, Read).await?;
-    alice.add_member(carol.id(), engineering, Admin).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Read)
+        .await?;
+    alice
+        .add_member(carol.id(), engineering.dupe(), Admin)
+        .await?;
     ctx.sync_all_unsent().await?;
-    carol.add_member(dan.id(), engineering, Read).await?;
+    carol.add_member(dan.id(), engineering.dupe(), Read).await?;
     ctx.sync_all_unsent().await?;
 
     alice.revoke_member(carol.id(), false, engineering).await?;
@@ -885,18 +962,22 @@ async fn a_revoked_member_is_listed_with_what_they_lost() -> Result<()> {
     let carol = ctx.individual("carol").await?;
 
     let engineering = ctx.group(&alice, "engineering").await?;
-    alice.add_member(bob.id(), engineering, Edit).await?;
-    alice.add_member(carol.id(), engineering, Read).await?;
+    alice.add_member(bob.id(), engineering.dupe(), Edit).await?;
+    alice
+        .add_member(carol.id(), engineering.dupe(), Read)
+        .await?;
 
     assert!(
-        ctx.named(ctx.revoked_members_of(&alice, engineering).await?)
+        ctx.named(ctx.revoked_members_of(&alice, engineering.dupe()).await?)
             .is_empty(),
         "nobody has been revoked yet"
     );
 
-    alice.revoke_member(bob.id(), true, engineering).await?;
+    alice
+        .revoke_member(bob.id(), true, engineering.dupe())
+        .await?;
 
-    let revoked = ctx.named(ctx.revoked_members_of(&alice, engineering).await?);
+    let revoked = ctx.named(ctx.revoked_members_of(&alice, engineering.dupe()).await?);
     assert_eq!(
         revoked.get("bob"),
         Some(&Edit),
@@ -923,18 +1004,20 @@ async fn a_member_who_was_revoked_and_admitted_again_is_not_listed() -> Result<(
     let bob = ctx.individual("bob").await?;
 
     let engineering = ctx.group(&alice, "engineering").await?;
-    alice.add_member(bob.id(), engineering, Edit).await?;
-    alice.revoke_member(bob.id(), true, engineering).await?;
+    alice.add_member(bob.id(), engineering.dupe(), Edit).await?;
+    alice
+        .revoke_member(bob.id(), true, engineering.dupe())
+        .await?;
     assert_eq!(
-        ctx.named(ctx.revoked_members_of(&alice, engineering).await?)
+        ctx.named(ctx.revoked_members_of(&alice, engineering.dupe()).await?)
             .get("bob"),
         Some(&Edit)
     );
 
-    alice.add_member(bob.id(), engineering, Read).await?;
+    alice.add_member(bob.id(), engineering.dupe(), Read).await?;
 
     assert_eq!(
-        ctx.named(ctx.revoked_members_of(&alice, engineering).await?)
+        ctx.named(ctx.revoked_members_of(&alice, engineering.dupe()).await?)
             .get("bob"),
         None,
         "he is a member again, so he is not a revoked member"
@@ -956,10 +1039,14 @@ async fn a_revoked_member_is_listed_at_the_best_level_they_held() -> Result<()> 
 
     // Two delegations to the same person, at different levels.
     let engineering = ctx.group(&alice, "engineering").await?;
-    alice.add_member(bob.id(), engineering, Read).await?;
-    alice.add_member(bob.id(), engineering, Admin).await?;
+    alice.add_member(bob.id(), engineering.dupe(), Read).await?;
+    alice
+        .add_member(bob.id(), engineering.dupe(), Admin)
+        .await?;
 
-    alice.revoke_member(bob.id(), true, engineering).await?;
+    alice
+        .revoke_member(bob.id(), true, engineering.dupe())
+        .await?;
 
     assert_eq!(
         ctx.named(ctx.revoked_members_of(&alice, engineering).await?)
@@ -977,8 +1064,10 @@ async fn a_revoked_member_of_a_document_is_listed_too() -> Result<()> {
     let bob = ctx.individual("bob").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(bob.id(), design_doc, Edit).await?;
-    alice.revoke_member(bob.id(), true, design_doc).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Edit).await?;
+    alice
+        .revoke_member(bob.id(), true, design_doc.dupe())
+        .await?;
 
     assert_eq!(
         ctx.named(ctx.revoked_members_of(&alice, design_doc).await?)
@@ -1001,20 +1090,24 @@ async fn revoking_a_subgroup_takes_its_members_out_of_the_key_group() -> Result<
 
     let inner = ctx.group(&alice, "inner").await?;
     for who in [&dave, &eve, &frank] {
-        alice.add_member(who.id(), inner, Read).await?;
+        alice.add_member(who.id(), inner.dupe(), Read).await?;
     }
     let outer = ctx.group(&alice, "outer").await?;
-    alice.add_member(carol.id(), outer, Read).await?;
-    alice.add_member(inner, outer, Read).await?;
+    alice.add_member(carol.id(), outer.dupe(), Read).await?;
+    alice.add_member(inner.dupe(), outer.dupe(), Read).await?;
 
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(bob.id(), design_doc, Read).await?;
-    alice.add_member(outer, design_doc, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
+    alice
+        .add_member(outer.dupe(), design_doc.dupe(), Read)
+        .await?;
     // frank also holds the document directly, so he keeps his key either way.
-    alice.add_member(frank.id(), design_doc, Read).await?;
+    alice
+        .add_member(frank.id(), design_doc.dupe(), Read)
+        .await?;
 
     let before = alice
-        .cgka_members_for(design_doc)
+        .cgka_members_for(design_doc.dupe())
         .await?
         .expect("this replica has joined the document's CGKA group");
     for who in [&dave, &eve] {
@@ -1055,7 +1148,7 @@ async fn a_document_has_no_key_for_itself() -> Result<()> {
     let bob = ctx.individual("bob").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(bob.id(), design_doc, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
 
     let members = alice
         .cgka_members_for(design_doc)
@@ -1079,7 +1172,11 @@ async fn adding_a_relay_to_each_document_grants_relay_on_every_one() -> Result<(
     let c = ctx.doc(&alice, "c").await?;
 
     let update = alice
-        .add_member_to_each(relay.id(), &[a.into(), b.into(), c.into()], Relay)
+        .add_member_to_each(
+            relay.id(),
+            &[a.dupe().into(), b.dupe().into(), c.dupe().into()],
+            Relay,
+        )
         .await?;
 
     for doc in [a, b, c] {
@@ -1100,11 +1197,11 @@ async fn adding_a_member_to_each_document_grants_nothing_on_an_escalation() -> R
     let carol = ctx.individual("carol").await?;
     let mine = ctx.doc(&alice, "mine").await?;
     let bobs = ctx.doc(&bob, "bobs").await?;
-    bob.add_member(alice.id(), bobs, Read).await?;
+    bob.add_member(alice.id(), bobs.dupe(), Read).await?;
     ctx.sync_all_unsent().await?;
 
     match alice
-        .add_member_to_each(carol.id(), &[mine.into(), bobs.into()], Edit)
+        .add_member_to_each(carol.id(), &[mine.dupe().into(), bobs.into()], Edit)
         .await
         .map_err(TestError::from)
     {
@@ -1127,7 +1224,7 @@ async fn adding_a_member_to_each_document_grants_nothing_if_one_check_fails() ->
     let unknown = ctx.doc(&bob, "unknown").await?;
 
     let result = alice
-        .add_member_to_each(relay.id(), &[mine.into(), unknown.into()], Relay)
+        .add_member_to_each(relay.id(), &[mine.dupe().into(), unknown.into()], Relay)
         .await;
 
     assert!(matches!(result, Err(AddMemberError::NotFound(_))));
@@ -1144,13 +1241,13 @@ async fn adding_a_reader_to_each_document_issues_cgka_ops_for_every_one() -> Res
     let b = ctx.doc(&alice, "b").await?;
 
     let update = alice
-        .add_member_to_each(bob.id(), &[a.into(), b.into()], Read)
+        .add_member_to_each(bob.id(), &[a.dupe().into(), b.dupe().into()], Read)
         .await?;
 
     let touched: BTreeSet<TreeId> = update
         .cgka_ops
         .iter()
-        .map(|op| *op.payload().doc_id())
+        .map(|op| op.payload().doc_id().clone())
         .collect();
     assert_eq!(touched, BTreeSet::from([a.into(), b.into()]));
     Ok(())

@@ -6,8 +6,8 @@ Terms used across the Keyhive design documents and code. Where the design docume
 
 | Term | Meaning | In code |
 |------|---------|---------|
-| _Principal_ | Anything that can hold, delegate, or exercise authority. Identified by an Ed25519 verifying key. | `keyhive_crypto::identifier::Identifier`; a transient `Principal` handle |
-| _Individual_ | A bare key pair with no membership state: a device, WebCrypto context, passkey, or hardware key. Publishes X25519 prekeys so it can be added to BeeKEM trees. | `Individual`, `IndividualState`, `IndividualId` |
+| _Principal_ | Anything that can hold, delegate, or exercise authority. Identified by a composite ML-DSA-65 / ECDSA P-384 verifying key. | `keyhive_crypto::verifying_key::VerifyingKey`; its 32-byte digest, `keyhive_crypto::identifier::Identifier`, names it at the edges; a transient `Principal` handle |
+| _Individual_ | A bare key pair with no membership state: a device, WebCrypto context, passkey, or hardware key. Publishes composite ML-KEM-768 / ECDH P-384 prekeys so it can be added to BeeKEM trees. | `Individual`, `IndividualState`, `IndividualId` |
 | _Group_ | A key that stands for a set of members: a Keyline subject other keys hold delegations about. Keyline's _role_. | `Group`, `GroupId` |
 | _Document_ | A subject that also owns encrypted content and a BeeKEM tree. A replica knows a document from its authorized CGKA operations. | `Document`, `DocumentState`, `DocumentId` |
 | _Active_ | The individual whose signing key this replica controls. | `Active` |
@@ -42,9 +42,9 @@ Keyhive's authority model is [Keyline]; its [glossary][keyline glossary] defines
 
 | Term                             | Meaning                                                                                                                                                                                                        | In code                               |
 |----------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------|
-| _BeeKEM_                         | Keyhive's concurrent variant of TreeKEM: a binary tree of X25519 keys whose root secret is shared by all readers. See [`beekem/README.md`](../beekem/README.md).                                               | `beekem` crate, `Cgka`, `BeeKem`      |
+| _BeeKEM_                         | Keyhive's concurrent variant of TreeKEM: a binary tree of composite ML-KEM-768 / ECDH P-384 keys whose root secret is shared by all readers. See [`beekem/README.md`](../beekem/README.md).                                           | `beekem` crate, `Cgka`, `BeeKem`      |
 | _CGKA_                           | Continuous Group Key Agreement: the class of protocol BeeKEM belongs to. Members keep agreeing on a fresh shared secret as membership changes.                                                                 | `Cgka`                                |
-| _Share key_ / _Share secret key_ | An X25519 public / secret key used for key exchange (as distinct from a signing key).                                                                                                                          | `ShareKey`, `ShareSecretKey`          |
+| _Share key_ / _Share secret key_ | A composite ML-KEM-768 / ECDH P-384 encapsulation key / its 32-byte secret, used for key encapsulation (as distinct from a signing key).                                                                                             | `ShareKey`, `ShareSecretKey`          |
 | _Prekey_                         | A share key an individual publishes ahead of time so others can add it to a BeeKEM tree without a round trip.                                                                                                  | `KeyOp`, `AddKeyOp`, `RotateKeyOp`    |
 | _Path secret_                    | The secret at an inner BeeKEM node, sampled independently per update and encrypted for the sibling's resolution.                                                                                               | `SecretStore`                         |
 | _Root secret_ / _PCS key_        | The secret at the BeeKEM root after a successful update. Application secrets for its epoch are derived from it.                                                                                                | `PcsKey` (beekem), `GroupSecret` (keyhive_content) |
@@ -67,7 +67,7 @@ Keyhive's authority model is [Keyline]; its [glossary][keyline glossary] defines
 |------|---------|---------|
 | _Content reference_ | An application-defined identifier for a chunk of encrypted content, typically its BLAKE3 hash. | `ContentRef` (32-byte array by default) |
 | _Digest_ | A typed BLAKE3 hash. `Digest<T>` for different `T` are distinct types. | `Digest<T>` |
-| _Signed_ | A payload with its Ed25519 signature and the signer's verifying key. | `Signed<T>` |
+| _Signed_ | A payload with its composite ML-DSA-65 / ECDSA P-384 signature and the signer's verifying key. | `Signed<T>` |
 | _Event_ / _Static event_ | The replication unit: a certificate, prekey operation, or CGKA operation, in a form that can be serialised without live references. | `Event`, `StaticEvent` |
 | _Archive_ | A serialisable snapshot of a whole `Keyhive` for persistence. | `Archive` |
 | _Contact card_ | The minimal out-of-band bundle (verifying key + a prekey) needed to add someone. | `ContactCard` |

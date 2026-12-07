@@ -10,10 +10,10 @@ use keyhive_crypto::{
 
 /// Retire a prekey and replace it with a new one.
 ///
-/// Encoded as `old ‖ new` (64 bytes), and signed under
+/// Encoded as `old ‖ new` (2368 bytes), and signed under
 /// [`Kind::ROTATE_KEY`]. Decoding refuses `old == new`: replacing a key with
 /// itself would retire it, leaving one fewer prekey than it claims.
-#[derive(Debug, Clone, Copy, Dupe, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Dupe, PartialEq, Eq, Hash)]
 pub struct RotateKeyOp {
     /// The prekey to remove.
     pub old: ShareKey,

@@ -1,7 +1,7 @@
 //! Keys that encrypted or decrypted the block they are for.
 
 use crate::reference::ContentRef;
-use keyhive_crypto::{identifier::Identifier, symmetric_key::SymmetricKey};
+use keyhive_crypto::{symmetric_key::SymmetricKey, verifying_key::VerifyingKey};
 
 /// The key for the block a content ref refers to in a document. Should be
 /// created only when that key encrypted the block, when that block
@@ -10,7 +10,7 @@ use keyhive_crypto::{identifier::Identifier, symmetric_key::SymmetricKey};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AncestorKey<Cr: ContentRef> {
     content_ref: Cr,
-    doc_id: Identifier,
+    doc_id: VerifyingKey,
     key: SymmetricKey,
 }
 
@@ -18,7 +18,7 @@ impl<Cr: ContentRef> AncestorKey<Cr> {
     /// Construct an `AncestorKey`. This is only called in this crate where
     /// we have demonstrated `key` can actually decrypt the content for
     /// `content_ref` for `doc_id`.
-    pub(crate) fn new(content_ref: Cr, doc_id: Identifier, key: SymmetricKey) -> Self {
+    pub(crate) fn new(content_ref: Cr, doc_id: VerifyingKey, key: SymmetricKey) -> Self {
         AncestorKey {
             content_ref,
             doc_id,
@@ -29,7 +29,7 @@ impl<Cr: ContentRef> AncestorKey<Cr> {
     /// A key this replica stored after it decrypted or encrypted the block,
     /// read back from that storage. Only construct one if you trust that
     /// storage.
-    pub fn from_trusted_storage(content_ref: Cr, doc_id: Identifier, key: SymmetricKey) -> Self {
+    pub fn from_trusted_storage(content_ref: Cr, doc_id: VerifyingKey, key: SymmetricKey) -> Self {
         Self::new(content_ref, doc_id, key)
     }
 
@@ -39,8 +39,8 @@ impl<Cr: ContentRef> AncestorKey<Cr> {
     }
 
     /// The document the block is in.
-    pub fn doc_id(&self) -> Identifier {
-        self.doc_id
+    pub fn doc_id(&self) -> VerifyingKey {
+        self.doc_id.clone()
     }
 
     /// The key, borrowed. Treat as secret.

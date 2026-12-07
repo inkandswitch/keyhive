@@ -20,6 +20,7 @@ several instances, and they share its signing key and its identifier.
 In a test file, mark the function `#[tokio::test]`. Here it runs as a doctest.
 
 ```rust
+use dupe::Dupe;
 use keyhive_core::test_utils::{TestContext, TestResult as Result};
 use keyline::power::Power::Read;
 
@@ -29,8 +30,8 @@ async fn a_reader_reads_what_a_member_wrote() -> Result<()> {
     let bob = ctx.individual("bob").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
 
-    alice.add_member(bob.id(), design_doc, Read).await?;
-    let ct = ctx.encrypt(&alice, design_doc, b"hello world").await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
+    let ct = ctx.encrypt(&alice, design_doc.dupe(), b"hello world").await?;
     ctx.sync_all_unsent().await?;
 
     assert_eq!(

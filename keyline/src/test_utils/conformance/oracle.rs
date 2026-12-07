@@ -20,7 +20,7 @@ pub mod threshold;
 
 use crate::power::Power;
 use alloc::collections::BTreeMap;
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 
 /// `(subject, node) -> level`.
-pub type Levels = BTreeMap<(Identifier, Identifier), Power>;
+pub type Levels = BTreeMap<(VerifyingKey, VerifyingKey), Power>;

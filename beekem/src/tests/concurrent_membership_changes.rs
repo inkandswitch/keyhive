@@ -2,7 +2,6 @@
 
 use crate::{
     cgka::NoImplicitRemoves,
-    encrypted::EncryptedSecret,
     id::{MemberId, TreeId},
     keys::{NodeKeys, ShareKeyMap},
     operation::{CgkaChange, CgkaOperation},
@@ -23,12 +22,12 @@ async fn duplicate_adds_fill_one_leaf() {
     let mut rng = StdRng::seed_from_u64(0xd00b_1111);
     let mut group = Group::new(3, &mut rng).await;
     let d = member(&mut rng);
-    group.names.insert(d.id, "d".to_string());
+    group.names.insert(d.id.clone(), "d".to_string());
     // Distinct prekeys, so the two adds are distinguishable.
     let other_pk = ShareSecretKey::generate(&mut rng).share_key();
 
-    let by_a = group.add(0, d.id, d.pk).await;
-    let by_b = group.add(1, d.id, other_pk).await;
+    let by_a = group.add(0, d.id.clone(), d.pk).await;
+    let by_b = group.add(1, d.id.clone(), other_pk).await;
     group.broadcast(&by_a);
     group.broadcast(&by_b);
     group.settle(0, &mut rng).await;
@@ -38,7 +37,7 @@ async fn duplicate_adds_fill_one_leaf() {
     group.assert_members(context, &["a", "b", "c", "d"]);
 
     // Once `d` is removed, no leaf anywhere may still hold `d`'s key.
-    let remove_d = group.remove(0, d.id).await;
+    let remove_d = group.remove(0, d.id.clone()).await;
     group.broadcast(&remove_d);
     group.settle(0, &mut rng).await;
 
@@ -81,13 +80,17 @@ async fn concurrently_added_members_are_placed_in_id_order() {
 
     let mut adds = Vec::new();
     for (author, joiner) in joiners.iter().enumerate() {
-        adds.push(group.add(author, joiner.id, joiner.pk).await);
+        adds.push(
+            group
+                .add(author, joiner.id.clone(), joiner.pk.clone())
+                .await,
+        );
     }
     for add in &adds {
         group.broadcast(add);
     }
 
-    joiners.sort_by_key(|joiner| joiner.id);
+    joiners.sort_by_key(|joiner| joiner.id.clone());
     let cgka = &mut group.replicas[0];
     cgka.replay_if_pending()
         .expect("replaying the concurrent adds succeeds");
@@ -95,7 +98,7 @@ async fn concurrently_added_members_are_placed_in_id_order() {
         .iter()
         .map(|joiner| {
             cgka.tree
-                .leaf_index_for_id(joiner.id)
+                .leaf_index_for_id(joiner.id.clone())
                 .expect("joiner is placed")
                 .u32()
         })
@@ -112,7 +115,7 @@ async fn a_concurrent_add_is_not_applied_before_a_replay() {
     let mut group = Group::new(3, &mut rng).await;
     let d = member(&mut rng);
 
-    let add_by_b = group.add(1, d.id, d.pk).await;
+    let add_by_b = group.add(1, d.id.clone(), d.pk).await;
     group.rotate(0, &mut rng).await;
     group.deliver(&add_by_b, &[0]);
 
@@ -127,15 +130,22 @@ async fn local_add_sees_a_pending_concurrent_add() {
     let mut rng = StdRng::seed_from_u64(0xb0f0_0000);
     let mut group = Group::new(3, &mut rng).await;
     let d = member(&mut rng);
-    group.names.insert(d.id, "d".to_string());
+    group.names.insert(d.id.clone(), "d".to_string());
 
     // `a` rotates first, so `b`'s add reaches it as concurrent and is pending.
-    let add_by_b = group.add(1, d.id, d.pk).await;
+    let add_by_b = group.add(1, d.id.clone(), d.pk.clone()).await;
     let rotation = group.rotate(0, &mut rng).await;
     group.deliver(&add_by_b, &[0]);
 
     let local = group.replicas[0]
-        .add::<Local, _>(d.id, d.pk, None, NO_CITATIONS, &group.members[0].signer)
+        .add::<Local, _, _>(
+            d.id.clone(),
+            d.pk,
+            None,
+            NO_CITATIONS,
+            &group.members[0].signer,
+            &mut rand::rng(),
+        )
         .await
         .expect("creating the add succeeds");
     assert!(
@@ -160,7 +170,7 @@ async fn local_remove_sees_a_pending_concurrent_remove() {
     let mut group = Group::new(3, &mut rng).await;
     let c = group.id(2);
 
-    let remove_by_b = group.remove(1, c).await;
+    let remove_by_b = group.remove(1, c.clone()).await;
     let rotation = group.rotate(0, &mut rng).await;
     group.deliver(&remove_by_b, &[0]);
 
@@ -189,16 +199,16 @@ async fn local_remove_sees_a_pending_concurrent_add() {
     let mut rng = StdRng::seed_from_u64(0xb0f2_2222);
     let mut group = Group::new(3, &mut rng).await;
     let d = member(&mut rng);
-    group.names.insert(d.id, "d".to_string());
+    group.names.insert(d.id.clone(), "d".to_string());
 
     // `a` rotates first, so `b`'s add reaches it as concurrent and is pending.
-    let add_by_b = group.add(1, d.id, d.pk).await;
+    let add_by_b = group.add(1, d.id.clone(), d.pk).await;
     let rotation = group.rotate(0, &mut rng).await;
     group.deliver(&add_by_b, &[0]);
 
     // `a`'s tree does not place `d` yet, but its graph holds the add that will.
     let local = group.replicas[0]
-        .remove::<Local, _>(d.id, NO_CITATIONS, &group.members[0].signer)
+        .remove::<Local, _>(d.id.clone(), NO_CITATIONS, &group.members[0].signer)
         .await
         .expect("authoring the removal succeeds");
     let removal = local.map(Arc::new).unwrap_or_else(|| {
@@ -225,12 +235,12 @@ async fn member_ids_resolves_pending_concurrent_adds() {
     let mut group = Group::new(3, &mut rng).await;
     let d = member(&mut rng);
     let e = member(&mut rng);
-    group.names.insert(d.id, "d".to_string());
-    group.names.insert(e.id, "e".to_string());
+    group.names.insert(d.id.clone(), "d".to_string());
+    group.names.insert(e.id.clone(), "e".to_string());
 
     // `b` and `c` each receive the other's add after applying their own.
-    let add_by_b = group.add(1, d.id, d.pk).await;
-    let add_by_c = group.add(2, e.id, e.pk).await;
+    let add_by_b = group.add(1, d.id.clone(), d.pk).await;
+    let add_by_c = group.add(2, e.id.clone(), e.pk).await;
     group.deliver(&add_by_b, &[0, 2]);
     group.deliver(&add_by_c, &[0, 1]);
 
@@ -254,13 +264,13 @@ async fn rotation_before_merge_scenario(seed: u64) -> bool {
     let mut rng = StdRng::seed_from_u64(seed);
     let mut group = Group::new(3, &mut rng).await;
     let d = member(&mut rng);
-    group.names.insert(d.id, "d".to_string());
+    group.names.insert(d.id.clone(), "d".to_string());
     let pk_from_a = d.pk;
     let sk_from_b = ShareSecretKey::generate(&mut rng);
     let pk_from_b = sk_from_b.share_key();
 
-    let add_by_a = group.add(0, d.id, pk_from_a).await;
-    let add_by_b = group.add(1, d.id, pk_from_b).await;
+    let add_by_a = group.add(0, d.id.clone(), pk_from_a.clone()).await;
+    let add_by_b = group.add(1, d.id.clone(), pk_from_b.clone()).await;
     let rot_a = group.rotate(0, &mut rng).await;
 
     // Replica 0 applies its own add and rotation before `b`'s add reaches it, so
@@ -273,17 +283,17 @@ async fn rotation_before_merge_scenario(seed: u64) -> bool {
     // A membership change forces the merge without re-encrypting any path, so
     // the rotation above is the only origin of the versions at `d`'s ancestors.
     let e = member(&mut rng);
-    group.names.insert(e.id, "e".to_string());
-    let add_e = group.add(2, e.id, e.pk).await;
+    group.names.insert(e.id.clone(), "e".to_string());
+    let add_e = group.add(2, e.id.clone(), e.pk).await;
     group.broadcast(&add_e);
 
     let merged = format!("seed {seed:#x}, after merging two adds of d and a rotation");
     group.check(&merged);
     group.assert_members(&merged, &["a", "b", "c", "d", "e"]);
 
-    let d_leaf_key = group.replicas[0].tree.node_keys_for_id(d.id);
+    let d_leaf_key = group.replicas[0].tree.node_keys_for_id(d.id.clone());
     let (winning_pk, winning_sk) = match d_leaf_key {
-        Ok(NodeKeys::ShareKey(k)) if k == pk_from_a => (pk_from_a, d.sk),
+        Ok(NodeKeys::ShareKey(k)) if k == pk_from_a => (pk_from_a.clone(), d.sk),
         Ok(NodeKeys::ShareKey(k)) if k == pk_from_b => (pk_from_b, sk_from_b),
         other => panic!("{merged}: `d`'s leaf holds {other:?}, not one of its two added prekeys"),
     };
@@ -298,7 +308,7 @@ async fn rotation_before_merge_scenario(seed: u64) -> bool {
     let mut only_winner = ShareKeyMap::new();
     only_winner.insert(winning_pk, winning_sk);
     group.assert_reads_group_key(
-        d.id,
+        d.id.clone(),
         only_winner,
         &settled,
         "`d` holds the prekey the merge kept and still cannot read the group, so a \
@@ -400,7 +410,9 @@ async fn run(scenario: &Scenario) -> ScenarioOutcome {
     let joiners: Vec<Member> = (0..JOINERS)
         .map(|i| {
             let joiner = member(&mut rng);
-            group.names.insert(joiner.id, name_for(member_count + i));
+            group
+                .names
+                .insert(joiner.id.clone(), name_for(member_count + i));
             joiner
         })
         .collect();
@@ -415,8 +427,8 @@ async fn run(scenario: &Scenario) -> ScenarioOutcome {
         let op = match step.op {
             CgkaOp::Add { joiner } => {
                 let joiner = &joiners[joiner as usize % JOINERS];
-                let (id, pk) = (joiner.id, joiner.pk);
-                expected.insert(id);
+                let (id, pk) = (joiner.id.clone(), joiner.pk.clone());
+                expected.insert(id.clone());
                 group.try_add(author, id, pk).await
             }
             CgkaOp::Remove { target } => {
@@ -492,22 +504,6 @@ fn replicas_converge_over_random_concurrent_operations() {
     });
 }
 
-/// Decrypt `encrypted`, from tree `doc_id`, with a key from `known`.
-pub(super) fn try_decrypt(
-    doc_id: TreeId,
-    known: &ShareKeyMap,
-    encrypter_pk: ShareKey,
-    encrypted: &EncryptedSecret<ShareSecretKey>,
-) -> Option<ShareSecretKey> {
-    let bytes = match known.get(&encrypter_pk) {
-        Some(encrypter_sk) => encrypted.try_encrypter_decrypt(doc_id, encrypter_sk).ok()?,
-        None => known
-            .try_decrypt_encryption(doc_id, encrypter_pk, encrypted)
-            .ok()?,
-    };
-    ShareSecretKey::try_from_slice(&bytes)
-}
-
 /// Extend `known` with every node secret it can be used to decrypt from
 /// `paths`, in tree `doc_id`. Repeat until nothing else is learned.
 pub(super) fn learn_from(
@@ -522,11 +518,12 @@ pub(super) fn learn_from(
                 if known.contains_key(&version.pk) {
                     continue;
                 }
-                let secret = version.sk.values().find_map(|encrypted| {
-                    try_decrypt(doc_id, &known, version.encrypter_pk, encrypted)
-                });
+                let secret = match known.get(&version.encrypter_pk) {
+                    Some(child_sk) => version.decrypt_with_child_secret(&doc_id, child_sk),
+                    None => version.decrypt_with_sibling_secret(&doc_id, &known),
+                };
                 if let Some(sk) = secret {
-                    known.insert(version.pk, sk);
+                    known.insert(version.pk.clone(), sk);
                 }
             }
         }
@@ -573,12 +570,12 @@ fn removed_members_learn_nothing_from_a_rotation_that_excludes_them() {
             for &i in &excluded {
                 pooled.extend(&group.replicas[i].owner_sks);
             }
-            let learned = learn_from(group.replicas[0].doc_id, pooled, &paths);
+            let learned = learn_from(group.replicas[0].doc_id.clone(), pooled, &paths);
             let recipient =
                 (0..outcome.member_count).find(|&j| j != *author && tree.contains(&group.id(j)));
             if let Some(j) = recipient {
                 let theirs = learn_from(
-                    group.replicas[j].doc_id,
+                    group.replicas[j].doc_id.clone(),
                     group.replicas[j].owner_sks.clone(),
                     &paths,
                 );
@@ -610,11 +607,11 @@ async fn a_removal_beats_a_concurrent_add_of_the_same_member() {
     let mut rng = StdRng::seed_from_u64(0x5a3e_0001);
     let mut group = Group::new(3, &mut rng).await;
     let d = member(&mut rng);
-    group.names.insert(d.id, "d".to_string());
+    group.names.insert(d.id.clone(), "d".to_string());
 
-    let add_by_a = group.add(0, d.id, d.pk).await;
+    let add_by_a = group.add(0, d.id.clone(), d.pk.clone()).await;
     group.deliver(&add_by_a, &[2]);
-    let remove_by_c = group.remove(2, d.id).await;
+    let remove_by_c = group.remove(2, d.id.clone()).await;
     group.deliver(&remove_by_c, &[0]);
     // Rotating first puts b's add deeper than the concurrent removal, so replaying in
     // causal order applies it after the removal.
@@ -622,7 +619,7 @@ async fn a_removal_beats_a_concurrent_add_of_the_same_member() {
         group.rotate(1, &mut rng).await,
         group.rotate(1, &mut rng).await,
     ];
-    let add_by_b = group.add(1, d.id, d.pk).await;
+    let add_by_b = group.add(1, d.id.clone(), d.pk.clone()).await;
     assert!(
         group.replicas[1].tree.contains_id(&d.id),
         "b's add did not place d in b's tree"
@@ -651,14 +648,14 @@ async fn a_removal_beats_a_concurrent_add_of_the_same_member() {
         keys.insert(pk, sk);
         keys
     };
-    let doc_id = group.replicas[0].doc_id;
-    let learned_by_d = learn_from(doc_id, leaf_key(d.pk, d.sk), &paths);
+    let doc_id = group.replicas[0].doc_id.clone();
+    let learned_by_d = learn_from(doc_id.clone(), leaf_key(d.pk, d.sk), &paths);
     let c = &group.members[2];
-    let learned_by_c = learn_from(doc_id, leaf_key(c.pk, c.sk.clone()), &paths);
+    let learned_by_c = learn_from(doc_id, leaf_key(c.pk.clone(), c.sk.clone()), &paths);
     let next_keys: Vec<ShareKey> = new_path(&next)
         .path
         .iter()
-        .map(|(_, node)| node.pk)
+        .map(|(_, node)| node.pk.clone())
         .collect();
     assert!(
         next_keys.iter().any(|pk| learned_by_c.contains_key(pk)),
@@ -686,11 +683,11 @@ async fn a_concurrent_add_and_remove_retains_the_add() {
         let mut rng = StdRng::seed_from_u64(0xadd_0001 + removed_idx as u64);
         let mut group = Group::new(MEMBERS, &mut rng).await;
         let f = member(&mut rng);
-        group.names.insert(f.id, "f".to_string());
+        group.names.insert(f.id.clone(), "f".to_string());
 
         let removed = group.id(removed_idx);
         let remove_by_a = group.remove(0, removed).await;
-        let add_by_b = group.add(1, f.id, f.pk).await;
+        let add_by_b = group.add(1, f.id.clone(), f.pk).await;
 
         let to_others: Vec<usize> = (1..MEMBERS).collect();
         group.deliver(&remove_by_a, &to_others);
@@ -721,8 +718,8 @@ async fn a_remove_concurrent_with_several_adds_retains_the_adds() {
         let mut adds_by_b = Vec::new();
         for name in ["f", "g", "h"] {
             let joiner = member(&mut rng);
-            group.names.insert(joiner.id, name.to_string());
-            adds_by_b.push(group.add(1, joiner.id, joiner.pk).await);
+            group.names.insert(joiner.id.clone(), name.to_string());
+            adds_by_b.push(group.add(1, joiner.id.clone(), joiner.pk).await);
         }
 
         let to_others: Vec<usize> = (1..MEMBERS).collect();
@@ -745,12 +742,12 @@ async fn concurrent_removals_of_one_member_leave_a_usable_tree() {
     let mut rng = StdRng::seed_from_u64(0xadd_0005);
     let mut group = Group::new(3, &mut rng).await;
     let d = member(&mut rng);
-    group.names.insert(d.id, "d".to_string());
+    group.names.insert(d.id.clone(), "d".to_string());
 
     // Both `a` and `b` remove `c`, and `b` places `d` before it does so.
     let removed = group.id(2);
-    let remove_by_a = group.remove(0, removed).await;
-    let add_by_b = group.add(1, d.id, d.pk).await;
+    let remove_by_a = group.remove(0, removed.clone()).await;
+    let add_by_b = group.add(1, d.id.clone(), d.pk).await;
     let remove_by_b = group.remove(1, removed).await;
 
     group.deliver(&remove_by_a, &[1, 2]);
@@ -766,6 +763,6 @@ async fn concurrent_removals_of_one_member_leave_a_usable_tree() {
     let probe = member(&mut rng);
     // Usable means a replica can still add someone.
     for replica in 0..group.replicas.len() {
-        group.add(replica, probe.id, probe.pk).await;
+        group.add(replica, probe.id.clone(), probe.pk.clone()).await;
     }
 }

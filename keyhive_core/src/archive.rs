@@ -17,6 +17,7 @@ use crate::{
     },
 };
 use beekem::operation::CgkaOperation;
+use dupe::Dupe;
 use keyhive_codec::{
     error::DecodeError,
     prefixed::{decode_len, decode_list, encode_len, encode_list},
@@ -190,7 +191,7 @@ impl<T: ContentRef> StreamDecode for Archive<T> {
             if previous.is_some_and(|p| p >= id) {
                 return Err(DecodeError::UnsortedKeys);
             }
-            previous = Some(id);
+            previous = Some(id.dupe());
             docs.insert(id, doc);
             rest = after;
         }
@@ -243,8 +244,8 @@ mod tests {
         let alice = ctx.individual("alice").await?;
         let bob = ctx.individual("bob").await?;
         let doc = ctx.doc(&alice, "doc").await?;
-        alice.add_member(bob.id(), doc, Read).await?;
-        ctx.encrypt(&alice, doc, b"one").await?;
+        alice.add_member(bob.id(), doc.dupe(), Read).await?;
+        ctx.encrypt(&alice, doc.dupe(), b"one").await?;
         ctx.encrypt(&alice, doc, b"two").await?;
         let archive = alice.into_archive().await?;
 

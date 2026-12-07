@@ -13,7 +13,7 @@ use keyhive_codec::{
     prefixed::decode_len,
     traits::{Decode, Encode},
 };
-use keyhive_crypto::{identifier::Identifier, symmetric_key::SymmetricKey};
+use keyhive_crypto::{symmetric_key::SymmetricKey, verifying_key::VerifyingKey};
 use thiserror::Error;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -143,9 +143,9 @@ impl<C: ContentRef> Envelope<C, Vec<u8>> {
     pub fn open<P>(
         encrypted: &EncryptedContent<P, C>,
         key: &SymmetricKey,
-        doc_id: Identifier,
+        doc_id: VerifyingKey,
     ) -> Result<(Self, AncestorKey<C>), OpenEnvelopeError> {
-        let mut body = encrypted.try_decrypt(key, doc_id)?;
+        let mut body = encrypted.try_decrypt(key, doc_id.clone())?;
         let unpadded = unpadded_len(&body).map_err(MalformedBody::from)?;
         body.truncate(unpadded);
         let (ancestors, payload) = decode_ancestors(&body).map_err(MalformedBody::from)?;
@@ -195,8 +195,7 @@ mod tests {
     use super::*;
     use crate::{application_secret::GroupSecret, encrypted::PredecessorRefs, padding::MARKER};
     use alloc::vec;
-    use ed25519_dalek::SigningKey;
-    use keyhive_crypto::share_key::ShareSecretKey;
+    use keyhive_crypto::{share_key::ShareSecretKey, signer::SigningKey};
 
     type Env = Envelope<[u8; 32], Vec<u8>>;
     type Encrypted = EncryptedContent<Vec<u8>, [u8; 32]>;
@@ -307,12 +306,12 @@ mod tests {
         );
     }
 
-    fn encrypt(body: &PaddedBody) -> (Encrypted, SymmetricKey, Identifier) {
+    fn encrypt(body: &PaddedBody) -> (Encrypted, SymmetricKey, VerifyingKey) {
         let key = SymmetricKey::from([1; 32]);
-        let doc_id = Identifier::from(&SigningKey::from_bytes(&[2; 32]));
+        let doc_id = VerifyingKey::from(&SigningKey::from_seed(&[2; 32]));
         let encrypted = EncryptedContent::encrypt(
             &key,
-            doc_id,
+            doc_id.clone(),
             [3; 32],
             PredecessorRefs::digest(&[]),
             [4; 32].into(),
@@ -331,10 +330,12 @@ mod tests {
         bolero::check!()
             .with_arbitrary::<(Vec<u8>, Vec<u8>, u8)>()
             .for_each(|(ancestor_refs, payload, last)| {
-                let doc_id = Identifier::from(&SigningKey::from_bytes(&[2; 32]));
+                let doc_id = VerifyingKey::from(&SigningKey::from_seed(&[2; 32]));
                 let ancestors: Vec<_> = ancestor_refs
                     .iter()
-                    .map(|&n| AncestorKey::new([n; 32], doc_id, SymmetricKey::from([n ^ 1; 32])))
+                    .map(|&n| {
+                        AncestorKey::new([n; 32], doc_id.clone(), SymmetricKey::from([n ^ 1; 32]))
+                    })
                     .collect();
                 let refs: Vec<_> = ancestor_refs.iter().map(|&n| [n; 32]).collect();
                 let mut payload = payload.clone();
@@ -348,7 +349,7 @@ mod tests {
                         &[5; 32].into(),
                     );
                 let (encrypted, own) = secret
-                    .try_encrypt::<Vec<u8>>(doc_id, &ancestors, &payload)
+                    .try_encrypt::<Vec<u8>>(doc_id.clone(), &ancestors, &payload)
                     .expect("the ancestors are the predecessors");
                 let (opened, _) =
                     Env::open(&encrypted, own.key_ref(), doc_id).expect("its own key opens it");

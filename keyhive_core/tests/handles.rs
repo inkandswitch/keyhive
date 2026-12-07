@@ -1,16 +1,17 @@
 //! The transient handles read what `Keyhive`'s own queries read: what an id
 //! names, and who its members are.
 
+use dupe::Dupe;
 use keyhive_codec::traits::Decode;
 use keyhive_core::test_utils::{TestContext, TestResult as Result};
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 use keyline::power::Power::{Admin, Edit, Read};
 use std::collections::{BTreeSet, HashSet};
 
 /// The audiences of a principal's direct members.
 fn audiences<D: AsRef<keyhive_crypto::verified::Signed<keyline::delegation::Delegation>>>(
     members: &[D],
-) -> BTreeSet<Identifier> {
+) -> BTreeSet<VerifyingKey> {
     members
         .iter()
         .map(|d| {
@@ -28,36 +29,44 @@ async fn a_principal_handle_tells_what_its_id_names() -> Result<()> {
     let bob = ctx.individual("bob").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(bob.id(), engineering, Read).await?;
-    alice.add_member(engineering, design_doc, Edit).await?;
+    alice.add_member(bob.id(), engineering.dupe(), Read).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Edit)
+        .await?;
 
-    let me = alice.get_principal(Identifier::from(alice.id()));
+    let me = alice.get_principal(VerifyingKey::from(alice.id()));
     assert!(me.is_active());
     assert!(me.as_individual().await.is_some());
     assert!(me.as_document().await.is_none());
 
-    let them = alice.get_principal(Identifier::from(bob.id()));
+    let them = alice.get_principal(VerifyingKey::from(bob.id()));
     assert!(!them.is_active());
     assert!(them.as_individual().await.is_some());
 
-    let doc = alice.get_principal(Identifier::from(design_doc));
+    let doc = alice.get_principal(VerifyingKey::from(design_doc));
     assert!(doc.as_document().await.is_some());
     assert!(doc.as_group().await?.is_none());
     assert_eq!(
         audiences(&doc.members().await?),
-        BTreeSet::from([Identifier::from(alice.id()), Identifier::from(engineering)])
+        BTreeSet::from([
+            VerifyingKey::from(alice.id()),
+            VerifyingKey::from(engineering.dupe())
+        ])
     );
 
-    let group = alice.get_principal(Identifier::from(engineering));
+    let group = alice.get_principal(VerifyingKey::from(engineering));
     assert!(group.as_group().await?.is_some());
     assert!(group.as_document().await.is_none());
     assert_eq!(
         audiences(&group.members().await?),
-        BTreeSet::from([Identifier::from(alice.id()), Identifier::from(bob.id())])
+        BTreeSet::from([VerifyingKey::from(alice.id()), VerifyingKey::from(bob.id())])
     );
     let transitive = group.transitive_members().await?;
-    assert_eq!(transitive.get(&Identifier::from(alice.id())), Some(&Admin));
-    assert_eq!(transitive.get(&Identifier::from(bob.id())), Some(&Read));
+    assert_eq!(
+        transitive.get(&VerifyingKey::from(alice.id())),
+        Some(&Admin)
+    );
+    assert_eq!(transitive.get(&VerifyingKey::from(bob.id())), Some(&Read));
     Ok(())
 }
 
@@ -69,14 +78,14 @@ async fn an_individual_handle_picks_its_own_prekey() -> Result<()> {
     let alice = ctx.individual("alice").await?;
     let bob = ctx.individual("bob").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(bob.id(), design_doc, Read).await?;
+    alice.add_member(bob.id(), design_doc.dupe(), Read).await?;
 
     for who in [&alice, &bob] {
         let picked = alice
             .get_individual(who.id())
             .await
             .ok_or("alice holds both individuals")?
-            .pick_prekey(design_doc)
+            .pick_prekey(design_doc.dupe())
             .await
             .ok_or("an individual has a prekey")?;
         assert!(
@@ -95,21 +104,32 @@ async fn a_document_handle_reads_its_members_cgka_graph_and_heads() -> Result<()
     let bob = ctx.individual("bob").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
     let design_doc = ctx.doc(&alice, "design_doc").await?;
-    alice.add_member(bob.id(), engineering, Read).await?;
-    alice.add_member(engineering, design_doc, Edit).await?;
+    alice.add_member(bob.id(), engineering.dupe(), Read).await?;
+    alice
+        .add_member(engineering.dupe(), design_doc.dupe(), Edit)
+        .await?;
 
     let doc = alice
-        .get_document(design_doc)
+        .get_document(design_doc.dupe())
         .await
         .ok_or("alice holds her document")?;
     assert_eq!(
         audiences(&doc.members().await?),
-        BTreeSet::from([Identifier::from(alice.id()), Identifier::from(engineering)])
+        BTreeSet::from([
+            VerifyingKey::from(alice.id()),
+            VerifyingKey::from(engineering.dupe())
+        ])
     );
     let transitive = doc.transitive_members().await?;
-    assert_eq!(transitive.get(&Identifier::from(alice.id())), Some(&Admin));
-    assert_eq!(transitive.get(&Identifier::from(engineering)), Some(&Edit));
-    assert_eq!(transitive.get(&Identifier::from(bob.id())), Some(&Read));
+    assert_eq!(
+        transitive.get(&VerifyingKey::from(alice.id())),
+        Some(&Admin)
+    );
+    assert_eq!(
+        transitive.get(&VerifyingKey::from(engineering)),
+        Some(&Edit)
+    );
+    assert_eq!(transitive.get(&VerifyingKey::from(bob.id())), Some(&Read));
 
     let held = alice
         .cgka_ops_for_doc(&design_doc)
@@ -131,7 +151,7 @@ async fn a_group_handle_reads_its_members() -> Result<()> {
     let alice = ctx.individual("alice").await?;
     let bob = ctx.individual("bob").await?;
     let engineering = ctx.group(&alice, "engineering").await?;
-    alice.add_member(bob.id(), engineering, Edit).await?;
+    alice.add_member(bob.id(), engineering.dupe(), Edit).await?;
 
     let group = alice
         .get_group(engineering)
@@ -139,9 +159,9 @@ async fn a_group_handle_reads_its_members() -> Result<()> {
         .ok_or("alice holds her group")?;
     assert_eq!(
         audiences(&group.members().await?),
-        BTreeSet::from([Identifier::from(alice.id()), Identifier::from(bob.id())])
+        BTreeSet::from([VerifyingKey::from(alice.id()), VerifyingKey::from(bob.id())])
     );
     let transitive = group.transitive_members().await?;
-    assert_eq!(transitive.get(&Identifier::from(bob.id())), Some(&Edit));
+    assert_eq!(transitive.get(&VerifyingKey::from(bob.id())), Some(&Edit));
     Ok(())
 }

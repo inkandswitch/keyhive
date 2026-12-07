@@ -36,7 +36,7 @@ impl ImplicitRemovesProtocol for Revocations {
                 .filter_map(|c| self.0.get(c))
                 .flatten()
                 .filter(|id| leaves.contains(id))
-                .copied()
+                .cloned()
                 .collect(),
         )
     }
@@ -49,10 +49,10 @@ async fn a_member_added_concurrently_with_its_adders_revocation_is_removed_and_e
     let mut group = Group::new(3, &mut rng).await;
     let (a, b, m) = (0, 1, 2);
     let fresh = member(&mut rng);
-    group.names.insert(fresh.id, "fresh".to_string());
+    group.names.insert(fresh.id.clone(), "fresh".to_string());
     // Revoking `m` also revokes everyone whose access `m` granted, which here is `fresh`.
     let revoke_m = CitationId([1; 32]);
-    let revoked = BTreeSet::from([group.id(m), fresh.id]);
+    let revoked = BTreeSet::from([group.id(m), fresh.id.clone()]);
     let mut group =
         group.with_implicit_removes_protocol(Revocations(BTreeMap::from([(revoke_m, revoked)])));
     group.settle(a, &mut rng).await;
@@ -62,7 +62,7 @@ async fn a_member_added_concurrently_with_its_adders_revocation_is_removed_and_e
         .await;
     group.deliver(&remove_m, &[b]);
     // `m` has not seen its removal, so these are concurrent with it.
-    let add_fresh = group.add(m, fresh.id, fresh.pk).await;
+    let add_fresh = group.add(m, fresh.id.clone(), fresh.pk.clone()).await;
     let rotation_by_m = group.rotate(m, &mut rng).await;
     for op in [&add_fresh, &rotation_by_m] {
         group.deliver(op, &[a, b]);
@@ -83,7 +83,7 @@ async fn a_member_added_concurrently_with_its_adders_revocation_is_removed_and_e
         .into_iter()
         .map(|op| new_path(op))
         .collect();
-    let learned = learn_from(group.replicas[m].doc_id, adversary, &paths);
+    let learned = learn_from(group.replicas[m].doc_id.clone(), adversary, &paths);
     for (idx, version) in &new_path(&heal).path {
         assert!(
             !learned.contains_key(&version.pk),
@@ -219,7 +219,7 @@ async fn run(
     // also revokes the access its target granted. Member 0 is never revoked, so
     // it can author the final rotation.
     let revoked: Vec<BTreeSet<MemberId>> = (0..REVOCATIONS)
-        .map(|i| BTreeSet::from([group.id(1 + i % (member_count - 1)), joiners[i].id]))
+        .map(|i| BTreeSet::from([group.id(1 + i % (member_count - 1)), joiners[i].id.clone()]))
         .collect();
     let revocation = |i: usize| CitationId([1 + i as u8; 32]);
     let grant = CitationId([0xff; 32]);
@@ -237,12 +237,13 @@ async fn run(
             StepOp::Add { joiner } => {
                 let joiner = &joiners[joiner as usize % JOINERS];
                 group.replicas[author]
-                    .add::<Local, _>(
-                        joiner.id,
-                        joiner.pk,
+                    .add::<Local, _, _>(
+                        joiner.id.clone(),
+                        joiner.pk.clone(),
                         None,
                         BTreeSet::from([grant]),
                         &group.members[author].signer,
+                        &mut rand::rng(),
                     )
                     .await
                     .expect("creating the add succeeds")
@@ -321,8 +322,12 @@ fn replicas_converge_and_remove_every_revoked_member_whatever_the_delivery_order
 fn revoked_members_learn_nothing_of_a_rotation_after_their_removal() {
     for_random_runs(|group, protocol, joiners, final_rotation| {
         let replica = &group.replicas[0];
-        let everyone: BTreeSet<MemberId> =
-            group.members.iter().chain(&joiners).map(|m| m.id).collect();
+        let everyone: BTreeSet<MemberId> = group
+            .members
+            .iter()
+            .chain(&joiners)
+            .map(|m| m.id.clone())
+            .collect();
         let revoked = protocol
             .non_members(&cited(replica), &everyone)
             .expect("the protocol answers every set");
@@ -333,7 +338,7 @@ fn revoked_members_learn_nothing_of_a_rotation_after_their_removal() {
             }
         }
         for joiner in joiners.iter().filter(|j| revoked.contains(&j.id)) {
-            known.insert(joiner.pk, joiner.sk.clone());
+            known.insert(joiner.pk.clone(), joiner.sk.clone());
         }
         let paths: Vec<&PathChange> = replica
             .ops_graph
@@ -344,7 +349,7 @@ fn revoked_members_learn_nothing_of_a_rotation_after_their_removal() {
                 _ => None,
             })
             .collect();
-        let learned = learn_from(replica.doc_id, known, &paths);
+        let learned = learn_from(replica.doc_id.clone(), known, &paths);
         for (idx, version) in &new_path(&final_rotation).path {
             assert!(
                 !learned.contains_key(&version.pk),
@@ -361,7 +366,7 @@ async fn a_protocol_changes_a_cgka_only_by_scheduling_a_replay_of_its_history() 
     let protocol = Revocations(BTreeMap::new());
 
     let empty = Cgka::new(
-        group.replicas[0].doc_id,
+        group.replicas[0].doc_id.clone(),
         group.id(0),
         ShareKeyMap::new(),
         NoImplicitRemoves,
@@ -397,7 +402,7 @@ impl ImplicitRemovesProtocol for RevokedUnlessRegranted {
         let revoked = cited.contains(&self.revoke)
             && !cited.contains(&self.regrant)
             && leaves.contains(&self.member);
-        Some(revoked.then_some(self.member).into_iter().collect())
+        Some(revoked.then_some(self.member.clone()).into_iter().collect())
     }
 }
 
@@ -459,7 +464,7 @@ impl ImplicitRemovesProtocol for RevokedByBoth {
             && cited.contains(&self.r2)
             && !cited.contains(&self.regrant)
             && leaves.contains(&self.member);
-        Some(revoked.then_some(self.member).into_iter().collect())
+        Some(revoked.then_some(self.member.clone()).into_iter().collect())
     }
 }
 

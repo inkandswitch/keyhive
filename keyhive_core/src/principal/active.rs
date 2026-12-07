@@ -19,18 +19,17 @@ use crate::{
         merge::{Merge, MergeAsync},
     },
 };
-use dupe::Dupe;
-use ed25519_dalek::VerifyingKey;
+use dupe::{Dupe, OptionDupedExt};
 use future_form::FutureForm;
 use futures::{lock::Mutex, prelude::*};
 use keyhive_codec::{error::DecodeError, traits::Decode};
 use keyhive_content::reference::ContentRef;
 use keyhive_crypto::{
-    identifier::InvalidIdentifier,
     share_key::{ShareKey, ShareSecretKey},
     signer::async_signer::AsyncSigner,
     verifiable::Verifiable,
     verified::{SignError, Verified},
+    verifying_key::VerifyingKey,
 };
 use rand::CryptoRng;
 use std::{collections::BTreeMap, fmt, marker::PhantomData, sync::Arc};
@@ -42,7 +41,7 @@ pub struct Active<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyList
     /// The signing key of the active individual.
     pub(crate) signer: S,
 
-    // TODO generalize to use e.g. KMS for X25519 secret keys
+    // TODO generalize to use e.g. KMS for share secret keys
     /// Secret keys for this identity's prekeys and for the keys it has sampled
     /// for PCS key rotations.
     pub(crate) key_pairs: Arc<Mutex<BTreeMap<ShareKey, ShareSecretKey>>>,
@@ -73,8 +72,15 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
     ) -> Result<Self, SignError> {
         let init_sk = ShareSecretKey::generate(csprng);
         let init_pk = init_sk.share_key();
-        let init_op =
-            KeyOp::Add(Verified::sign::<F, S>(&AddKeyOp { share_key: init_pk }, &signer).await?);
+        let init_op = KeyOp::Add(
+            Verified::sign::<F, S>(
+                &AddKeyOp {
+                    share_key: init_pk.dupe(),
+                },
+                &signer,
+            )
+            .await?,
+        );
 
         // Signing checked that the signer's key is a valid id.
         let id = IndividualId::from(init_op.issuer());
@@ -89,7 +95,13 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
         let ops = stream::iter(prekey_pairs.keys().map(Ok::<_, SignError>))
             .try_fold(vec![], |mut acc, pk| async move {
                 acc.push(KeyOp::Add(
-                    Verified::sign::<F, S>(&AddKeyOp { share_key: *pk }, borrowed_signer).await?,
+                    Verified::sign::<F, S>(
+                        &AddKeyOp {
+                            share_key: pk.dupe(),
+                        },
+                        borrowed_signer,
+                    )
+                    .await?,
                 ));
                 Ok(acc)
             })
@@ -98,7 +110,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
         prekey_state.extend(ops);
 
         Ok(Self {
-            id,
+            id: id.dupe(),
             individual: Arc::new(Mutex::new(IndividualState {
                 id,
                 prekeys: prekey_state.build(),
@@ -113,7 +125,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
 
     /// This individual's [`IndividualId`].
     pub fn id(&self) -> IndividualId {
-        self.id
+        self.id.dupe()
     }
 
     /// The underlying [`IndividualState`].
@@ -129,21 +141,21 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
         let picked = {
             // TODO total hack
             let locked = self.individual.lock().await;
-            locked.pick_prekey(DocumentId(self.id().into())).copied()
+            locked.pick_prekey(DocumentId(self.id().into())).duped()
         };
         // With no live prekey (rotations can retire every one), publish one
         // to rotate.
         let share_key = match picked {
             Some(share_key) => share_key,
-            None => {
-                self.expand_prekeys(csprng.dupe())
-                    .await?
-                    .payload()
-                    .share_key
-            }
+            None => self
+                .expand_prekeys(csprng.dupe())
+                .await?
+                .payload()
+                .share_key
+                .dupe(),
         };
         let contact_key = self.rotate_prekey(share_key, csprng.dupe()).await?;
-        self.rotate_prekey(contact_key.payload().new, csprng)
+        self.rotate_prekey(contact_key.payload().new.dupe(), csprng)
             .await?;
         Ok(contact_key)
     }
@@ -156,7 +168,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
         let (picked, published) = {
             let locked = self.individual.lock().await;
             (
-                locked.pick_prekey(doc_id).copied()?,
+                locked.pick_prekey(doc_id).duped()?,
                 locked.prekeys().clone(),
             )
         };
@@ -172,7 +184,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
                 .iter()
                 .filter(|pk| local_pairs.contains_key(pk))
                 .min()
-                .copied()
+                .duped()
                 .unwrap_or(picked),
         )
     }
@@ -191,15 +203,18 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
 
         let rot_op = Verified::sign::<F, S>(
             &RotateKeyOp {
-                old: old_prekey,
-                new: new_public,
+                old: old_prekey.dupe(),
+                new: new_public.dupe(),
             },
             &self.signer,
         )
         .await?;
 
         {
-            self.key_pairs.lock().await.insert(new_public, new_secret);
+            self.key_pairs
+                .lock()
+                .await
+                .insert(new_public.dupe(), new_secret);
         }
 
         {
@@ -229,7 +244,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
 
         let op = Verified::sign::<F, S>(
             &AddKeyOp {
-                share_key: new_public,
+                share_key: new_public.dupe(),
             },
             &self.signer,
         )
@@ -242,7 +257,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
                 .prekey_state
                 .insert_op(KeyOp::Add(op.clone()));
 
-            locked_individual.prekeys.insert(new_public);
+            locked_individual.prekeys.insert(new_public.dupe());
         }
 
         {
@@ -279,7 +294,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
     ) -> Result<(), ImportPrekeySecretsError> {
         let imported = BTreeMap::<ShareKey, ShareSecretKey>::decode(bytes)?;
         if let Some((pk, _)) = imported.iter().find(|(pk, sk)| sk.share_key() != **pk) {
-            return Err(ImportPrekeySecretsError::NotItsSecret(*pk));
+            return Err(ImportPrekeySecretsError::NotItsSecret(pk.dupe()));
         }
         self.key_pairs.lock().await.extend(imported);
         Ok(())
@@ -293,24 +308,20 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
         }
     }
 
-    /// Deserialize from storage. Fails if the signer's key is not a valid id.
-    pub fn from_archive(
-        archive: &ActiveArchive,
-        signer: S,
-        listener: L,
-    ) -> Result<Self, InvalidIdentifier> {
+    /// Deserialize from storage.
+    pub fn from_archive(archive: &ActiveArchive, signer: S, listener: L) -> Self {
         tracing::trace!(
             num_key_pairs = archive.key_pairs.len(),
             "loaded from archive"
         );
-        Ok(Self {
-            id: IndividualId::try_from(signer.verifying_key())?,
+        Self {
+            id: IndividualId::from(signer.verifying_key()),
             key_pairs: Arc::new(Mutex::new(archive.key_pairs.clone())),
             individual: Arc::new(Mutex::new(archive.individual.clone())),
             signer,
             listener,
             _phantom: PhantomData,
-        })
+        }
     }
 }
 
@@ -320,9 +331,9 @@ impl<F: FutureForm, S: AsyncSigner<F> + Clone, T: ContentRef, L: PrekeyListener<
     fn clone(&self) -> Self {
         Self {
             signer: self.signer.clone(),
-            key_pairs: self.key_pairs.clone(),
-            id: self.id,
-            individual: self.individual.clone(),
+            key_pairs: self.key_pairs.dupe(),
+            id: self.id.dupe(),
+            individual: self.individual.dupe(),
             listener: self.listener.clone(),
             _phantom: PhantomData,
         }
@@ -366,10 +377,10 @@ where
 
     fn fork(&self) -> Self::Forked {
         Active {
-            id: self.id,
+            id: self.id.dupe(),
             signer: self.signer.clone(),
-            key_pairs: self.key_pairs.clone(),
-            individual: self.individual.clone(),
+            key_pairs: self.key_pairs.dupe(),
+            individual: self.individual.dupe(),
             listener: Log::new(),
             _phantom: PhantomData,
         }

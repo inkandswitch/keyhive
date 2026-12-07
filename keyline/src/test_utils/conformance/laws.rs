@@ -14,7 +14,7 @@ use alloc::{
     collections::{BTreeMap, BTreeSet},
     vec::Vec,
 };
-use keyhive_crypto::{digest::Digest, identifier::Identifier};
+use keyhive_crypto::{digest::Digest, verifying_key::VerifyingKey};
 
 /// Every `(subject, node)` level a backend reports over the pool, plus the
 /// live status of every delegation: what the laws compare.
@@ -24,7 +24,7 @@ use keyhive_crypto::{digest::Digest, identifier::Identifier};
 /// `effective_power` agree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Observed {
-    pub levels: BTreeMap<(Identifier, Identifier), Power>,
+    pub levels: BTreeMap<(VerifyingKey, VerifyingKey), Power>,
     pub live: BTreeSet<Digest<Delegation>>,
 }
 
@@ -34,10 +34,12 @@ where
 {
     let levels = ids()
         .flat_map(|s| {
-            k.members(s)
+            let members = k.members(s.clone());
+            let own = ((s.clone(), s.clone()), Power::Admin);
+            members
                 .into_iter()
-                .map(move |(x, l)| ((s, x), l))
-                .chain([((s, s), Power::Admin)])
+                .map(move |(x, l)| ((s.clone(), x), l))
+                .chain([own])
         })
         .collect();
     let live = set
@@ -49,11 +51,11 @@ where
 }
 
 /// `members(s)` as an oracle's levels give it: every node but `s` with a level.
-fn members_of(levels: &Levels, s: Identifier) -> BTreeMap<Identifier, Power> {
+fn members_of(levels: &Levels, s: VerifyingKey) -> BTreeMap<VerifyingKey, Power> {
     levels
         .iter()
         .filter(|((s2, x), _)| *s2 == s && *x != s)
-        .map(|((_, x), l)| (*x, *l))
+        .map(|((_, x), l)| (x.clone(), *l))
         .collect()
 }
 
@@ -71,12 +73,16 @@ where
             let k: Harness<C> = build(set.certs.iter().cloned());
 
             for s in ids() {
-                assert_eq!(k.members(s), members_of(&expected, s), "members({s})");
+                assert_eq!(
+                    k.members(s.clone()),
+                    members_of(&expected, s.clone()),
+                    "members({s})"
+                );
             }
             for d in set.delegations() {
                 assert_eq!(
                     k.is_live(&d.digest()),
-                    expected.contains_key(&(d.subject, d.issuer)),
+                    expected.contains_key(&(d.subject.clone(), d.issuer.clone())),
                     "is_live({d:?})"
                 );
             }
@@ -98,8 +104,8 @@ where
 
             for s in ids() {
                 assert_eq!(
-                    k.members(s),
-                    members_of(&expected.levels, s),
+                    k.members(s.clone()),
+                    members_of(&expected.levels, s.clone()),
                     "members({s})"
                 );
             }
@@ -138,8 +144,8 @@ where
 
             for s in ids() {
                 assert_eq!(
-                    k.members(s),
-                    members_of(&expected.effective, s),
+                    k.members(s.clone()),
+                    members_of(&expected.effective, s.clone()),
                     "members({s})"
                 );
             }
@@ -311,11 +317,11 @@ where
         .for_each(|set| {
             let k: Harness<C> = build(set.certs.iter().cloned());
             for s in ids() {
-                assert_eq!(k.effective_power(s, s), Some(Power::Admin));
-                let members = k.members(s);
+                assert_eq!(k.effective_power(s.clone(), s.clone()), Some(Power::Admin));
+                let members = k.members(s.clone());
                 assert!(!members.contains_key(&s));
                 for x in ids().filter(|x| *x != s) {
-                    assert_eq!(members.get(&x).copied(), k.effective_power(s, x));
+                    assert_eq!(members.get(&x).copied(), k.effective_power(s.clone(), x));
                 }
             }
             for (i, c) in set.certs.iter().enumerate() {
@@ -359,8 +365,14 @@ where
                 let conveyed = k.conveyed_power(&d.digest());
                 if let Some(l) = conveyed {
                     assert!(l <= d.power, "{d:?}");
-                    assert!(Some(l) <= k.effective_power(d.subject, d.issuer), "{d:?}");
-                    assert!(Some(l) <= k.effective_power(d.subject, d.audience), "{d:?}");
+                    assert!(
+                        Some(l) <= k.effective_power(d.subject.clone(), d.issuer.clone()),
+                        "{d:?}"
+                    );
+                    assert!(
+                        Some(l) <= k.effective_power(d.subject.clone(), d.audience.clone()),
+                        "{d:?}"
+                    );
                 }
             }
             for s in ids() {
@@ -373,7 +385,11 @@ where
                         .filter(|d| d.audience == a)
                         .filter_map(|d| k.conveyed_power(&d.digest()))
                         .max();
-                    assert_eq!(k.effective_power(s, a), greatest, "({s}, {a})");
+                    assert_eq!(
+                        k.effective_power(s.clone(), a.clone()),
+                        greatest,
+                        "({s}, {a})"
+                    );
                 }
             }
         });
@@ -395,9 +411,13 @@ where
                     let want = if s == x {
                         Some(Power::Admin)
                     } else {
-                        expected.get(&(s, x)).copied()
+                        expected.get(&(s.clone(), x.clone())).copied()
                     };
-                    assert_eq!(k.positive_power(s, x), want, "positive_power({s}, {x})");
+                    assert_eq!(
+                        k.positive_power(s.clone(), x.clone()),
+                        want,
+                        "positive_power({s}, {x})"
+                    );
                 }
             }
         });
@@ -418,7 +438,8 @@ where
                 for s in ids() {
                     for x in ids() {
                         assert!(
-                            fewer.positive_power(s, x) <= all.positive_power(s, x),
+                            fewer.positive_power(s.clone(), x.clone())
+                                <= all.positive_power(s.clone(), x.clone()),
                             "certificate {i} lowered positive_power({s}, {x})"
                         );
                     }
@@ -465,13 +486,17 @@ where
                     let expected: BTreeMap<_, _> = set
                         .delegations()
                         .filter(|d| d.subject == s && d.audience == a)
-                        .map(|d| (d.digest(), (d.issuer, d.payload)))
+                        .map(|d| (d.digest(), (d.issuer.clone(), d.payload.clone())))
                         .collect();
-                    assert_eq!(k.delegations_to(s, a), expected, "delegations_to({s}, {a})");
+                    assert_eq!(
+                        k.delegations_to(s.clone(), a.clone()),
+                        expected,
+                        "delegations_to({s}, {a})"
+                    );
                 }
             }
 
-            let subjects: BTreeSet<_> = set.delegations().map(|d| d.subject).collect();
+            let subjects: BTreeSet<_> = set.delegations().map(|d| d.subject.clone()).collect();
             assert_eq!(k.subjects(), subjects, "subjects()");
         });
 }
@@ -495,7 +520,7 @@ where
                 .collect();
 
             for s in ids() {
-                let closure: BTreeSet<_> = all.closure(s).iter().map(|c| c.id()).collect();
+                let closure: BTreeSet<_> = all.closure(s.clone()).iter().map(|c| c.id()).collect();
                 let only: Harness<C> = build(closure.iter().map(|id| {
                     by_id
                         .get(id)
@@ -504,14 +529,14 @@ where
                 }));
 
                 assert_eq!(
-                    only.members(s),
-                    all.members(s),
+                    only.members(s.clone()),
+                    all.members(s.clone()),
                     "members({s}) from its closure"
                 );
                 for x in ids() {
                     assert_eq!(
-                        only.positive_power(s, x),
-                        all.positive_power(s, x),
+                        only.positive_power(s.clone(), x.clone()),
+                        all.positive_power(s.clone(), x.clone()),
                         "positive_power({s}, {x}) from the closure of {s}"
                     );
                 }
@@ -525,7 +550,8 @@ where
 
                 for i in 0..set.certs.len() {
                     let fewer: Harness<C> = build(set.without(i).certs);
-                    let smaller: BTreeSet<_> = fewer.closure(s).iter().map(|c| c.id()).collect();
+                    let smaller: BTreeSet<_> =
+                        fewer.closure(s.clone()).iter().map(|c| c.id()).collect();
                     assert!(
                         smaller.is_subset(&closure),
                         "dropping certificate {i} grew the closure of {s}"
@@ -557,16 +583,16 @@ where
 
             for s in ids() {
                 assert_eq!(
-                    all.members_for_subset(subset.clone(), s),
-                    only.members(s),
+                    all.members_for_subset(subset.clone(), s.clone()),
+                    only.members(s.clone()),
                     "members_for_subset({s}) over {} of {} certificates",
                     subset.len(),
                     everything.len()
                 );
                 if subset != everything {
                     assert_eq!(
-                        only.members_for_subset(everything.clone(), s),
-                        only.members(s),
+                        only.members_for_subset(everything.clone(), s.clone()),
+                        only.members(s.clone()),
                         "members_for_subset({s}) containing certificates the store lacks"
                     );
                 }
@@ -639,15 +665,22 @@ where
                 // Touch every query that a cache could serve stale.
                 let _ = observe(&k, set);
                 for s in ids() {
-                    let _ = (k.positive_power(s, s), k.closure(s));
+                    let _ = (k.positive_power(s.clone(), s.clone()), k.closure(s));
                 }
             }
             assert_eq!(observe(&k, set), expected);
             for s in ids() {
                 for x in ids() {
-                    assert_eq!(k.positive_power(s, x), fresh.positive_power(s, x));
+                    assert_eq!(
+                        k.positive_power(s.clone(), x.clone()),
+                        fresh.positive_power(s.clone(), x)
+                    );
                 }
-                assert_eq!(k.closure(s), fresh.closure(s), "closure({s})");
+                assert_eq!(
+                    k.closure(s.clone()),
+                    fresh.closure(s.clone()),
+                    "closure({s})"
+                );
             }
         });
 }

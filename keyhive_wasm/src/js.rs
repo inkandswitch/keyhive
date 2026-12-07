@@ -28,6 +28,7 @@ pub mod identifier;
 pub mod import_prekey_secrets_error;
 pub mod individual;
 pub mod individual_id;
+pub mod ingested;
 pub mod keyhive;
 pub mod keyline_storage_error;
 pub mod membered_id;
@@ -47,5 +48,6 @@ pub mod signing_error;
 pub mod stats;
 pub mod summary;
 pub mod symmetric;
+pub mod webcrypto;
 
 pub(crate) mod base64;

@@ -24,10 +24,8 @@ keyline_memory = { workspace = true, features = ["std"], optional = true }
 # Crypto
 blake3 = { workspace = true, features = ["std"] }
 chacha20poly1305 = { workspace = true }
-ed25519-dalek = { workspace = true, features = ["fast", "rand_core", "zeroize"] }
 rand = { workspace = true, features = ["sys_rng", "thread_rng"] }
 signature = { workspace = true }
-x25519-dalek = { workspace = true }
 zeroize = { workspace = true }
 
 # Error Handling
@@ -80,6 +78,11 @@ test_utils = ["beekem/test_utils", "dep:keyline_memory", "proptest", "proptest-d
 
 [[bench]]
 name = "bench_cgka"
+harness = false
+required-features = ["test_utils"]
+
+[[bench]]
+name = "bench_cgka_kem_sizes"
 harness = false
 required-features = ["test_utils"]
 

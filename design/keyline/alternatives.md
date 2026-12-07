@@ -184,7 +184,7 @@ _Reopen if._ A caller needs several answers from exactly one version. Batched qu
 
 ### Signature verification inside `insert`
 
-_Proposal._ `Keyline::insert` verifies the Ed25519 signature and rejects bad certificates.
+_Proposal._ `Keyline::insert` verifies the signature and rejects bad certificates.
 
 _Rejected because._ Verification is `Signed::verify`'s job. `insert` takes a `VerifiedCertificate`, built only from `Verified` witnesses whose only public constructor is `Signed::verify`, so every backend gets verification for free and none can skip it. Decided in [implementation, `Verified<T>`](implementation.md#signedt-and-verifiedt).
 

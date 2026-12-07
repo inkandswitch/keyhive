@@ -77,9 +77,10 @@ test.describe("Signed", async () => {
       async (input) => {
         const { Signer, SignedBytes } = window.keyhive;
         const key = await Signer.generate();
-        const frame = (await key.trySign(new Uint8Array(input.toSign))).toBytes();
-        // The payload sits just before the 64-byte signature.
-        frame[frame.length - 65] ^= 1;
+        const signed = await key.trySign(new Uint8Array(input.toSign));
+        const frame = signed.toBytes();
+        // The payload sits just before the composite signature.
+        frame[frame.length - signed.signature.length - 1] ^= 1;
         return { verified: SignedBytes.fromBytes(frame).verify() };
       },
       { toSign },

@@ -9,8 +9,8 @@ use keyhive_codec::{
 };
 use keyhive_crypto::{
     digest::Digest,
-    identifier::Identifier,
     signable::{Kind, Kinded},
+    verifying_key::VerifyingKey,
 };
 
 /// An edge in the authority graph.
@@ -35,16 +35,16 @@ use keyhive_crypto::{
 /// it. Absent means first issuance. When several revocations name the same
 /// delegation, any of them serves. For why it names a revocation, and why not
 /// a random nonce, see `design/keyline/alternatives.md`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Delegation {
     /// The key the delegation is issued to.
-    pub audience: Identifier,
+    pub audience: VerifyingKey,
 
     /// Scope: which subject's routes this edge may participate in. A role key
     /// here is membership in that role. A delegation the subject itself signs
     /// is a root edge: the subject grounding its own authority, which the evaluator treats like any other
     /// edge because every subject stands at `Admin` over itself by axiom.
-    pub subject: Identifier,
+    pub subject: VerifyingKey,
 
     /// Requested level; clamped by the issuer's own level, never raised.
     pub power: Power,
@@ -56,7 +56,7 @@ pub struct Delegation {
 impl Delegation {
     /// A first issuance: `audience` may exercise `power` over `subject`, with no
     /// `citation`. Whoever signs it is the issuer.
-    pub fn new(audience: Identifier, subject: Identifier, power: Power) -> Self {
+    pub fn new(audience: VerifyingKey, subject: VerifyingKey, power: Power) -> Self {
         Delegation {
             audience,
             subject,
@@ -83,7 +83,7 @@ impl Kinded for Delegation {
 // Placeholder until the bespoke codec lands; see design/keyline/implementation.md.
 
 /// Encoded length without `citation`.
-const BASE_LEN: usize = Identifier::LEN * 2 + 1 + 1;
+const BASE_LEN: usize = VerifyingKey::LEN * 2 + 1 + 1;
 
 /// Encoded length with `citation`.
 const CITATION_LEN: usize = BASE_LEN + Digest::<RevocationId>::LEN;
@@ -112,9 +112,9 @@ impl Decode for Delegation {
             return Err(DecodeError::UnexpectedEnd);
         }
 
-        let (ids, rest) = bytes.split_at(Identifier::LEN * 2);
-        let audience = Identifier::decode_field(&ids[..Identifier::LEN], "audience")?;
-        let subject = Identifier::decode_field(&ids[Identifier::LEN..], "subject")?;
+        let (ids, rest) = bytes.split_at(VerifyingKey::LEN * 2);
+        let audience = VerifyingKey::decode(&ids[..VerifyingKey::LEN])?;
+        let subject = VerifyingKey::decode(&ids[VerifyingKey::LEN..])?;
         let power = Power::decode(&rest[..1])?;
 
         let citation = match rest[1] {
@@ -168,10 +168,10 @@ mod tests {
     #[test]
     fn citation_changes_hash_and_nothing_else() {
         let d = Delegation::new(id(2), id(3), Power::Edit);
-        let r = d.reissue(Digest::from([9u8; 32]));
+        let r = d.clone().reissue(Digest::from([9u8; 32]));
         assert_eq!(
-            (r.audience, r.subject, r.power),
-            (d.audience, d.subject, d.power)
+            (&r.audience, &r.subject, r.power),
+            (&d.audience, &d.subject, d.power)
         );
         assert_ne!(
             Digest::of(&id(1), &d.encode()),
@@ -248,13 +248,16 @@ mod tests {
         let d = Delegation::new(id(2), id(3), Power::Edit);
         assert_eq!(
             hex(d.encode().as_bytes()),
-            "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\
-             ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1\
-             4500"
+            alloc::format!("{}{}4500", hex(id(2).as_bytes()), hex(id(3).as_bytes()))
+        );
+        assert_eq!(
+            hex(&id(2).as_bytes()[..32]),
+            "8d7a1aaa9314266b107e8d1d9c053f78e094a9868b21a2bc9c6e26ea1a32cbc7",
+            "composite key generation from the seed [2; 32]"
         );
         assert_eq!(
             hex(Digest::of(&id(1), &d.encode()).as_slice()),
-            "e1ee04162147ce5f19a3c1635496c7eb22cd9b4ef9430b266973ad6535416145"
+            "e97d3d72519bbbd98c022f4ec75b4e2822e45d9331bbc848ed7150bcd47c5f05"
         );
     }
 }

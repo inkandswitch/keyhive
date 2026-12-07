@@ -23,7 +23,7 @@ fn per_agent_calls(bencher: Bencher, n_peers: usize) {
                 std::hint::black_box(
                     scenario
                         .keyhive
-                        .reachable_prekey_ops_for_agent(*agent_id)
+                        .reachable_prekey_ops_for_agent(agent_id.clone())
                         .await
                         .expect("selects events"),
                 );

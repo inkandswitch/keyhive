@@ -1,6 +1,6 @@
 use super::{identifier::JsIdentifier, power::JsPower, signed_delegation::JsSignedDelegation};
 use dupe::Dupe;
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 use keyline::power::Power;
 use wasm_bindgen::prelude::*;
 
@@ -9,7 +9,7 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 #[derive(Debug, Clone)]
 pub struct Capability {
-    pub(crate) who: Identifier,
+    pub(crate) who: VerifyingKey,
     pub(crate) can: Power,
     pub(crate) proof: JsSignedDelegation,
 }
@@ -18,7 +18,7 @@ pub struct Capability {
 impl Capability {
     #[wasm_bindgen(getter)]
     pub fn who(&self) -> JsIdentifier {
-        JsIdentifier(self.who)
+        JsIdentifier(self.who.dupe())
     }
 
     #[wasm_bindgen(getter)]

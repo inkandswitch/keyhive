@@ -57,11 +57,11 @@ use keyhive_codec::{
 use keyhive_crypto::{
     context::Context,
     digest::Digest,
-    identifier::Identifier,
     secret::{write_secret, Sink},
     signable::{Kind, Kinded, TAG},
     siv::{nonces_match, synthetic_nonce},
     symmetric_key::SymmetricKey,
+    verifying_key::VerifyingKey,
 };
 use tracing::instrument;
 use zeroize::Zeroizing;
@@ -121,7 +121,7 @@ impl<T, Cr: ContentRef> EncryptedContent<T, Cr> {
     #[instrument(skip_all)]
     pub fn encrypt(
         key: &SymmetricKey,
-        doc_id: Identifier,
+        doc_id: VerifyingKey,
         content_ref: Cr,
         pred_refs: Digest<PredecessorRefs<Cr>>,
         group_secret_hash: Digest<GroupSecret>,
@@ -174,7 +174,7 @@ impl<T, Cr: ContentRef> EncryptedContent<T, Cr> {
     pub(crate) fn try_decrypt(
         &self,
         key: &SymmetricKey,
-        doc_id: Identifier,
+        doc_id: VerifyingKey,
     ) -> Result<Zeroizing<Vec<u8>>, ContentDecryptError> {
         let keys = ChunkKeys::new(key, doc_id, &self.header());
         // Never grows: the plaintext is shorter than the chunks.
@@ -277,7 +277,7 @@ impl<'a, T, Cr: ContentRef + arbitrary::Arbitrary<'a>> arbitrary::Arbitrary<'a>
 {
     fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
         let key = SymmetricKey::from(<[u8; 32]>::arbitrary(u)?);
-        let doc_id = Identifier::arbitrary(u)?;
+        let doc_id = VerifyingKey::arbitrary(u)?;
         let fill = u8::arbitrary(u)?;
         let plaintext = match u8::arbitrary(u)? % 3 {
             0 => Vec::<u8>::arbitrary(u)?,
@@ -356,7 +356,7 @@ struct ChunkKeys {
 }
 
 impl ChunkKeys {
-    fn new(key: &SymmetricKey, doc_id: Identifier, header: &[u8]) -> Self {
+    fn new(key: &SymmetricKey, doc_id: VerifyingKey, header: &[u8]) -> Self {
         let mut hasher = Context::CONTENT_HEADER.hasher();
         hasher.update(doc_id.as_bytes());
         hasher.update(header);
@@ -480,12 +480,12 @@ fn chunk_count(len: usize) -> Option<usize> {
 mod tests {
     use super::*;
     use alloc::vec;
-    use ed25519_dalek::SigningKey;
+    use keyhive_crypto::signer::SigningKey;
 
     type Content = EncryptedContent<Vec<u8>, [u8; 32]>;
 
-    fn doc(n: u8) -> Identifier {
-        Identifier::from(&SigningKey::from_bytes(&[n; 32]))
+    fn doc(n: u8) -> VerifyingKey {
+        VerifyingKey::from(&SigningKey::from_seed(&[n; 32]))
     }
 
     fn key(n: u8) -> SymmetricKey {
@@ -725,10 +725,10 @@ mod tests {
         bolero::check!()
             .with_arbitrary::<(Vec<u8>, [u8; 32], [u8; 32])>()
             .for_each(|(plaintext, content_ref, doc_seed)| {
-                let doc = Identifier::from(&SigningKey::from_bytes(doc_seed));
+                let doc = VerifyingKey::from(&SigningKey::from_seed(doc_seed));
                 let content: Content = EncryptedContent::encrypt(
                     &key(1),
-                    doc,
+                    doc.clone(),
                     *content_ref,
                     PredecessorRefs::digest(&[]),
                     [4; 32].into(),
@@ -770,7 +770,7 @@ mod tests {
         let content = encrypt(b"keyhive");
         assert_eq!(
             blake3::hash(content.encode().as_bytes()).to_hex().as_str(),
-            "1490e23b1965731687859d2eadea14cdebe0ce4edf330cd7ae0150cbf5d12a64"
+            "006fe21bbf035c9947818a30f27a37295cbb5fe1cc1bcce1ec2a5c7d8555de07"
         );
         assert_eq!(
             PredecessorRefs::digest(&[[3u8; 32]]).raw.to_hex().as_str(),

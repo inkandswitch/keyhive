@@ -3,7 +3,7 @@ use crate::principal::individual::{
     op::{KeyOp, SignedKeyOp},
     IndividualState,
 };
-use ed25519_dalek::{Signature, VerifyingKey};
+use dupe::Dupe;
 use keyhive_codec::{
     error::DecodeError,
     traits::{Decode, Encode},
@@ -11,8 +11,10 @@ use keyhive_codec::{
 use keyhive_crypto::{
     hex::{self, ToHexString},
     share_key::ShareKey,
+    signature::Signature,
     verifiable::Verifiable,
     verified::VerifyError,
+    verifying_key::VerifyingKey,
 };
 use std::fmt;
 use thiserror::Error;
@@ -78,7 +80,7 @@ impl From<ContactCard> for KeyOp {
 
 impl From<&ContactCard> for IndividualState {
     fn from(contact_card: &ContactCard) -> IndividualState {
-        IndividualState::new(contact_card.0.clone())
+        IndividualState::new(contact_card.0.dupe())
     }
 }
 

@@ -17,7 +17,7 @@ use keyhive_codec::{
     error::DecodeError,
     traits::{Decode, Encode},
 };
-use keyhive_crypto::{digest::Digest, identifier::Identifier, symmetric_key::SymmetricKey};
+use keyhive_crypto::{digest::Digest, symmetric_key::SymmetricKey, verifying_key::VerifyingKey};
 use std::{
     boxed::Box,
     collections::{HashMap, HashSet},
@@ -98,7 +98,7 @@ pub trait CiphertextStoreExt<F: FutureForm, Cr: ContentRef, T>: CiphertextStore<
     /// itself is still read.
     fn try_causal_decrypt<'a>(
         &'a self,
-        doc_id: Identifier,
+        doc_id: VerifyingKey,
         to_decrypt: &'a mut Vec<(Arc<EncryptedContent<T, Cr>>, SymmetricKey)>,
     ) -> F::Future<'a, Result<CausalDecryptionState<Cr, T>, CausalDecryptionError<F, Cr, T, Self>>>
     where
@@ -123,7 +123,7 @@ pub trait CiphertextStoreExt<F: FutureForm, Cr: ContentRef, T>: CiphertextStore<
     /// it, and that ancestor's key is not kept.
     fn try_causal_decrypt_from_keys<'a>(
         &'a self,
-        doc_id: Identifier,
+        doc_id: VerifyingKey,
         start: &'a [(Cr, SymmetricKey)],
     ) -> F::Future<'a, Result<CausalDecryptionState<Cr, T>, CausalDecryptionError<F, Cr, T, Self>>>
     where
@@ -144,7 +144,7 @@ impl<F: FutureForm, Cr: ContentRef, T, S: CiphertextStore<F, Cr, T>> CiphertextS
 {
     fn try_causal_decrypt<'a>(
         &'a self,
-        doc_id: Identifier,
+        doc_id: VerifyingKey,
         to_decrypt: &'a mut Vec<(Arc<EncryptedContent<T, Cr>>, SymmetricKey)>,
     ) -> F::Future<'a, Result<CausalDecryptionState<Cr, T>, CausalDecryptionError<F, Cr, T, Self>>>
     where
@@ -162,7 +162,8 @@ impl<F: FutureForm, Cr: ContentRef, T, S: CiphertextStore<F, Cr, T>> CiphertextS
 
                 let content_ref = ciphertext.content_ref.clone();
 
-                let opened = match Envelope::<Cr, Vec<u8>>::open(&ciphertext, &key, doc_id) {
+                let opened = match Envelope::<Cr, Vec<u8>>::open(&ciphertext, &key, doc_id.clone())
+                {
                     Ok((envelope, opened_by)) => T::decode(&envelope.plaintext)
                         .map(|plaintext| (plaintext, envelope.ancestors, opened_by))
                         .map_err(ErrorReason::DeserializationFailed),
@@ -215,7 +216,7 @@ impl<F: FutureForm, Cr: ContentRef, T, S: CiphertextStore<F, Cr, T>> CiphertextS
 
     fn try_causal_decrypt_from_keys<'a>(
         &'a self,
-        doc_id: Identifier,
+        doc_id: VerifyingKey,
         start: &'a [(Cr, SymmetricKey)],
     ) -> F::Future<'a, Result<CausalDecryptionState<Cr, T>, CausalDecryptionError<F, Cr, T, Self>>>
     where
@@ -414,7 +415,6 @@ mod tests {
     use super::*;
     use crate::{application_secret::GroupSecret, encrypted::PredecessorRefs, padding::PaddedBody};
     use alloc::collections::BTreeMap;
-    use ed25519_dalek::SigningKey;
     use keyhive_crypto::share_key::ShareSecretKey;
     use rand::{rand_core::UnwrapErr, rngs::SysRng};
     use std::{
@@ -436,7 +436,7 @@ mod tests {
         cref: [u8; 32],
         group_secret_origin_hash: Digest<GroupSecretOrigin>,
         ancestors: BTreeMap<[u8; 32], SymmetricKey>,
-        doc_id: Identifier,
+        doc_id: VerifyingKey,
         csprng: &mut UnwrapErr<SysRng>,
     ) -> (Arc<EncryptedContent<String, [u8; 32]>>, SymmetricKey) {
         let group_secret: GroupSecret = ShareSecretKey::generate(csprng).into();
@@ -461,7 +461,7 @@ mod tests {
         cref: [u8; 32],
         group_secret_hash: Digest<GroupSecret>,
         group_secret_origin_hash: Digest<GroupSecretOrigin>,
-        doc_id: Identifier,
+        doc_id: VerifyingKey,
         csprng: &mut UnwrapErr<SysRng>,
     ) -> (Arc<EncryptedContent<String, [u8; 32]>>, SymmetricKey) {
         let key = SymmetricKey::generate(csprng);
@@ -481,7 +481,7 @@ mod tests {
     #[tokio::test]
     async fn removing_a_ciphertext_returns_it_and_forgets_it() -> TestResult {
         let mut csprng = UnwrapErr(SysRng);
-        let doc_id = Identifier::from(&SigningKey::generate(&mut csprng));
+        let doc_id = VerifyingKey::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng));
         let origin: Digest<GroupSecretOrigin> = [9u8; 32].into();
         let (one, _) = setup(
             "one".to_string(),
@@ -509,7 +509,7 @@ mod tests {
         test_utils::init_logging();
 
         let mut csprng = UnwrapErr(SysRng);
-        let doc_id = Identifier::from(&SigningKey::generate(&mut csprng));
+        let doc_id = VerifyingKey::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng));
         let group_secret_origin_hash: Digest<GroupSecretOrigin> = Digest {
             raw: blake3::hash(b"PcsOp"),
             _phantom: PhantomData,
@@ -523,7 +523,7 @@ mod tests {
             one_ref,
             group_secret_origin_hash,
             BTreeMap::new(),
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
 
@@ -551,7 +551,7 @@ mod tests {
     #[tokio::test]
     async fn a_wrong_ancestor_key_in_an_envelope_does_not_decrypt_the_ancestor() -> TestResult {
         let mut csprng = UnwrapErr(SysRng);
-        let doc_id = Identifier::from(&SigningKey::generate(&mut csprng));
+        let doc_id = VerifyingKey::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng));
         let origin: Digest<GroupSecretOrigin> = [9u8; 32].into();
         let (one_ref, two_ref) = ([0u8; 32], [1u8; 32]);
         let wrong_key = SymmetricKey::generate(&mut csprng);
@@ -561,7 +561,7 @@ mod tests {
             one_ref,
             origin,
             BTreeMap::new(),
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
         let (two, two_key) = setup(
@@ -569,7 +569,7 @@ mod tests {
             two_ref,
             origin,
             BTreeMap::from_iter([(one_ref, wrong_key.clone())]),
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
         let store = MemoryCiphertextStore::<[u8; 32], String>::new();
@@ -597,7 +597,7 @@ mod tests {
     #[tokio::test]
     async fn a_causal_decrypt_from_known_keys_reads_each_start_or_reports_why_not() -> TestResult {
         let mut csprng = UnwrapErr(SysRng);
-        let doc_id = Identifier::from(&SigningKey::generate(&mut csprng));
+        let doc_id = VerifyingKey::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng));
         let origin: Digest<GroupSecretOrigin> = [9u8; 32].into();
         let (parent_ref, read_ref, absent_ref, refused_ref) =
             ([0u8; 32], [1u8; 32], [2u8; 32], [3u8; 32]);
@@ -611,7 +611,7 @@ mod tests {
             read_ref,
             origin,
             BTreeMap::from_iter([(parent_ref, parent_key.clone())]),
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
         let (refused, _) = setup(
@@ -619,7 +619,7 @@ mod tests {
             refused_ref,
             origin,
             BTreeMap::new(),
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
         let store = MemoryCiphertextStore::<[u8; 32], String>::new();
@@ -657,7 +657,7 @@ mod tests {
     #[tokio::test]
     async fn a_malformed_body_is_reported_as_malformed() -> TestResult {
         let mut csprng = UnwrapErr(SysRng);
-        let doc_id = Identifier::from(&SigningKey::generate(&mut csprng));
+        let doc_id = VerifyingKey::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng));
         let group_secret: GroupSecret = ShareSecretKey::generate(&mut csprng).into();
         let origin: Digest<GroupSecretOrigin> = [9u8; 32].into();
         let (unpadded_ref, not_envelope_ref) = ([0u8; 32], [1u8; 32]);
@@ -670,7 +670,7 @@ mod tests {
             unpadded_ref,
             group_secret.digest(),
             origin,
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
         // A count of one ancestor, with no ancestor after it.
@@ -679,7 +679,7 @@ mod tests {
             not_envelope_ref,
             group_secret.digest(),
             origin,
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
         let store = MemoryCiphertextStore::<[u8; 32], String>::new();
@@ -713,13 +713,13 @@ mod tests {
     #[tokio::test]
     async fn a_causal_decrypt_from_known_keys_that_reads_every_start_is_ok() -> TestResult {
         let mut csprng = UnwrapErr(SysRng);
-        let doc_id = Identifier::from(&SigningKey::generate(&mut csprng));
+        let doc_id = VerifyingKey::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng));
         let (only, only_key) = setup(
             "only".to_string(),
             [0u8; 32],
             [9u8; 32].into(),
             BTreeMap::new(),
-            doc_id,
+            doc_id.clone(),
             &mut csprng,
         );
         let store = MemoryCiphertextStore::<[u8; 32], String>::new();
@@ -789,7 +789,7 @@ mod tests {
     async fn an_ancestor_that_cannot_be_fetched_is_kept_for_a_retry_and_its_block_read_once(
     ) -> TestResult {
         let mut csprng = UnwrapErr(SysRng);
-        let doc_id = Identifier::from(&SigningKey::generate(&mut csprng));
+        let doc_id = VerifyingKey::from(&keyhive_crypto::signer::generate_signing_key(&mut csprng));
         let (block_ref, unavailable_ref) = ([0u8; 32], [1u8; 32]);
         let key = SymmetricKey::generate(&mut csprng);
         let group_secret: GroupSecret = ShareSecretKey::generate(&mut csprng).into();
@@ -803,7 +803,7 @@ mod tests {
         let block = Arc::new(
             EncryptedContent::<String, [u8; 32]>::encrypt(
                 &key,
-                doc_id,
+                doc_id.clone(),
                 block_ref,
                 PredecessorRefs::digest(&[]),
                 group_secret.digest(),

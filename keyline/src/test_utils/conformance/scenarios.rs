@@ -27,10 +27,10 @@ pub fn standard<C: Backend>() -> (Harness<C>, Issued<Delegation>, Issued<Delegat
     let g = build([
         d(DOC, OWNERS, DOC, Power::Admin).into(),
         d(OWNERS, BOB, OWNERS, Power::Admin).into(),
-        carol_owner.into(),
+        carol_owner.clone().into(),
         d(MEMBERS, OWNERS, MEMBERS, Power::Admin).into(),
         d(BOB, MEMBERS, DOC, Power::Edit).into(),
-        alice_member.into(),
+        alice_member.clone().into(),
     ]);
     (g, carol_owner, alice_member)
 }
@@ -57,7 +57,10 @@ pub fn attenuation_and_widest_path<C: Backend>() {
 
 pub fn ungrounded_edges_are_dead<C: Backend>() {
     let stray = d(ALICE, BOB, DOC, Power::Admin);
-    let g: Harness<C> = build([stray.into(), d(BOB, CAROL, DOC, Power::Admin).into()]);
+    let g: Harness<C> = build([
+        stray.clone().into(),
+        d(BOB, CAROL, DOC, Power::Admin).into(),
+    ]);
     assert!(!g.is_live(&stray.digest()));
     assert!(g.members(id(DOC)).is_empty());
 
@@ -104,7 +107,7 @@ pub fn issuer_revocation_is_total<C: Backend>() {
     let dan_delegation = d(DAN, ALICE, DOC, Power::Read);
     let (mut g, _, _) = standard::<C>();
     g.insert(assume_verified(d(DOC, DAN, DOC, Power::Read)));
-    g.insert(assume_verified(dan_delegation));
+    g.insert(assume_verified(dan_delegation.clone()));
     assert!(g.is_live(&dan_delegation.digest()));
 
     g.insert(assume_verified(r(DAN, &dan_delegation)));
@@ -123,7 +126,7 @@ pub fn audience_revocation_without_admin_reach_is_total<C: Backend>() {
         d(OWNERS, CAROL, OWNERS, Power::Admin).into(),
         d(MEMBERS, OWNERS, MEMBERS, Power::Admin).into(),
         d(CAROL, MEMBERS, DOC, Power::Edit).into(),
-        alice_reader.into(),
+        alice_reader.clone().into(),
     ]);
     assert_eq!(power(&g, DOC, ALICE), Some(Power::Read));
 
@@ -146,7 +149,7 @@ pub fn admin_reach_covers_a_transited_node<C: Backend>() {
         d(OWNERS, CAROL, OWNERS, Power::Admin).into(),
         d(MEMBERS, OWNERS, MEMBERS, Power::Edit).into(),
         d(BOB, MEMBERS, DOC, Power::Edit).into(),
-        alice_member.into(),
+        alice_member.clone().into(),
     ]);
     assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
     assert_eq!(power(&g, MEMBERS, BOB), Some(Power::Edit));
@@ -171,7 +174,7 @@ pub fn non_admin_revocation_is_confined_to_own_node<C: Backend>() {
         d(MODS, DAN, MODS, Power::Edit).into(),
         d(DAN, EVE, MODS, Power::Edit).into(),
         d(MODS, EVE, MODS, Power::Read).into(),
-        h.into(),
+        h.clone().into(),
     ]);
     assert_eq!(power(&g, DOC, FRANK), Some(Power::Edit));
 
@@ -190,7 +193,7 @@ pub fn ex_admin_reach_is_frozen<C: Backend>() {
     assert_eq!(power(&g, DOC, ALICE), None);
 
     let bob_sponsors = d(BOB, ALICE, MEMBERS, Power::Admin);
-    g.insert(assume_verified(bob_sponsors));
+    g.insert(assume_verified(bob_sponsors.clone()));
     assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
     g.insert(assume_verified(r(CAROL, &bob_sponsors)));
     assert_eq!(power(&g, DOC, ALICE), None);
@@ -230,12 +233,12 @@ pub fn edit_rooted_root_edge_is_irrevocable<C: Backend>() {
     let root = d(DOC, OWNERS, DOC, Power::Edit);
     let alice_member = d(CAROL, ALICE, MEMBERS, Power::Admin);
     let mut g: Harness<C> = build([
-        root.into(),
+        root.clone().into(),
         d(OWNERS, BOB, OWNERS, Power::Admin).into(),
         d(OWNERS, CAROL, OWNERS, Power::Admin).into(),
         d(MEMBERS, OWNERS, MEMBERS, Power::Admin).into(),
         d(BOB, MEMBERS, DOC, Power::Edit).into(),
-        alice_member.into(),
+        alice_member.clone().into(),
     ]);
     assert_eq!(power(&g, DOC, BOB), Some(Power::Edit));
     assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
@@ -262,7 +265,7 @@ pub fn senior_role_admin_revokes_inside_junior_role<C: Backend>() {
         d(MEMBERS, DAN, MEMBERS, Power::Admin).into(),
         d(DAN, OWNERS, MEMBERS, Power::Admin).into(),
         d(BOB, MEMBERS, DOC, Power::Edit).into(),
-        alice_member.into(),
+        alice_member.clone().into(),
     ]);
     assert_eq!(power(&g, MEMBERS, BOB), Some(Power::Admin));
     assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
@@ -285,9 +288,9 @@ pub fn supply_is_daisy_chained<C: Backend>() {
         d(OWNERS, BOB, OWNERS, Power::Admin).into(),
         d(BOB, MODS, DOC, Power::Admin).into(),
         d(MODS, DAN, MODS, Power::Admin).into(),
-        supply.into(),
+        supply.clone().into(),
         d(MEMBERS, CAROL, MEMBERS, Power::Admin).into(),
-        alice_member.into(),
+        alice_member.clone().into(),
     ]);
     assert_eq!(power(&g, DOC, DAN), Some(Power::Admin));
     assert_eq!(power(&g, DOC, MEMBERS), Some(Power::Edit));
@@ -319,7 +322,7 @@ pub fn covered_edges_are_clamped_not_just_gated<C: Backend>() {
         d(MODS, DAN, MODS, Power::Admin).into(),
         d(DAN, EVE, MODS, Power::Admin).into(),
         d(OWNERS, EVE, DOC, Power::Read).into(),
-        h.into(),
+        h.clone().into(),
     ]);
     assert_eq!(power(&g, DOC, EVE), Some(Power::Edit));
     assert_eq!(power(&g, DOC, FRANK), Some(Power::Edit));
@@ -354,9 +357,9 @@ pub fn mutually_covered_edges_cannot_lift_each_other<C: Backend>() {
         d(MODS, EVE, MODS, Power::Admin).into(),
         d(DOC, MODS_B, DOC, Power::Edit).into(),
         d(MODS_B, FRANK, MODS_B, Power::Admin).into(),
-        h1.into(),
-        h2.into(),
-        h3.into(),
+        h1.clone().into(),
+        h2.clone().into(),
+        h3.clone().into(),
         r(MODS, &h1).into(),
         r(MODS_B, &h2).into(),
         r(MODS_B, &h3).into(),
@@ -378,7 +381,7 @@ pub fn revocation_may_arrive_before_its_target<C: Backend>() {
         d(MEMBERS, OWNERS, MEMBERS, Power::Admin),
         d(BOB, MEMBERS, DOC, Power::Edit),
         d(OWNERS, BOB, OWNERS, Power::Admin),
-        alice_member,
+        alice_member.clone(),
     ] {
         early.insert(assume_verified(c));
     }
@@ -391,13 +394,13 @@ pub fn revocation_may_arrive_before_its_target<C: Backend>() {
 pub fn insert_is_idempotent_and_reports_duplicates<C: Backend>() {
     let (mut g, _, alice_member) = standard::<C>();
     let before = g.digest();
-    assert!(!g.insert(assume_verified(alice_member)));
+    assert!(!g.insert(assume_verified(alice_member.clone())));
     assert_eq!(g.digest(), before);
 
     let revocation: Issued<Revocation<C::Watermark>> = r(CAROL, &alice_member);
     let revocation_digest = revocation.digest();
     g.insert(assume_verified(revocation));
-    assert!(!g.insert(assume_verified(alice_member)));
+    assert!(!g.insert(assume_verified(alice_member.clone())));
     assert!(g
         .revocations_of(&alice_member.digest())
         .into_iter()
@@ -408,11 +411,11 @@ pub fn reissue_with_citation_heals<C: Backend>() {
     let (mut g, _, alice_member) = standard::<C>();
     // Alice sponsors Eve, so the heal has something downstream to revive.
     let eve_member = d(ALICE, EVE, MEMBERS, Power::Edit);
-    g.insert(assume_verified(eve_member));
+    g.insert(assume_verified(eve_member.clone()));
     assert_eq!(power(&g, DOC, EVE), Some(Power::Edit));
 
     let revocation: Issued<Revocation<C::Watermark>> = r(CAROL, &alice_member);
-    let healed = alice_member.reissue(revocation.digest());
+    let healed = alice_member.clone().reissue(revocation.digest());
     g.insert(assume_verified(revocation));
     assert_eq!(power(&g, DOC, ALICE), None);
     // Eve dies implicitly: nothing named her certificate.
@@ -420,7 +423,7 @@ pub fn reissue_with_citation_heals<C: Backend>() {
     assert_eq!(power(&g, DOC, EVE), None);
 
     assert_ne!(healed.digest(), alice_member.digest());
-    assert!(g.insert(assume_verified(healed)));
+    assert!(g.insert(assume_verified(healed.clone())));
     assert!(g.is_live(&healed.digest()));
     assert!(!g.is_live(&alice_member.digest()));
     assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
@@ -440,9 +443,9 @@ pub fn rotation_escapes_frozen_reach<C: Backend>() {
     let mut g: Harness<C> = build([
         d(DOC, OWNERS, DOC, Power::Admin).into(),
         d(OWNERS, BOB, OWNERS, Power::Admin).into(),
-        supply.into(),
+        supply.clone().into(),
         d(MEMBERS, DAN, MEMBERS, Power::Admin).into(),
-        alice_member.into(),
+        alice_member.clone().into(),
     ]);
     assert_eq!(power(&g, MEMBERS, DAN), Some(Power::Admin));
     assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
@@ -459,8 +462,8 @@ pub fn rotation_escapes_frozen_reach<C: Backend>() {
     let new_supply = d(BOB, MODS, DOC, Power::Edit);
     for c in [
         d(MODS, BOB, MODS, Power::Admin),
-        new_supply,
-        alice_successor,
+        new_supply.clone(),
+        alice_successor.clone(),
     ] {
         g.insert(assume_verified(c));
     }
@@ -534,8 +537,8 @@ pub fn gift_cert_attack_follows_liveness<C: Backend>() {
             d(DOC, OWNERS, DOC, Power::Admin).into(),
             d(OWNERS, BOB, OWNERS, Power::Admin).into(),
             d(BOB, ALICE, DOC, Power::Read).into(),
-            eve_member.into(),
-            supply.into(),
+            eve_member.clone().into(),
+            supply.clone().into(),
         ]);
         for i in 0..RUNGS {
             g.insert(assume_verified(d(rung(i), EVE, rung(i), Power::Admin)));
@@ -549,7 +552,7 @@ pub fn gift_cert_attack_follows_liveness<C: Backend>() {
         assert_eq!(power(&g, DOC, ALICE), Some(Power::Read));
 
         // The gift: one certificate, no acceptance step.
-        assert!(g.insert(assume_verified(gift)));
+        assert!(g.insert(assume_verified(gift.clone())));
         assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
 
         // Remove Eve: the ladder's standing over Doc rides her membership.
@@ -596,7 +599,7 @@ pub fn gift_cert_attack_follows_liveness<C: Backend>() {
     assert_eq!(power(&g, DOC, bottom), Some(Power::Edit));
 
     // An identical re-gift is the revoked certificate.
-    assert!(!g.insert(assume_verified(gift)));
+    assert!(!g.insert(assume_verified(gift.clone())));
     assert!(g
         .revocations_of(&gift.digest())
         .into_iter()
@@ -605,7 +608,7 @@ pub fn gift_cert_attack_follows_liveness<C: Backend>() {
 
     // A varied re-gift is a new hash and needs its own revocation.
     let regift = gift.reissue(alice_revocation_digest);
-    assert!(g.insert(assume_verified(regift)));
+    assert!(g.insert(assume_verified(regift.clone())));
     assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
     g.insert(assume_verified(r(ALICE, &regift)));
     assert_eq!(power(&g, DOC, ALICE), Some(Power::Read));
@@ -624,7 +627,7 @@ pub fn signed_certificates_agree_with_fixtures<C: Backend>() {
         carol_owner,
         d(MEMBERS, OWNERS, MEMBERS, Power::Admin),
         d(BOB, MEMBERS, DOC, Power::Edit),
-        alice_member,
+        alice_member.clone(),
     ] {
         assert!(real.insert(signed(c)));
     }
@@ -647,7 +650,7 @@ pub fn signed_certificates_agree_with_fixtures<C: Backend>() {
 /// duplicate.
 pub fn second_signature_is_the_same_certificate<C: Backend>() {
     let root = d(DOC, ALICE, DOC, Power::Admin);
-    let first = signed::<C::Watermark, _>(root);
+    let first = signed::<C::Watermark, _>(root.clone());
     let second = resigned::<C::Watermark, _>(root, 1);
     assert!(first != second, "different signatures");
     assert_eq!(first.id(), second.id());
@@ -667,7 +670,11 @@ pub fn root_role_duel_kills_creation_memberships_even_when_edit_rooted<C: Backen
     let root = d(DOC, OWNERS, DOC, Power::Edit);
     let alice_owner = d(OWNERS, ALICE, OWNERS, Power::Admin);
     let bob_owner = d(OWNERS, BOB, OWNERS, Power::Admin);
-    let mut g: Harness<C> = build([root.into(), alice_owner.into(), bob_owner.into()]);
+    let mut g: Harness<C> = build([
+        root.clone().into(),
+        alice_owner.clone().into(),
+        bob_owner.clone().into(),
+    ]);
     assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
 
     g.insert(assume_verified(r(ALICE, &bob_owner)));
@@ -715,7 +722,7 @@ pub fn steward_rotation_leaves_former_officers_nothing<C: Backend>() {
     let mut g: Harness<C> = build([
         d(DOC, STEWARD, DOC, Power::Edit).into(),
         d(OTHER_DOC, STEWARD, OTHER_DOC, Power::Edit).into(),
-        officers.into(),
+        officers.clone().into(),
         d(OFFICERS, ALICE, OFFICERS, Power::Admin).into(),
         d(OFFICERS, BOB, OFFICERS, Power::Admin).into(),
         d(ALICE, CAROL, DOC, Power::Admin).into(),
@@ -728,8 +735,8 @@ pub fn steward_rotation_leaves_former_officers_nothing<C: Backend>() {
     let successors = d(STEWARD, OFFICERS_B, STEWARD, Power::Edit);
     let bob_again = d(OFFICERS_B, BOB, OFFICERS_B, Power::Admin);
     g.insert(assume_verified(r(STEWARD, &officers)));
-    g.insert(assume_verified(successors));
-    g.insert(assume_verified(bob_again));
+    g.insert(assume_verified(successors.clone()));
+    g.insert(assume_verified(bob_again.clone()));
     assert_eq!(power(&g, DOC, ALICE), None);
     assert_eq!(power(&g, DOC, CAROL), None);
     assert_eq!(power(&g, OTHER_DOC, BOB), Some(Power::Edit));
@@ -754,7 +761,7 @@ pub fn role_admin_cannot_revoke_the_supply_into_the_role<C: Backend>() {
     let g: Harness<C> = build([
         d(DOC, OWNERS, DOC, Power::Admin).into(),
         d(OWNERS, BOB, OWNERS, Power::Admin).into(),
-        supply.into(),
+        supply.clone().into(),
         d(MEMBERS, CAROL, MEMBERS, Power::Admin).into(),
         r(CAROL, &supply).into(),
     ]);
@@ -778,7 +785,7 @@ pub fn revocations_of_one_delegation_cover_jointly<C: Backend>() {
             d(OWNERS, MEMBERS, DOC, Power::Edit).into(),
             d(MEMBERS, CAROL, MEMBERS, Power::Admin).into(),
             d(CAROL, EVE, MEMBERS, Power::Admin).into(),
-            h.into(),
+            h.clone().into(),
         ])
     };
 
@@ -813,10 +820,10 @@ pub fn pinned_delegation_answers_to_the_role<C: Backend>() {
             d(OWNERS, CAROL, OWNERS, Power::Admin).into(),
             d(MEMBERS, OWNERS, MEMBERS, Power::Admin).into(),
             d(BOB, MEMBERS, DOC, Power::Edit).into(),
-            alice_member.into(),
+            alice_member.clone().into(),
             d(BOB, ALICE, DOC, Power::Edit).into(),
             d(PIN, ALICE, PIN, Power::Admin).into(),
-            pinned.into(),
+            pinned.clone().into(),
             d(ALICE, EVE, PIN, Power::Edit).into(),
         ])
     };
@@ -845,9 +852,9 @@ pub fn caretaker_admin_severs_downstream_but_not_the_supply<C: Backend>() {
         d(OWNERS, BOB, OWNERS, Power::Admin).into(),
         d(MEMBERS, OWNERS, MEMBERS, Power::Admin).into(),
         d(BOB, MEMBERS, DOC, Power::Edit).into(),
-        supply.into(),
+        supply.clone().into(),
         d(CARETAKER, DAN, CARETAKER, Power::Admin).into(),
-        carol_roster.into(),
+        carol_roster.clone().into(),
     ]);
     assert_eq!(power(&g, DOC, CAROL), Some(Power::Edit));
     assert_eq!(power(&g, DOC, DAN), Some(Power::Edit));
@@ -870,7 +877,7 @@ pub fn closure_holds_what_a_document_needs<C: Backend>() {
     let revoked = revocation.digest();
     let unrelated = d(OTHER_DOC, DAN, OTHER_DOC, Power::Admin);
     g.insert(assume_verified(revocation));
-    g.insert(assume_verified(unrelated));
+    g.insert(assume_verified(unrelated.clone()));
 
     let closure: Vec<_> = g.closure(id(DOC)).iter().map(|c| c.id()).collect();
     assert_eq!(
@@ -892,7 +899,7 @@ pub fn closure_holds_what_a_document_needs<C: Backend>() {
 pub fn delegations_to_lists_dead_delegations_too<C: Backend>() {
     let (mut g, _, alice_member) = standard::<C>();
     let alice_reader = d(BOB, ALICE, MEMBERS, Power::Read);
-    g.insert(assume_verified(alice_reader));
+    g.insert(assume_verified(alice_reader.clone()));
     g.insert(assume_verified(r(CAROL, &alice_member)));
 
     let to_alice = g.delegations_to(id(MEMBERS), id(ALICE));
@@ -903,7 +910,7 @@ pub fn delegations_to_lists_dead_delegations_too<C: Backend>() {
     );
     assert_eq!(
         to_alice.get(&alice_member.digest()),
-        Some(&(alice_member.issuer, alice_member.payload))
+        Some(&(alice_member.issuer.clone(), alice_member.payload.clone()))
     );
     assert!(!g.is_live(&alice_member.digest()));
     assert!(g.is_live(&alice_reader.digest()));

@@ -45,8 +45,8 @@ impl JsPrincipal {
         JsIdentifier(self.inner.id())
     }
 
-    /// The whole identifier, as `Identifier.toString()` gives it: `0x` and 64
-    /// hex digits.
+    /// The whole verifying key, as the JS `Identifier.toString()` gives it:
+    /// `0x` and the key's 2049 bytes in hex.
     #[wasm_bindgen(js_name = toString)]
     pub fn to_js_string(&self) -> String {
         format!("{:#x}", self.inner.id())

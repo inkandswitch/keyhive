@@ -32,7 +32,7 @@ pub enum CgkaError {
     #[error("A path secret does not match its node's public key")]
     PathSecretMismatch,
 
-    #[error("Identifier not found")]
+    #[error("VerifyingKey not found")]
     IdentifierNotFound,
 
     #[error("Invalid operation")]
@@ -59,7 +59,7 @@ pub enum CgkaError {
     #[error("Operation was not received in causal order")]
     OutOfOrderOperation,
 
-    #[error("Owner Identifier not found")]
+    #[error("Owner VerifyingKey not found")]
     OwnerIdentifierNotFound,
 
     #[error("ShareKey not found")]

@@ -1,28 +1,24 @@
 use crate::principal::membered::id::MemberedId;
 use beekem::id::TreeId;
 use dupe::Dupe;
-use ed25519_dalek::{SigningKey, VerifyingKey};
-use keyhive_crypto::{
-    identifier::{Identifier, InvalidIdentifier},
-    verifiable::Verifiable,
-};
+use keyhive_crypto::{signer::SigningKey, verifiable::Verifiable, verifying_key::VerifyingKey};
 use std::fmt;
 
-#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(any(test, feature = "arbitrary"), derive(arbitrary::Arbitrary))]
-pub struct DocumentId(pub(crate) Identifier);
+pub struct DocumentId(pub(crate) VerifyingKey);
 
 impl DocumentId {
     #[cfg(any(feature = "test_utils", test))]
     pub fn generate<R: rand::CryptoRng>(csprng: &mut R) -> Self {
-        Self::from(&SigningKey::generate(csprng))
+        Self::from(&keyhive_crypto::signer::generate_signing_key(csprng))
     }
 
-    pub fn to_bytes(&self) -> [u8; 32] {
+    pub fn to_bytes(&self) -> [u8; VerifyingKey::LEN] {
         self.0.to_bytes()
     }
 
-    pub fn as_bytes(&self) -> &[u8; 32] {
+    pub fn as_bytes(&self) -> &[u8; VerifyingKey::LEN] {
         self.0.as_bytes()
     }
 
@@ -33,13 +29,13 @@ impl DocumentId {
 
 impl Dupe for DocumentId {}
 
-impl From<Identifier> for DocumentId {
-    fn from(id: Identifier) -> Self {
+impl From<VerifyingKey> for DocumentId {
+    fn from(id: VerifyingKey) -> Self {
         DocumentId(id)
     }
 }
 
-impl From<DocumentId> for Identifier {
+impl From<DocumentId> for VerifyingKey {
     fn from(id: DocumentId) -> Self {
         id.0
     }
@@ -47,15 +43,7 @@ impl From<DocumentId> for Identifier {
 
 impl From<&SigningKey> for DocumentId {
     fn from(key: &SigningKey) -> Self {
-        DocumentId(Identifier::from(key))
-    }
-}
-
-impl TryFrom<VerifyingKey> for DocumentId {
-    type Error = InvalidIdentifier;
-
-    fn try_from(key: VerifyingKey) -> Result<Self, InvalidIdentifier> {
-        Identifier::try_from(key).map(DocumentId)
+        DocumentId(VerifyingKey::from(key))
     }
 }
 
@@ -79,7 +67,7 @@ impl From<DocumentId> for TreeId {
 
 impl Verifiable for DocumentId {
     fn verifying_key(&self) -> VerifyingKey {
-        self.0.verifying_key()
+        self.0.dupe()
     }
 }
 
@@ -96,7 +84,7 @@ impl fmt::Display for DocumentId {
     }
 }
 
-/// Its identifier's 32 bytes.
+/// Its identifier's bytes.
 impl keyhive_codec::traits::Encode for DocumentId {
     fn encode_into(&self, out: &mut Vec<u8>) {
         self.0.encode_into(out);
@@ -111,7 +99,7 @@ impl keyhive_codec::traits::Decode for DocumentId {
 
 impl keyhive_codec::traits::StreamDecode for DocumentId {
     fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), keyhive_codec::error::DecodeError> {
-        let (id, rest) = Identifier::decode_next(bytes)?;
+        let (id, rest) = VerifyingKey::decode_next(bytes)?;
         Ok((DocumentId(id), rest))
     }
 }

@@ -1,6 +1,7 @@
 use super::{keyhive::InnerKeyhive, power::JsPower, principal::JsPrincipal};
+use dupe::Dupe;
 use keyhive_core::principal::individual::id::IndividualId;
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 use keyline::power::Power;
 use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
@@ -17,11 +18,11 @@ impl Membership {
     /// their power. A member whose prekeys have not arrived is left out.
     pub(crate) async fn individuals(
         keyhive: &InnerKeyhive,
-        members: BTreeMap<Identifier, Power>,
+        members: BTreeMap<VerifyingKey, Power>,
     ) -> Vec<Membership> {
         let mut memberships = Vec::new();
         for (id, can) in members {
-            if keyhive.has_individual(IndividualId(id)).await {
+            if keyhive.has_individual(IndividualId(id.dupe())).await {
                 let who = JsPrincipal::new(keyhive.get_principal(id)).await;
                 memberships.push(Membership { who, can });
             }

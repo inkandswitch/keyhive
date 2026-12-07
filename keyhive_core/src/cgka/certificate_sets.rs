@@ -147,7 +147,7 @@ impl CertificateSets {
         let Some(first) = heads.first() else {
             return Some(CitationSet::default());
         };
-        let doc = *cgka.op(first)?.payload().doc_id();
+        let doc = cgka.op(first)?.payload().doc_id().clone();
         let doc_sets = self.docs.entry(doc).or_default();
         let sets: Option<Vec<CitationSet>> = heads
             .iter()

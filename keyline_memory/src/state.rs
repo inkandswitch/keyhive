@@ -63,7 +63,7 @@ use alloc::{
     vec::Vec,
 };
 use core::fmt;
-use keyhive_crypto::{digest::Digest, identifier::Identifier, verified::Verified};
+use keyhive_crypto::{digest::Digest, verified::Verified, verifying_key::VerifyingKey};
 use keyline::{
     certificate::{Certificate, CertificateId, VerifiedCertificate},
     contract::{set_digest, CertificateSet, Version},
@@ -92,7 +92,7 @@ pub struct State<W> {
 
     /// `subject -> issuer -> edges about subject issued by issuer`: the
     /// adjacency the search walks, an index over `delegations`.
-    edges: Map<Identifier, Map<Identifier, Vec<Arc<Verified<Delegation>>>>>,
+    edges: Map<VerifyingKey, Map<VerifyingKey, Vec<Arc<Verified<Delegation>>>>>,
 
     /// Every revocation, verified, by digest.
     revocations: Map<Digest<RevocationId>, Arc<Verified<Revocation<W>>>>,
@@ -229,37 +229,37 @@ impl<W> State<W> {
     /// issuer.
     pub fn delegations_to(
         &self,
-        subject: Identifier,
-        audience: Identifier,
-    ) -> BTreeMap<Digest<Delegation>, (Identifier, Delegation)> {
+        subject: VerifyingKey,
+        audience: VerifyingKey,
+    ) -> BTreeMap<Digest<Delegation>, (VerifyingKey, Delegation)> {
         self.edges
             .get(&subject)
             .into_iter()
             .flat_map(Map::values)
             .flatten()
             .filter(|v| v.payload().audience == audience)
-            .map(|v| (v.digest(), (v.issuer(), *v.payload())))
+            .map(|v| (v.digest(), (v.issuer(), v.payload().clone())))
             .collect()
     }
 
     /// `audience`'s live level over `subject`.
     #[instrument(level = "trace", skip(self), fields(%subject, %audience))]
-    pub fn effective_power(&self, subject: Identifier, audience: Identifier) -> Option<Power> {
+    pub fn effective_power(&self, subject: VerifyingKey, audience: VerifyingKey) -> Option<Power> {
         self.levels(subject).get(&audience).copied()
     }
 
     /// Every node but `subject` with a live route to it, with its level.
     #[instrument(level = "trace", skip(self), fields(%subject))]
-    pub fn members(&self, subject: Identifier) -> BTreeMap<Identifier, Power> {
-        self.levels(subject)
+    pub fn members(&self, subject: VerifyingKey) -> BTreeMap<VerifyingKey, Power> {
+        self.levels(subject.clone())
             .into_iter()
             .filter(|(id, _)| *id != subject)
             .collect()
     }
 
     /// The subject of every delegation in the set.
-    pub fn subjects(&self) -> BTreeSet<Identifier> {
-        self.edges.keys().copied().collect()
+    pub fn subjects(&self) -> BTreeSet<VerifyingKey> {
+        self.edges.keys().cloned().collect()
     }
 
     /// Whether `delegation` is live.
@@ -282,13 +282,16 @@ impl<W> State<W> {
         let d = v.payload();
         match cap.get(delegation) {
             Some(cap) => Some(*cap),
-            None => Some(self.effective_power(d.subject, v.issuer())?.min(d.power)),
+            None => Some(
+                self.effective_power(d.subject.clone(), v.issuer())?
+                    .min(d.power),
+            ),
         }
     }
 
     /// `audience`'s level over `subject` in the positive graph.
     #[instrument(level = "trace", skip(self), fields(%subject, %audience))]
-    pub fn positive_power(&self, subject: Identifier, audience: Identifier) -> Option<Power> {
+    pub fn positive_power(&self, subject: VerifyingKey, audience: VerifyingKey) -> Option<Power> {
         if subject == audience {
             return Some(Power::Admin);
         }
@@ -301,12 +304,12 @@ impl<W> State<W> {
 
     /// The closure of `subject`, in [`CertificateId`] order.
     #[instrument(level = "trace", skip(self), fields(%subject))]
-    pub fn closure(&self, subject: Identifier) -> Vec<Certificate<W>> {
+    pub fn closure(&self, subject: VerifyingKey) -> Vec<Certificate<W>> {
         let evaluation = self.evaluation();
         let nodes = evaluation
             .reaches
             .get(&subject)
-            .map(|row| row.keys().copied().collect::<Vec<Identifier>>())
+            .map(|row| row.keys().cloned().collect::<Vec<VerifyingKey>>())
             .unwrap_or_else(|| alloc::vec![subject]);
         let delegations = nodes
             .iter()
@@ -371,7 +374,7 @@ impl<W> State<W> {
                     "delegation inserted"
                 );
                 self.edges
-                    .entry(d.subject)
+                    .entry(d.subject.clone())
                     .or_default()
                     .entry(v.issuer())
                     .or_default()
@@ -407,7 +410,7 @@ impl<W> State<W> {
         revocations = self.revocations.len(),
     ))]
     fn evaluate(&self) -> Evaluation {
-        let reaches = self.search(self.edges.keys().copied(), &Params::positive());
+        let reaches = self.search(self.edges.keys().cloned(), &Params::positive());
         let contexts = self.contexts(self.coverage(&reaches));
         let live = self.live_set(&contexts);
         let cap = self.caps(&contexts, &live);
@@ -429,9 +432,9 @@ impl<W> State<W> {
     }
 
     /// The live level of every node over `subject`, including `subject` itself.
-    fn levels(&self, subject: Identifier) -> Map<Identifier, Power> {
+    fn levels(&self, subject: VerifyingKey) -> Map<VerifyingKey, Power> {
         let Evaluation { live, cap, .. } = self.evaluation();
-        self.search([subject], &Params::live(None, live, Some(cap)))
+        self.search([subject.clone()], &Params::live(None, live, Some(cap)))
             .remove(&subject)
             .unwrap_or_default()
     }
@@ -439,10 +442,13 @@ impl<W> State<W> {
     /// Group covered delegations by exclusion set. `covered(h, ·)` depends
     /// only on who revoked `h`, so one key's revocation spree yields one set,
     /// and every edge in a context shares its searches.
-    fn contexts(&self, covered: Vec<(Arc<Verified<Delegation>>, Set<Identifier>)>) -> Vec<Context> {
-        let mut by_set: BTreeMap<BTreeSet<Identifier>, Context> = BTreeMap::new();
+    fn contexts(
+        &self,
+        covered: Vec<(Arc<Verified<Delegation>>, Set<VerifyingKey>)>,
+    ) -> Vec<Context> {
+        let mut by_set: BTreeMap<BTreeSet<VerifyingKey>, Context> = BTreeMap::new();
         for (h, exclude) in covered {
-            let key: BTreeSet<Identifier> = exclude.iter().copied().collect();
+            let key: BTreeSet<VerifyingKey> = exclude.iter().cloned().collect();
             by_set
                 .entry(key)
                 .or_insert_with(|| Context {
@@ -468,14 +474,14 @@ impl<W> State<W> {
     /// never reaches it.
     fn coverage(
         &self,
-        reaches: &Map<Identifier, Map<Identifier, Power>>,
-    ) -> Vec<(Arc<Verified<Delegation>>, Set<Identifier>)> {
+        reaches: &Map<VerifyingKey, Map<VerifyingKey, Power>>,
+    ) -> Vec<(Arc<Verified<Delegation>>, Set<VerifyingKey>)> {
         // admin_reach(k, n): k reaches n at Admin, however derived.
-        let mut reach: Map<Identifier, Set<Identifier>> = Map::new();
+        let mut reach: Map<VerifyingKey, Set<VerifyingKey>> = Map::new();
         for (n, levels) in reaches {
             for (k, l) in levels {
                 if *l == Power::Admin {
-                    reach.entry(*k).or_default().insert(*n);
+                    reach.entry(k.clone()).or_default().insert(n.clone());
                 }
             }
         }
@@ -485,11 +491,12 @@ impl<W> State<W> {
             .filter_map(|(h, revocations)| {
                 let target = self.delegations.get(h)?;
                 let on_routes = reaches.get(&target.payload().subject)?;
-                let nodes: Set<Identifier> = revocations
+                let nodes: Set<VerifyingKey> = revocations
                     .iter()
                     .map(|r| r.issuer())
                     .flat_map(|k| {
-                        core::iter::once(k).chain(reach.get(&k).into_iter().flatten().copied())
+                        let reached = reach.get(&k).into_iter().flatten().cloned();
+                        core::iter::once(k).chain(reached)
                     })
                     .collect();
                 nodes
@@ -526,7 +533,7 @@ impl<W> State<W> {
             // One shared pass with no exclusion serves every uncovered edge and
             // prunes covered ones: reach avoiding N is a subset of reach avoiding ∅.
             let base = self.search(
-                self.edges.keys().copied(),
+                self.edges.keys().cloned(),
                 &Params::live(None, &usable, None),
             );
 
@@ -541,8 +548,8 @@ impl<W> State<W> {
                         let d = v.payload();
                         !usable.contains(&v.digest())
                             && !ctx.excludes_an_endpoint(v)
-                            && !self.revoked_by_audience(&v.digest(), d.audience)
-                            && reached(&base, d.subject, v.issuer())
+                            && !self.revoked_by_audience(&v.digest(), d.audience.clone())
+                            && reached(&base, d.subject.clone(), v.issuer())
                     })
                     .collect();
                 if candidates.is_empty() {
@@ -550,13 +557,13 @@ impl<W> State<W> {
                 }
 
                 let levels = self.search(
-                    candidates.iter().map(|v| v.payload().subject),
+                    candidates.iter().map(|v| v.payload().subject.clone()),
                     &Params::live(Some(&ctx.exclude), &usable, None),
                 );
                 newly_live.extend(
                     candidates
                         .iter()
-                        .filter(|v| reached(&levels, v.payload().subject, v.issuer()))
+                        .filter(|v| reached(&levels, v.payload().subject.clone(), v.issuer()))
                         .map(|v| v.digest()),
                 );
             }
@@ -570,10 +577,9 @@ impl<W> State<W> {
                     .into_iter()
                     .filter(|h| {
                         covered.contains(h)
-                            || self
-                                .delegations
-                                .get(h)
-                                .is_some_and(|v| reached(&base, v.payload().subject, v.issuer()))
+                            || self.delegations.get(h).is_some_and(|v| {
+                                reached(&base, v.payload().subject.clone(), v.issuer())
+                            })
                     })
                     .collect();
             }
@@ -589,7 +595,7 @@ impl<W> State<W> {
     /// Whether the audience of `h` has signed a revocation of it. The audience is
     /// not on the route to the issuer, so this is the one place a revocation's
     /// effect is decided by the signer's identity rather than their admin reach.
-    fn revoked_by_audience(&self, h: &Digest<Delegation>, audience: Identifier) -> bool {
+    fn revoked_by_audience(&self, h: &Digest<Delegation>, audience: VerifyingKey) -> bool {
         self.revocations_of
             .get(h)
             .is_some_and(|rs| rs.iter().any(|r| r.issuer() == audience))
@@ -638,7 +644,7 @@ impl<W> State<W> {
 
             for (ctx, edges) in &edges_by_context {
                 let levels = self.search(
-                    edges.iter().map(|v| v.payload().subject),
+                    edges.iter().map(|v| v.payload().subject.clone()),
                     &Params::live(Some(&ctx.exclude), live, Some(&cap)),
                 );
                 for v in edges {
@@ -670,26 +676,26 @@ impl<W> State<W> {
     /// roots' updates within the round, and stops when a whole round leaves
     /// the map unchanged. Levels only grow and roots are only added, within
     /// finitely many nodes, so the map must stop changing.
-    fn search<R: IntoIterator<Item = Identifier>>(
+    fn search<R: IntoIterator<Item = VerifyingKey>>(
         &self,
         roots: R,
         params: &Params<'_>,
-    ) -> Map<Identifier, Map<Identifier, Power>> {
-        let mut levels: Map<Identifier, Map<Identifier, Power>> =
+    ) -> Map<VerifyingKey, Map<VerifyingKey, Power>> {
+        let mut levels: Map<VerifyingKey, Map<VerifyingKey, Power>> =
             roots.into_iter().map(|r| (r, Map::new())).collect();
 
         loop {
-            let roots: Vec<Identifier> = levels.keys().copied().collect();
+            let roots: Vec<VerifyingKey> = levels.keys().cloned().collect();
             let mut changed = false;
 
             for r in roots {
-                let fresh = self.widest(r, params, &levels);
+                let fresh = self.widest(r.clone(), params, &levels);
                 // Only nodes that are the subject of some delegation can contribute
                 // through rule 3: for any other n, reaches(n, ·) is just {n}, and
                 // composing it yields reaches(s, n), which we already have.
                 for n in fresh.keys().filter(|n| self.edges.contains_key(n)) {
                     if !levels.contains_key(n) {
-                        levels.insert(*n, Map::new());
+                        levels.insert(n.clone(), Map::new());
                         changed = true;
                     }
                 }
@@ -716,37 +722,38 @@ impl<W> State<W> {
     /// once, which bounds the loop.
     fn widest(
         &self,
-        r: Identifier,
+        r: VerifyingKey,
         params: &Params<'_>,
-        others: &Map<Identifier, Map<Identifier, Power>>,
-    ) -> Map<Identifier, Power> {
-        let mut best: Map<Identifier, Power> = Map::new();
+        others: &Map<VerifyingKey, Map<VerifyingKey, Power>>,
+    ) -> Map<VerifyingKey, Power> {
+        let mut best: Map<VerifyingKey, Power> = Map::new();
         if params.excludes(&r) {
             return best;
         }
 
-        let mut buckets: [Vec<Identifier>; Power::ALL.len()] = Default::default();
-        buckets[Power::Admin.rank()].push(r);
+        let mut buckets: [Vec<VerifyingKey>; Power::ALL.len()] = Default::default();
+        buckets[Power::Admin.rank()].push(r.clone());
 
-        let relax = |buckets: &mut [Vec<Identifier>; Power::ALL.len()], v: Identifier, l: Power| {
-            if params.excludes(&v) {
-                return;
-            }
-            buckets[l.rank()].push(v);
-        };
+        let relax =
+            |buckets: &mut [Vec<VerifyingKey>; Power::ALL.len()], v: VerifyingKey, l: Power| {
+                if params.excludes(&v) {
+                    return;
+                }
+                buckets[l.rank()].push(v);
+            };
 
         while let Some((u, lu)) = pop_highest(&mut buckets) {
             if best.contains_key(&u) {
                 continue; // settled earlier, at this level or higher
             }
-            best.insert(u, lu);
+            best.insert(u.clone(), lu);
 
             if let Some(edges) = self.edges.get(&r).and_then(|by_iss| by_iss.get(&u)) {
                 for v in edges.iter().filter(|v| params.usable(&v.digest())) {
                     let d = v.payload();
                     relax(
                         &mut buckets,
-                        d.audience,
+                        d.audience.clone(),
                         lu.min(params.cap(&v.digest(), d.power)),
                     );
                 }
@@ -755,7 +762,7 @@ impl<W> State<W> {
             if u != r {
                 if let Some(members) = others.get(&u) {
                     for (x, lx) in members {
-                        relax(&mut buckets, *x, lu.min(*lx));
+                        relax(&mut buckets, x.clone(), lu.min(*lx));
                     }
                 }
             }
@@ -805,7 +812,7 @@ impl<W> fmt::Debug for State<W> {
 
 /// Covered delegations sharing one exclusion set, and therefore one search.
 struct Context {
-    exclude: Set<Identifier>,
+    exclude: Set<VerifyingKey>,
     edges: Vec<Arc<Verified<Delegation>>>,
 }
 
@@ -826,7 +833,7 @@ impl Context {
 struct Evaluation {
     /// Stratum 1: `subject -> node -> level` in the positive graph, for every
     /// subject of a delegation.
-    reaches: Map<Identifier, Map<Identifier, Power>>,
+    reaches: Map<VerifyingKey, Map<VerifyingKey, Power>>,
 
     /// Stratum 2: the live delegations.
     live: Set<Digest<Delegation>>,
@@ -838,7 +845,7 @@ struct Evaluation {
 /// What a search may traverse.
 struct Params<'a> {
     /// Nodes a derivation may not touch: `covered(h, ·)` for the edge under test.
-    exclude: Option<&'a Set<Identifier>>,
+    exclude: Option<&'a Set<VerifyingKey>>,
     /// Edges the search may step along; `None` means every edge (stratum 1).
     live: Option<&'a Set<Digest<Delegation>>>,
     /// Caps on covered edges. A search uses an absent edge's `power`.
@@ -856,7 +863,7 @@ impl<'a> Params<'a> {
     }
 
     fn live(
-        exclude: Option<&'a Set<Identifier>>,
+        exclude: Option<&'a Set<VerifyingKey>>,
         live: &'a Set<Digest<Delegation>>,
         cap: Option<&'a Map<Digest<Delegation>, Power>>,
     ) -> Self {
@@ -867,7 +874,7 @@ impl<'a> Params<'a> {
         }
     }
 
-    fn excludes(&self, id: &Identifier) -> bool {
+    fn excludes(&self, id: &VerifyingKey) -> bool {
         self.exclude.is_some_and(|n| n.contains(id))
     }
 
@@ -883,14 +890,16 @@ impl<'a> Params<'a> {
 }
 
 fn reached(
-    levels: &Map<Identifier, Map<Identifier, Power>>,
-    root: Identifier,
-    node: Identifier,
+    levels: &Map<VerifyingKey, Map<VerifyingKey, Power>>,
+    root: VerifyingKey,
+    node: VerifyingKey,
 ) -> bool {
     levels.get(&root).is_some_and(|m| m.contains_key(&node))
 }
 
-fn pop_highest(buckets: &mut [Vec<Identifier>; Power::ALL.len()]) -> Option<(Identifier, Power)> {
+fn pop_highest(
+    buckets: &mut [Vec<VerifyingKey>; Power::ALL.len()],
+) -> Option<(VerifyingKey, Power)> {
     Power::ALL
         .iter()
         .rev()

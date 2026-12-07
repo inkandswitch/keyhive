@@ -1,4 +1,4 @@
-use keyhive_crypto::identifier::Identifier;
+use keyhive_crypto::verifying_key::VerifyingKey;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     convert::Infallible,
@@ -38,6 +38,7 @@ use super::{
     identifier::{JsIdentifier, JsIdentifierRef},
     import_prekey_secrets_error::JsImportPrekeySecretsError,
     individual_id::JsIndividualId,
+    ingested::JsIngested,
     keyline_storage_error::JsKeylineStorageError,
     membered_id::{JsMemberedId, JsMemberedIdRef},
     power::JsPower,
@@ -109,7 +110,7 @@ impl JsKeyhive {
         Ok(JsKeyhive(
             Keyhive::generate(
                 signer.clone(),
-                ciphertext_store.clone(),
+                ciphertext_store.dupe(),
                 JsEventHandler(event_handler.clone()),
                 MemoryKeyline::new(),
                 UnwrapErr(SysRng),
@@ -217,7 +218,7 @@ impl JsKeyhive {
         init_span!("JsKeyhive::set_content_heads");
         let heads = heads.iter().map(JsChangeId::from_js_ref);
         self.0
-            .set_content_heads(doc_id.0, heads)
+            .set_content_heads(doc_id.0.dupe(), heads)
             .await
             .map_err(|e| JsError::new(&e.to_string()))
     }
@@ -227,7 +228,7 @@ impl JsKeyhive {
     #[wasm_bindgen(js_name = hasKeyFor)]
     pub async fn has_key_for(&self, doc_id: &JsDocumentId, content_ref: &JsChangeId) -> bool {
         init_span!("JsKeyhive::has_key_for");
-        self.0.has_key_for(doc_id.0, content_ref).await
+        self.0.has_key_for(doc_id.0.dupe(), content_ref).await
     }
 
     /// Encrypt `content` after `predRefs`, with the key this keyhive has for
@@ -253,7 +254,7 @@ impl JsKeyhive {
 
         Ok(self
             .0
-            .try_encrypt_content(doc_id.0, content_ref, &pred_refs, content)
+            .try_encrypt_content(doc_id.0.dupe(), content_ref, &pred_refs, content)
             .await?
             .into())
     }
@@ -276,7 +277,7 @@ impl JsKeyhive {
 
         let (inner, key) = self
             .0
-            .try_encrypt_content_keyed(doc_id.0, content_ref, &pred_refs, content)
+            .try_encrypt_content_keyed(doc_id.0.dupe(), content_ref, &pred_refs, content)
             .await?;
         Ok(JsEncryptedKeyed {
             inner,
@@ -294,7 +295,7 @@ impl JsKeyhive {
         init_span!("JsKeyhive::try_decrypt");
         Ok(self
             .0
-            .try_decrypt_content(doc_id.0, &encrypted.0)
+            .try_decrypt_content(doc_id.0.dupe(), &encrypted.0)
             .await?
             .plaintext)
     }
@@ -309,7 +310,7 @@ impl JsKeyhive {
         init_span!("JsKeyhive::try_decrypt_keyed");
         let (envelope, key) = self
             .0
-            .try_decrypt_content_keyed(doc_id.0, &encrypted.0)
+            .try_decrypt_content_keyed(doc_id.0.dupe(), &encrypted.0)
             .await?;
         Ok(JsDecryptedKeyed::new(envelope.plaintext, key))
     }
@@ -334,7 +335,7 @@ impl JsKeyhive {
         init_span!("JsKeyhive::try_causal_decrypt");
         let (envelope, key) = self
             .0
-            .try_decrypt_content_keyed(doc_id.0, &encrypted.0)
+            .try_decrypt_content_keyed(doc_id.0.dupe(), &encrypted.0)
             .await
             .map_err(JsDecryptError::from)?;
         let start: Vec<_> = envelope.ancestors.into_iter().collect();
@@ -389,7 +390,10 @@ impl JsKeyhive {
         access: &JsPower,
     ) -> Result<JsSignedDelegation, JsAddMemberError> {
         init_span!("JsKeyhive::add_member");
-        let res = self.0.add_member(to_add.0, membered_id.0, access.0).await?;
+        let res = self
+            .0
+            .add_member(to_add.0.dupe(), membered_id.0.dupe(), access.0)
+            .await?;
 
         Ok(JsSignedDelegation(res.delegation.signed().dupe()))
     }
@@ -415,7 +419,7 @@ impl JsKeyhive {
             .collect();
         let res = self
             .0
-            .add_member_to_each(to_add.0, &membered, access.0)
+            .add_member_to_each(to_add.0.dupe(), &membered, access.0)
             .await?;
 
         Ok(res
@@ -435,7 +439,11 @@ impl JsKeyhive {
         init_span!("JsKeyhive::revoke_member");
         let res = self
             .0
-            .revoke_member(to_revoke.0, retain_all_other_members, membered_id.0)
+            .revoke_member(
+                to_revoke.0.dupe(),
+                retain_all_other_members,
+                membered_id.0.dupe(),
+            )
             .await?;
 
         Ok(res
@@ -471,7 +479,7 @@ impl JsKeyhive {
         init_span!("JsKeyhive::force_pcs_update");
         let (_op, new_key_pair) = self
             .0
-            .force_pcs_update(doc_id.0)
+            .force_pcs_update(doc_id.0.dupe())
             .await
             .map_err(EncryptContentError::<JsChangeId>::from)
             .map_err(JsEncryptError::from)?;
@@ -482,7 +490,7 @@ impl JsKeyhive {
     #[wasm_bindgen(js_name = tryPcsKeyHash)]
     pub async fn try_pcs_key_hash(&self, doc_id: &JsDocumentId) -> Option<Vec<u8>> {
         self.0
-            .try_pcs_key_hash(doc_id.0)
+            .try_pcs_key_hash(doc_id.0.dupe())
             .await
             .map(|d| d.as_slice().to_vec())
     }
@@ -490,15 +498,15 @@ impl JsKeyhive {
     #[wasm_bindgen(js_name = rotatePrekey)]
     pub async fn rotate_prekey(&self, prekey: &JsShareKey) -> Result<JsShareKey, JsSigningError> {
         init_span!("JsKeyhive::rotate_prekey");
-        let op = self.0.rotate_prekey(prekey.0).await?;
-        Ok(JsShareKey(op.payload().new))
+        let op = self.0.rotate_prekey(prekey.0.dupe()).await?;
+        Ok(JsShareKey(op.payload().new.dupe()))
     }
 
     #[wasm_bindgen(js_name = expandPrekeys)]
     pub async fn expand_prekeys(&self) -> Result<JsShareKey, JsSigningError> {
         init_span!("JsKeyhive::expand_prekeys");
         let op = self.0.expand_prekeys().await?;
-        Ok(JsShareKey(op.payload().share_key))
+        Ok(JsShareKey(op.payload().share_key.dupe()))
     }
 
     #[wasm_bindgen(js_name = contactCard)]
@@ -531,13 +539,13 @@ impl JsKeyhive {
     #[wasm_bindgen(js_name = getPrincipal)]
     pub async fn get_principal(&self, id: &JsIdentifier) -> JsPrincipal {
         init_span!("JsKeyhive::get_principal");
-        JsPrincipal::new(self.0.get_principal(id.0)).await
+        JsPrincipal::new(self.0.get_principal(id.0.dupe())).await
     }
 
     #[wasm_bindgen(js_name = getIndividual)]
     pub async fn get_individual(&self, id: &JsIndividualId) -> Option<JsIndividual> {
         init_span!("JsKeyhive::get_individual");
-        self.0.get_individual(id.0).await.map(JsIndividual)
+        self.0.get_individual(id.0.dupe()).await.map(JsIndividual)
     }
 
     #[wasm_bindgen(js_name = pendingEventHashes)]
@@ -603,7 +611,7 @@ impl JsKeyhive {
 
         let events = js_sys::Map::new();
         for (digest, event) in &all.events {
-            let bytes = StaticEvent::from(event.clone()).encode().into_bytes();
+            let bytes = StaticEvent::from(event.dupe()).encode().into_bytes();
             events.set(
                 &js_sys::Uint8Array::from(digest.as_slice()).into(),
                 &js_sys::Uint8Array::from(bytes.as_slice()).into(),
@@ -611,7 +619,7 @@ impl JsKeyhive {
         }
 
         fn hashes_per_source(
-            sources: &HashMap<Identifier, Vec<EventDigest<JsChangeId>>>,
+            sources: &HashMap<VerifyingKey, Vec<EventDigest<JsChangeId>>>,
         ) -> js_sys::Map {
             let map = js_sys::Map::new();
             for (source_id, digests) in sources {
@@ -627,7 +635,7 @@ impl JsKeyhive {
             map
         }
 
-        fn sources_per_agent(index: &HashMap<Identifier, HashSet<Identifier>>) -> js_sys::Map {
+        fn sources_per_agent(index: &HashMap<VerifyingKey, HashSet<VerifyingKey>>) -> js_sys::Map {
             let map = js_sys::Map::new();
             for (agent_id, source_ids) in index {
                 let arr = js_sys::Array::new();
@@ -676,28 +684,28 @@ impl JsKeyhive {
         group_id: &JsGroupId,
     ) -> Result<Option<JsGroup>, JsKeylineStorageError> {
         init_span!("JsKeyhive::get_group");
-        Ok(self.0.get_group(group_id.0).await?.map(JsGroup))
+        Ok(self.0.get_group(group_id.0.dupe()).await?.map(JsGroup))
     }
 
     /// Whether a document with this id is known.
     #[wasm_bindgen(js_name = hasDocument)]
     pub async fn has_document(&self, doc_id: &JsDocumentId) -> bool {
         init_span!("JsKeyhive::has_document");
-        self.0.has_document(doc_id.0).await
+        self.0.has_document(doc_id.0.dupe()).await
     }
 
     /// Whether a group with this id is known.
     #[wasm_bindgen(js_name = hasGroup)]
     pub async fn has_group(&self, group_id: &JsGroupId) -> Result<bool, JsKeylineStorageError> {
         init_span!("JsKeyhive::has_group");
-        Ok(self.0.has_group(group_id.0).await?)
+        Ok(self.0.has_group(group_id.0.dupe()).await?)
     }
 
     /// Whether an individual with this id is known.
     #[wasm_bindgen(js_name = hasIndividual)]
     pub async fn has_individual(&self, id: &JsIndividualId) -> bool {
         init_span!("JsKeyhive::has_individual");
-        self.0.has_individual(id.0).await
+        self.0.has_individual(id.0.dupe()).await
     }
 
     /// Whether `id` is this replica, or an individual, group or document it
@@ -705,13 +713,13 @@ impl JsKeyhive {
     #[wasm_bindgen(js_name = hasAgent)]
     pub async fn has_agent(&self, id: &JsIdentifier) -> Result<bool, JsKeylineStorageError> {
         init_span!("JsKeyhive::has_agent");
-        Ok(self.0.has_agent(id.0).await?)
+        Ok(self.0.has_agent(id.0.dupe()).await?)
     }
 
     #[wasm_bindgen(js_name = getDocument)]
     pub async fn get_document(&self, doc_id: &JsDocumentId) -> Option<JsDocument> {
         init_span!("JsKeyhive::get_document");
-        self.0.get_document(doc_id.0).await.map(JsDocument)
+        self.0.get_document(doc_id.0.dupe()).await.map(JsDocument)
     }
 
     #[wasm_bindgen(js_name = docMemberCapabilities)]
@@ -720,7 +728,7 @@ impl JsKeyhive {
         doc_id: &JsDocumentId,
     ) -> Result<Vec<Membership>, JsKeylineStorageError> {
         init_span!("JsKeyhive::doc_member_capabilities");
-        let members = self.0.reachable_members(doc_id.0).await?;
+        let members = self.0.reachable_members(doc_id.0.dupe()).await?;
         Ok(Membership::individuals(&self.0, members).await)
     }
 
@@ -730,7 +738,7 @@ impl JsKeyhive {
         doc_id: &JsDocumentId,
     ) -> Result<Vec<Membership>, JsKeylineStorageError> {
         init_span!("JsKeyhive::revoked_members_for_doc");
-        let revoked = self.0.revoked_members(doc_id.0).await?;
+        let revoked = self.0.revoked_members(doc_id.0.dupe()).await?;
         Ok(Membership::individuals(&self.0, revoked).await)
     }
 
@@ -741,7 +749,7 @@ impl JsKeyhive {
         doc_id: &JsDocumentId,
     ) -> Result<Option<JsPower>, JsKeylineStorageError> {
         init_span!("JsKeyhive::access_for_doc");
-        let members = self.0.reachable_members(doc_id.0).await?;
+        let members = self.0.reachable_members(doc_id.0.dupe()).await?;
         Ok(members.get(&id.0).copied().map(JsPower))
     }
 
@@ -789,7 +797,7 @@ impl JsKeyhive {
     pub async fn ingest_events_bytes(
         &self,
         events_bytes_array: js_sys::Array,
-    ) -> Result<js_sys::Array, JsError> {
+    ) -> Result<JsIngested, JsError> {
         init_span!("JsKeyhive::ingest_events_bytes");
         tracing::debug!("JsKeyhive::ingest_events_bytes");
         let mut static_events = Vec::new();
@@ -800,14 +808,19 @@ impl JsKeyhive {
             static_events.push(StaticEvent::<JsChangeId>::decode(&event_bytes)?);
         }
 
-        let pending_events = self.0.ingest_unsorted_static_events(static_events).await;
-        let result = js_sys::Array::new();
-        for event in pending_events {
-            let uint8_array = js_sys::Uint8Array::from(event.encode().as_bytes());
-            result.push(&uint8_array);
-        }
-
-        Ok(result)
+        let ingested = self.0.ingest_unsorted_static_events(static_events).await;
+        Ok(JsIngested {
+            pending: ingested
+                .pending
+                .iter()
+                .map(|event| event.encode().into_bytes())
+                .collect(),
+            rejected: ingested
+                .rejected
+                .iter()
+                .map(|(digest, error)| (digest.as_slice().to_vec(), error.to_string()))
+                .collect(),
+        })
     }
 
     #[wasm_bindgen(js_name = stats)]
@@ -892,7 +905,10 @@ mod tests {
         #[allow(unused)]
         async fn test_length() {
             let bh = setup().await;
-            assert_eq!(bh.id().to_bytes().len(), 32);
+            assert_eq!(
+                bh.id().to_bytes().len(),
+                keyhive_crypto::verifying_key::VerifyingKey::LEN
+            );
         }
     }
 
@@ -902,7 +918,7 @@ mod tests {
         use keyhive_core::principal::individual::{op::KeyOp, IndividualState};
         use keyline::power::Power;
 
-        async fn introduce(observer: &JsKeyhive, who: &JsKeyhive) -> Identifier {
+        async fn introduce(observer: &JsKeyhive, who: &JsKeyhive) -> VerifyingKey {
             let op = who.0.expand_prekeys().await.expect("prekeys expand");
             let indie = IndividualState::new(KeyOp::Add(op));
             let id = indie.id();
@@ -933,23 +949,23 @@ mod tests {
             let group = alice.0.generate_group(vec![]).await.expect("a group");
             alice
                 .0
-                .add_member(bob_id, group, Power::Admin)
+                .add_member(bob_id.dupe(), group.dupe(), Power::Admin)
                 .await
                 .expect("bob is admitted");
             sync(&alice, &bob).await;
             bob.0
-                .add_member(carol_id, group, Power::Admin)
+                .add_member(carol_id.dupe(), group.dupe(), Power::Admin)
                 .await
                 .expect("carol is admitted");
             sync(&bob, &alice).await;
             alice
                 .0
-                .revoke_member(bob_id, false, group)
+                .revoke_member(bob_id.dupe(), false, group.dupe())
                 .await
                 .expect("bob is removed");
             alice
                 .0
-                .add_member(bob_id, group, Power::Read)
+                .add_member(bob_id, group.dupe(), Power::Read)
                 .await
                 .expect("bob is back at Read");
 

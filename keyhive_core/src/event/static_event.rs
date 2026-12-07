@@ -167,7 +167,7 @@ impl<'a, T: arbitrary::Arbitrary<'a> + ContentRef> arbitrary::Arbitrary<'a> for 
             Ok(Signed::new(
                 u.arbitrary()?,
                 keyhive_codec::traits::Encode::encode(&V::arbitrary(u)?),
-                ed25519_dalek::Signature::from_bytes(&u.arbitrary()?),
+                u.arbitrary()?,
             ))
         }
 
@@ -247,11 +247,11 @@ mod tests {
             rand::rngs::SysRng,
         )));
         let event: Event<[u8; 32]> = Event::PrekeysExpanded(signed.signed().dupe());
-        let wire = Event32::from(event.clone());
+        let wire = Event32::from(event.dupe());
         let resigned = Event32::PrekeysExpanded(Signed::new(
             signed.issuer(),
             signed.signed().encoded().clone(),
-            ed25519_dalek::Signature::from_bytes(&[7; 64]),
+            keyhive_crypto::signature::Signature::filled(7),
         ));
 
         assert_eq!(event.digest().raw, signed.digest().raw);

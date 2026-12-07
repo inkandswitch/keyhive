@@ -9,6 +9,7 @@ members = [
   "keyhive_wasm",
   "keyline",
   "keyline_memory",
+  "mlkem768_p384",
   "test-utils",
 ]
 
@@ -38,12 +39,10 @@ blake3 = { version = "1.5", default-features = false, features = ["zeroize"] }
 bolero = { version = "0.13.7", features = ["arbitrary"] }
 chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
 console_error_panic_hook = "0.1"
-curve25519-dalek = "5.1"
 divan = "0.1.15"
 # std-only until `dupe` 0.9.2 (with `no_std` support) is released:
 # https://github.com/meta/buck2/pull/1664
 dupe = "0.9.1"
-ed25519-dalek = { version = "3.0", default-features = false }
 from_js_ref = "0.2.0"
 future_form = "0.3.1"
 # Defaults off so `no_std` crates can inherit it; crates that want the
@@ -60,7 +59,15 @@ keyhive_crypto = { version = "0.7.0", path = "keyhive_crypto", default-features 
 keyline = { version = "0.5.0", path = "keyline", default-features = false }
 keyline_memory = { version = "0.5.0", path = "keyline_memory", default-features = false }
 lazy_static = "1.5"
+# `zeroize` wipes seeds and expanded signing keys on drop (and reaches
+# `hybrid-array`, `module-lattice` and `shake`).
+ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc", "zeroize"] }
+# `zeroize` wipes decapsulation keys on drop (and reaches `module-lattice`).
+ml-kem = { version = "0.3.4", default-features = false, features = ["alloc", "zeroize"] }
+mlkem768_p384 = { version = "0.1.0", path = "mlkem768_p384", default-features = false }
 nonempty = { version = "0.12.0", default-features = false }
+# Secret keys and scalars are wiped on drop by `elliptic-curve` itself.
+p384 = { version = "0.14.0", default-features = false }
 nu-ansi-term = "0.50.1"
 num = { version = "0.4.3", features = ["num-bigint"] }
 once_cell = { version = "1.21", default-features = false, features = ["alloc", "race"] }
@@ -70,7 +77,8 @@ prettytable-rs = "0.10.0"
 proptest = "1.12"
 proptest-derive = "0.9.0"
 rand = { version = "0.10.4", default-features = false }
-sha2 = { version = "0.11.3", default-features = false }
+sha2 = { version = "0.11", default-features = false }
+sha3 = { version = "0.12", default-features = false }
 signature = "3.0"
 subtle = { version = "2.6", default-features = false }
 test-utils = { path = "test-utils" }
@@ -87,10 +95,6 @@ wasm_refgen = "0.2.0"
 # Temporarily using commit with support for `console` logging levels until the next release.
 wasm-tracing = { git = "https://github.com/dsgallups/wasm-tracing", rev = "8c9ed933539664119681b896badb2be933338765", version = "2.1.0" }
 web-sys = "0.3.81"
-x25519-dalek = { version = "3.0", features = [
-  "reusable_secrets",
-  "static_secrets",
-] }
 zeroize = { version = "1.8", default-features = false, features = ["alloc", "derive"] }
 
 [workspace.lints.clippy]
@@ -132,19 +136,38 @@ opt-level = 3
 [profile.wasm-release.package.chacha20poly1305]
 opt-level = 3
 
-[profile.wasm-release.package.curve25519-dalek]
+[profile.wasm-release.package.keccak]
 opt-level = 3
 
-[profile.wasm-release.package.ed25519-dalek]
+[profile.wasm-release.package.ml-dsa]
+opt-level = 3
+
+[profile.wasm-release.package.ml-kem]
+opt-level = 3
+
+[profile.wasm-release.package.module-lattice]
 opt-level = 3
 
 [profile.wasm-release.package.poly1305]
 opt-level = 3
 
+# P-384 (both composites' classical halves) and the hashes around it.
+[profile.wasm-release.package.crypto-bigint]
+opt-level = 3
+
+[profile.wasm-release.package.p384]
+opt-level = 3
+
+[profile.wasm-release.package.primefield]
+opt-level = 3
+
+[profile.wasm-release.package.primeorder]
+opt-level = 3
+
 [profile.wasm-release.package.sha2]
 opt-level = 3
 
-[profile.wasm-release.package.x25519-dalek]
+[profile.wasm-release.package.sha3]
 opt-level = 3
 
 # Debug variant of the npm package, exposed as `@keyhive/keyhive/debug`.
@@ -164,7 +187,7 @@ opt-level = 3
 # | overflow-checks  | true       | false   | catch bugs while debugging |
 #
 # opt-level 1 keeps most locals visible without fusing lines; 0 would make
-# the curve arithmetic unusably slow in a browser (see the override below).
+# the lattice arithmetic unusably slow in a browser (see the overrides below).
 [profile.wasm-debug]
 inherits = "release"
 codegen-units = 16
@@ -175,9 +198,58 @@ opt-level = 1
 overflow-checks = true
 strip = "none"
 
-# Field arithmetic dominates every sign, verify, and key agreement. Nobody
-# debugging keyhive needs to step through it.
-[profile.wasm-debug.package.curve25519-dalek]
+# Lattice arithmetic and Keccak dominate every sign, verify, encapsulation and
+# decapsulation. Nobody debugging keyhive needs to step through them.
+[profile.wasm-debug.package.keccak]
+opt-level = 3
+
+[profile.wasm-debug.package.ml-dsa]
+opt-level = 3
+
+[profile.wasm-debug.package.ml-kem]
+opt-level = 3
+
+[profile.wasm-debug.package.module-lattice]
+opt-level = 3
+
+[profile.wasm-debug.package.crypto-bigint]
+opt-level = 3
+
+[profile.wasm-debug.package.p384]
+opt-level = 3
+
+[profile.wasm-debug.package.primefield]
+opt-level = 3
+
+[profile.wasm-debug.package.primeorder]
+opt-level = 3
+
+# Tests and debug builds: unoptimized lattice and curve arithmetic dominates
+# every test that signs or encapsulates (a P-384 scalar multiplication takes
+# tens of milliseconds, and BeeKEM does one per entry), so the crypto crates
+# are optimized even in `dev`.
+[profile.dev.package.crypto-bigint]
+opt-level = 3
+
+[profile.dev.package.keccak]
+opt-level = 3
+
+[profile.dev.package.ml-dsa]
+opt-level = 3
+
+[profile.dev.package.ml-kem]
+opt-level = 3
+
+[profile.dev.package.module-lattice]
+opt-level = 3
+
+[profile.dev.package.p384]
+opt-level = 3
+
+[profile.dev.package.primefield]
+opt-level = 3
+
+[profile.dev.package.primeorder]
 opt-level = 3
 
 # Property tests: optimized (the conformance laws evaluate each generated set

@@ -24,10 +24,18 @@ import {
   Signer,
 } from "@keyhive/keyhive";
 
-// A Signer holds the local Ed25519 key. `Signer.generate()` prefers a
-// non-extractable WebCrypto key and falls back to memory; use
-// `Signer.generateMemory()` to force an in-memory key (e.g. in tests).
+// A Signer holds the local composite ML-DSA-65 / ECDSA P-384 key
+// (`MLDSA65-ECDSA-P384-SHA512`). `Signer.generate()` makes both halves
+// non-extractable WebCrypto keys where WebCrypto has ML-DSA-65 (Chrome 155+,
+// Node 24.7+); elsewhere it falls back to a wrapped signer (a seed encrypted
+// under a non-extractable AES-256-GCM key), then to memory.
+// `Signer.generateMemory()` forces an in-memory key (e.g. in tests).
 const signer = await Signer.generate();
+
+// Store a WebCrypto signer's keys (CryptoKeys survive IndexedDB) with its
+// verifying key, and load them again later. The app does the storing.
+const keys = signer.webCryptoKeys(); // undefined for any other kind of signer
+const reloaded = Signer.fromWebCrypto(keys.mlDsaKey, keys.ecdsaKey, signer.verifyingKey);
 const store = CiphertextStore.newInMemory();
 const keyhive = await Keyhive.init(signer, store, console.log);
 
@@ -55,6 +63,15 @@ const delegation = await keyhive.addMember(
 ```
 
 `Keyhive` carries the operations: `generateGroup` / `generateDocument`, `addMember` / `revokeMember`, `tryEncrypt` / `tryDecrypt`, `reachableDocs`, `forcePcsUpdate`, and event ingestion for sync. `getDocument`, `getGroup`, `getIndividual` and `getPrincipal` return handles: `Document` and `Group` have `members` and `transitiveMembers`, `Document` adds `cgkaMembers`, and each has `toPrincipal`. See [`e2e/`](./e2e) for complete examples and `dist/index.d.ts` (after a build) for signatures.
+
+## Signer storage
+
+A WebCrypto signer's two keys never leave WebCrypto: no script can read them, and a dump of the app's storage holds only `CryptoKey` handles. The root keys of the documents and groups it creates are WebCrypto keys too, used once and never stored. Wasm computes the composite's message representative, WebCrypto signs it with each key, and Wasm joins the halves and checks the result.
+
+> [!WARNING]
+> Code running in your origin (XSS, a compromised dependency) can still ask WebCrypto to sign while it runs: a non-extractable key turns a compromise into a signing oracle, not a stolen key. Keys are stored with the browser profile, not in hardware. Call `navigator.storage.persist()`: if the browser evicts the keys, the device's identity is gone.
+
+The wrapped signer (`Signer.generateWrapped`, `Signer.fromWrapped`, `signer.wrappedParts()`) is the fallback where WebCrypto has no ML-DSA-65. Its seed is ciphertext at rest under a non-extractable AES-256-GCM key; each signature decrypts the seed into Wasm memory, overwrites the JavaScript buffer in the same task, signs, and wipes the seed and the expanded keys. Code in your origin can ask WebCrypto to decrypt the seed and take it, so it protects storage only.
 
 ## Building
 

@@ -29,12 +29,13 @@ base64-simd = { workspace = true }
 blake3 = { workspace = true }
 dupe = { workspace = true }
 future_form = { workspace = true }
-ed25519-dalek = { workspace = true, features = ["fast", "rand_core", "zeroize"] }
 futures = { workspace = true, features = ["async-await", "executor", "std"] }
 nonempty = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true, features = ["attributes", "std"] }
 wasm-tracing = { workspace = true }
+# Wipes the wrapped signer's seed after each signature.
+zeroize = { workspace = true }
 
 rand = { workspace = true, features = ["sys_rng", "thread_rng"] }
 getrandom = { workspace = true, features = ["wasm_js"] }
@@ -47,9 +48,10 @@ wasm-bindgen-futures = { workspace = true }
 [dependencies.web-sys]
 workspace = true
 features = [
+    "AesGcmParams",
+    "AesKeyGenParams",
     "Crypto",
     "CryptoKey",
-    "CryptoKeyPair",
     "Storage",
     "SubtleCrypto",
     "Window",
@@ -58,14 +60,23 @@ features = [
 optional = true
 
 [dev-dependencies]
+# The `costs` report, run in Wasm by `src/costs.rs`.
+keyhive_crypto = { workspace = true, features = ["costs", "std"] }
+# Each suite in Rust against WebCrypto, in `src/costs/suites.rs`.
+ml-dsa = { workspace = true }
+ml-kem = { workspace = true, features = ["hazmat"] }
+mlkem768_p384 = { workspace = true, features = ["std", "webcrypto"] }
+p384 = { workspace = true, features = ["ecdsa"] }
+sha3 = { workspace = true }
 wasm-bindgen-test = { workspace = true }
 
 [dev-dependencies.web-sys]
 workspace = true
 features = [
+    "AesGcmParams",
+    "AesKeyGenParams",
     "Crypto",
     "CryptoKey",
-    "CryptoKeyPair",
     "Storage",
     "SubtleCrypto",
     "Window",
