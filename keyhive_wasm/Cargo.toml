@@ -62,6 +62,12 @@ optional = true
 [dev-dependencies]
 # The `costs` report, run in Wasm by `src/costs.rs`.
 keyhive_crypto = { workspace = true, features = ["costs", "std"] }
+# Each suite in Rust against WebCrypto, in `src/costs/suites.rs`.
+ml-dsa = { workspace = true }
+ml-kem = { workspace = true, features = ["hazmat"] }
+mlkem768_p384 = { workspace = true, features = ["std", "webcrypto"] }
+p384 = { workspace = true, features = ["ecdsa"] }
+sha3 = { workspace = true }
 wasm-bindgen-test = { workspace = true }
 
 [dev-dependencies.web-sys]

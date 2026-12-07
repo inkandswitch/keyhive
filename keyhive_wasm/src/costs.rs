@@ -5,10 +5,16 @@
 //! cargo test --release -p keyhive_wasm --target wasm32-unknown-unknown costs -- --include-ignored --nocapture
 //! ```
 
+mod harness;
+mod suites;
+
 use crate::js::signer::JsSigner;
 use future_form::Local;
 use keyhive_crypto::{bytes::Bytes, verified::Verified};
 use wasm_bindgen_test::{console_log, wasm_bindgen_test};
+
+#[cfg(feature = "browser_test")]
+wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
 
 /// Milliseconds from `performance.now()`.
 fn now_ms() -> f64 {
@@ -32,7 +38,7 @@ async fn costs() {
     );
 
     // The WebCrypto signer, where the runtime has ML-DSA-65: both halves
-    // signed by WebCrypto (here Node's, not Chrome's), joined and checked in
+    // signed by the runtime's WebCrypto, joined and checked in
     // Wasm, as `Verified::sign` does for every statement.
     let Ok(signer) = JsSigner::generate_web_crypto().await else {
         console_log!("this runtime's WebCrypto has no ML-DSA-65");
@@ -47,7 +53,7 @@ async fn costs() {
             .expect("a WebCrypto signer signs");
     }
     console_log!(
-        "{:>10.1} µs  WebCrypto composite sign, then verify in Wasm (Node)",
+        "{:>10.1} µs  WebCrypto composite sign, then verify in Wasm",
         (now_ms() - start) * 1e3 / f64::from(runs)
     );
 }
