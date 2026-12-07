@@ -110,7 +110,7 @@
     "test:report": "playwright show-report"
   },
   "devDependencies": {
-    "@playwright/test": "1.59.1",
+    "@playwright/test": "1.64.1",
     "@types/node": "^22.17.2",
     "http-server": "^14.1.1",
     "typescript": "^5.9.2"
