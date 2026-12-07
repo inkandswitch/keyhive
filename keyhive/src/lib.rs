@@ -1,16 +1,33 @@
 //! Local-first access control and end-to-end encryption.
 //!
-//! [`Keyhive`] is the entry point: one replica of one identity. It manages
-//! who may read, edit and administer documents and groups (through the
-//! [`keyline`] authority graph), agrees a key with each document's readers
-//! ([`beekem`]), and encrypts and decrypts content ([`keyhive_content`]).
+//! Keyhive lets a group of people share documents without a server deciding
+//! who may see them. Every replica holds a signed graph of who may do what,
+//! agrees an encryption key with each document's readers, and encrypts content
+//! so that only those readers can open it. Replicas exchange signed events in
+//! any order, over any transport, and converge on the same answer.
 //!
-//! This crate is the only dependency an application needs. Everything in
-//! [`keyhive_core`] is re-exported at the root, and the crates its API is
-//! built from ([`keyline`], [`keyhive_crypto`], …) are re-exported whole, at
-//! the versions `Keyhive` is built against.
+//! > [!WARNING]
+//! > Keyhive is pre-alpha. Its APIs will change, and it has not had a security
+//! > audit. Do not use it in production.
 //!
-//! # Example
+//! # Concepts
+//!
+//! | Concept      | What it is                                                                                                                | API                                                            |
+//! |--------------|---------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------|
+//! | Replica      | One replica of one identity. Several replicas can share an identity, each with its own prekeys.                           | [`Keyhive`]                                                    |
+//! | Document     | Something to protect: its content, and who may read or change it.                                                         | [`generate_doc`]                                               |
+//! | Group        | A set of members, added to documents and to other groups as one.                                                          | [`generate_group`]                                             |
+//! | Power        | What a member may do on a document or group. Access through a group is the lesser of the two grants.                      | [`Power`], [`add_member`], [`revoke_member`]                   |
+//! | Contact card | Introduces one identity to another, so that it can be added as a member.                                                  | [`ContactCard`], [`receive_contact_card`]                      |
+//! | Event        | A signed change. A replica sends a peer the events that peer may see, and the peer applies them in any order.             | [`static_events_for_agent`], [`ingest_unsorted_static_events`] |
+//! | Content      | A change encrypted for a document's current readers. Revoking a reader rotates the key, so new content is closed to them. | [`try_encrypt_content`], [`try_decrypt_content`]               |
+//! | Archive      | A saved replica, to restore later.                                                                                        | [`into_archive`], [`Keyhive::try_from_archive`]                |
+//!
+//! Powers are ordered `Relay < Read < Edit < Admin`. `Relay` may sync and
+//! forward ciphertext but not decrypt; `Read` may decrypt; `Edit` may write;
+//! `Admin` may manage membership.
+//!
+//! # Getting started
 //!
 //! [`MemoryKeyhive`] keeps everything in memory:
 //!
@@ -45,6 +62,100 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! # }).unwrap();
 //! ```
+//!
+//! # Sharing a document
+//!
+//! Alice introduces herself to Bob, adds him as a reader, and sends him the
+//! events he may see. Bob can then decrypt what she wrote:
+//!
+//! ```
+//! # tokio_test::block_on(async {
+//! # use keyhive::{
+//! #     keyhive_content::store::memory::MemoryCiphertextStore,
+//! #     keyhive_crypto::signer::memory::MemorySigner,
+//! #     keyline_memory::MemoryKeyline,
+//! #     listener::no_listener::NoListener,
+//! #     MemoryKeyhive,
+//! # };
+//! # use rand::{rand_core::UnwrapErr, rngs::SysRng};
+//! # let replica = || MemoryKeyhive::generate(
+//! #     MemorySigner::generate(&mut UnwrapErr(SysRng)),
+//! #     MemoryCiphertextStore::new(),
+//! #     NoListener,
+//! #     MemoryKeyline::new(),
+//! #     UnwrapErr(SysRng),
+//! # );
+//! use keyhive::keyline::power::Power;
+//!
+//! let alice = replica().await?;
+//! let bob = replica().await?;
+//! alice
+//!     .receive_contact_card(&bob.get_existing_contact_card().await)
+//!     .await?;
+//!
+//! let doc = alice.generate_doc(vec![], nonempty::nonempty![[0; 32]]).await?;
+//! alice.add_member(bob.id(), doc, Power::Read).await?;
+//! let written = alice
+//!     .try_encrypt_content(doc, &[1; 32], &[], b"for bob")
+//!     .await?;
+//!
+//! let events = alice.static_events_for_agent(bob.id()).await?;
+//! bob.ingest_unsorted_static_events(events.into_values().collect())
+//!     .await;
+//!
+//! let read = bob
+//!     .try_decrypt_content(doc, written.encrypted_content())
+//!     .await?;
+//! assert_eq!(read.plaintext, b"for bob");
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! # }).unwrap();
+//! ```
+//!
+//! # Choosing backends
+//!
+//! [`Keyhive`] is generic over where it keeps things and how it signs:
+//!
+//! | Parameter | What it is                                         | In memory               |
+//! |-----------|----------------------------------------------------|-------------------------|
+//! | `F`       | Whether futures are `Send` (`Sendable` or `Local`) | `Sendable`              |
+//! | `S`       | The signer for this replica's identity             | `MemorySigner`          |
+//! | `T`       | The application's reference to a change            | `[u8; 32]`              |
+//! | `P`       | The ciphertext payload                             | `Vec<u8>`               |
+//! | `C`       | Where ciphertexts wait until they can be read      | `MemoryCiphertextStore` |
+//! | `L`       | What is told about each new event                  | `NoListener`            |
+//! | `R`       | The random number generator                        | `UnwrapErr<SysRng>`     |
+//! | `K`       | The Keyline store: the signed authority graph      | `MemoryKeyline`         |
+//!
+//! [`MemoryKeyhive`] fixes all of them to the in-memory column.
+//!
+//! # Crates
+//!
+//! This crate is the only dependency an application needs. Everything in
+//! [`keyhive_core`] is re-exported at the root, and the crates its API is built
+//! from are re-exported whole, at the versions `Keyhive` is built against:
+//!
+//! | Crate               | What it holds                                                    |
+//! |---------------------|------------------------------------------------------------------|
+//! | [`beekem`]          | BeeKEM, the group key agreement that gives readers a shared key  |
+//! | [`keyhive_codec`]   | The binary encoding every other crate uses                       |
+//! | [`keyhive_content`] | Encrypted content, its envelopes, and the ciphertext store       |
+//! | [`keyhive_core`]    | Replicas, principals and events                                  |
+//! | [`keyhive_crypto`]  | Digests, signatures, signers and key exchange                    |
+//! | [`keyline`]         | The authority graph: delegations, revocations and powers         |
+//! | [`keyline_memory`]  | An in-memory Keyline store                                       |
+//!
+//! [`generate_doc`]: keyhive_core::keyhive::Keyhive::generate_doc
+//! [`generate_group`]: keyhive_core::keyhive::Keyhive::generate_group
+//! [`add_member`]: keyhive_core::keyhive::Keyhive::add_member
+//! [`revoke_member`]: keyhive_core::keyhive::Keyhive::revoke_member
+//! [`receive_contact_card`]: keyhive_core::keyhive::Keyhive::receive_contact_card
+//! [`Power`]: keyline::power::Power
+//! [`ContactCard`]: keyhive_core::contact_card::ContactCard
+//! [`static_events_for_agent`]: keyhive_core::keyhive::Keyhive::static_events_for_agent
+//! [`ingest_unsorted_static_events`]: keyhive_core::keyhive::Keyhive::ingest_unsorted_static_events
+//! [`try_encrypt_content`]: keyhive_core::keyhive::Keyhive::try_encrypt_content
+//! [`try_decrypt_content`]: keyhive_core::keyhive::Keyhive::try_decrypt_content
+//! [`into_archive`]: keyhive_core::keyhive::Keyhive::into_archive
 
 #![warn(missing_docs, unreachable_pub)]
 
@@ -81,12 +192,7 @@ use std::{fmt, ops::Deref, sync::Arc};
 
 /// A Keyhive replica: the entry point for applications.
 ///
-/// It dereferences to [`keyhive_core::keyhive::Keyhive`], so every method of
-/// the core is a method here. Only constructors are defined again, since they
-/// cannot be reached through `Deref`.
-///
-/// Cloning is cheap: the core is a reference-counted handle, and clones share
-/// state.
+/// Cloning is cheap, and clones share state.
 pub struct Keyhive<
     F: FutureForm,
     S: AsyncSigner<F> + Clone,
