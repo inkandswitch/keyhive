@@ -96,7 +96,9 @@ pub struct Keyhive<
     L: MembershipListener<F, T>,
     R: rand::CryptoRng,
     K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
->(keyhive_core::keyhive::Keyhive<F, S, T, P, C, L, R, K>);
+> {
+    core: keyhive_core::keyhive::Keyhive<F, S, T, P, C, L, R, K>,
+}
 
 impl<
         F: FutureForm,
@@ -129,7 +131,7 @@ where
             csprng,
         )
         .await
-        .map(Self)
+        .map(|core| Self { core })
     }
 
     /// Rebuild a replica from its archive.
@@ -152,7 +154,7 @@ where
             csprng,
         )
         .await
-        .map(Self)
+        .map(|core| Self { core })
     }
 }
 
@@ -168,7 +170,9 @@ impl<
     > Clone for Keyhive<F, S, T, P, C, L, R, K>
 {
     fn clone(&self) -> Self {
-        Self(self.0.dupe())
+        Self {
+            core: self.core.dupe(),
+        }
     }
 }
 
@@ -197,7 +201,7 @@ impl<
     > fmt::Debug for Keyhive<F, S, T, P, C, L, R, K>
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(f)
+        self.core.fmt(f)
     }
 }
 
@@ -215,7 +219,7 @@ impl<
     type Target = keyhive_core::keyhive::Keyhive<F, S, T, P, C, L, R, K>;
 
     fn deref(&self) -> &Self::Target {
-        &self.0
+        &self.core
     }
 }
 
@@ -232,7 +236,7 @@ impl<
     for Keyhive<F, S, T, P, C, L, R, K>
 {
     fn from(core: keyhive_core::keyhive::Keyhive<F, S, T, P, C, L, R, K>) -> Self {
-        Self(core)
+        Self { core }
     }
 }
 
@@ -249,7 +253,7 @@ impl<
     for keyhive_core::keyhive::Keyhive<F, S, T, P, C, L, R, K>
 {
     fn from(hive: Keyhive<F, S, T, P, C, L, R, K>) -> Self {
-        hive.0
+        hive.core
     }
 }
 
