@@ -1,14 +1,14 @@
 use super::{
     capability::Capability, document_id::JsDocumentId, identifier::JsIdentifier,
-    keyhive::InnerKeyhive, keyline_storage_error::JsKeylineStorageError, membership::Membership,
+    keyhive::HandleKeyhive, keyline_storage_error::JsKeylineStorageError, membership::Membership,
     membership_list::direct_members, principal::JsPrincipal,
 };
-use keyhive_core::principal::document::Document;
+use keyhive::principal::document::Document;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = Document)]
 #[derive(Debug, Clone)]
-pub struct JsDocument(pub(crate) Document<InnerKeyhive>);
+pub struct JsDocument(pub(crate) Document<HandleKeyhive>);
 
 #[wasm_bindgen(js_class = Document)]
 impl JsDocument {

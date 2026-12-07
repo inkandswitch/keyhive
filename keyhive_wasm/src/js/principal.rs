@@ -1,10 +1,10 @@
 use super::{
     archive::JsSerializationError, change_id::JsChangeId, identifier::JsIdentifier,
-    keyhive::InnerKeyhive,
+    keyhive::HandleKeyhive,
 };
-use keyhive_codec::traits::Encode;
-use keyhive_core::{
+use keyhive::{
     event::{static_event::StaticEvent, Event},
+    keyhive_codec::traits::Encode,
     principal::Principal,
 };
 use wasm_bindgen::prelude::*;
@@ -17,7 +17,7 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen(js_name = Principal)]
 #[derive(Debug, Clone)]
 pub struct JsPrincipal {
-    pub(crate) inner: Principal<InnerKeyhive>,
+    pub(crate) inner: Principal<HandleKeyhive>,
     is_individual: bool,
     is_document: bool,
     is_group: bool,
@@ -25,7 +25,7 @@ pub struct JsPrincipal {
 
 impl JsPrincipal {
     /// A principal, with what the keyhive knows of it now.
-    pub(crate) async fn new(inner: Principal<InnerKeyhive>) -> Self {
+    pub(crate) async fn new(inner: Principal<HandleKeyhive>) -> Self {
         let is_individual = inner.as_individual().await.is_some();
         let is_document = inner.as_document().await.is_some();
         let is_group = inner.as_group().await.is_ok_and(|g| g.is_some());

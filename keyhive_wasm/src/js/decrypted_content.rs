@@ -1,5 +1,5 @@
 use super::change_id::JsChangeId;
-use keyhive_crypto::symmetric_key::SymmetricKey;
+use keyhive::keyhive_crypto::symmetric_key::SymmetricKey;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 

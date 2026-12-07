@@ -1,7 +1,7 @@
 [package]
 name = "keyhive_wasm"
 version = "0.10.1"
-description = "WebAssembly wrappers for keyhive_core"
+description = "WebAssembly wrappers for keyhive"
 
 authors.workspace = true
 license.workspace = true
@@ -15,14 +15,8 @@ include = ["/LICENSE", "/README.md", "/src/"]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-beekem = { workspace = true, features = ["std"] }
 from_js_ref = { workspace = true }
-keyhive_core = { workspace = true }
-keyhive_codec = { workspace = true, features = ["std"] }
-keyhive_content = { workspace = true, features = ["std"] }
-keyline = { workspace = true, features = ["std"] }
-keyline_memory = { workspace = true, features = ["std"] }
-keyhive_crypto = { workspace = true, features = ["std"] }
+keyhive = { workspace = true }
 wasm_refgen = { workspace = true }
 
 base64-simd = { workspace = true }

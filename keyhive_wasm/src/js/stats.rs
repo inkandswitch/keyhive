@@ -1,4 +1,4 @@
-use keyhive_core::stats::Stats;
+use keyhive::stats::Stats;
 use std::fmt;
 use wasm_bindgen::prelude::wasm_bindgen;
 

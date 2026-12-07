@@ -1,6 +1,6 @@
 [package]
 name = "keyhive"
-version.workspace = true
+version = "0.1.0"
 description = "Keyhive: local-first access control and end-to-end encryption"
 
 authors.workspace = true
@@ -19,11 +19,13 @@ keyhive_content = { workspace = true }
 keyhive_core = { workspace = true }
 keyhive_crypto = { workspace = true }
 keyline = { workspace = true }
-keyline_memory = { workspace = true }
+# `keyhive_core` turns on `std` for every other Keyhive crate, but not this one.
+keyline_memory = { workspace = true, features = ["std"] }
 rand = { workspace = true, features = ["sys_rng"] }
 
 [dev-dependencies]
 nonempty = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
 tokio-test = { workspace = true }
 
 [lints]

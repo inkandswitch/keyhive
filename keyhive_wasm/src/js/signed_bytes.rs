@@ -1,9 +1,11 @@
 use dupe::Dupe;
-use keyhive_codec::{
-    error::DecodeError,
-    traits::{Decode, Encode},
+use keyhive::{
+    keyhive_codec::{
+        error::DecodeError,
+        traits::{Decode, Encode},
+    },
+    keyhive_crypto::{bytes::Bytes, verified::Signed},
 };
-use keyhive_crypto::{bytes::Bytes, verified::Signed};
 use std::sync::Arc;
 use thiserror::Error;
 use wasm_bindgen::prelude::*;

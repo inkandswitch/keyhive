@@ -1,4 +1,4 @@
-use keyhive_core::keyhive::GenerateGroupError;
+use keyhive::keyhive::GenerateGroupError;
 use std::convert::Infallible;
 use thiserror::Error;
 use wasm_bindgen::prelude::*;

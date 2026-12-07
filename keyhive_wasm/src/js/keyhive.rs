@@ -1,11 +1,10 @@
-use keyhive_crypto::identifier::Identifier;
+use keyhive::keyhive_crypto::identifier::Identifier;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     convert::Infallible,
 };
 
-use keyhive_core::content::heads::ContentHeads;
-use keyline_memory::MemoryKeyline;
+use keyhive::{content::heads::ContentHeads, keyline_memory::MemoryKeyline};
 
 use crate::{
     js::{
@@ -54,14 +53,15 @@ use super::{
 use dupe::Dupe;
 use from_js_ref::FromJsRef;
 use future_form::Local;
-use keyhive_codec::traits::{Decode, Encode};
-use keyhive_core::{
+use keyhive::{
     all_agent_events::EventDigest,
     event::{static_event::StaticEvent, Event},
-    keyhive::{EncryptContentError, Keyhive, ReceiveStaticEventError},
+    keyhive::{EncryptContentError, ReceiveStaticEventError},
+    keyhive_codec::traits::{Decode, Encode},
     principal::{
         active::archive::encode_key_pairs, document::DecryptError, individual::ReceivePrekeyOpError,
     },
+    Keyhive,
 };
 use nonempty::NonEmpty;
 use rand::{rand_core::UnwrapErr, rngs::SysRng};
@@ -78,6 +78,10 @@ pub type InnerKeyhive = Keyhive<
     UnwrapErr<SysRng>,
     MemoryKeyline<ContentHeads<JsChangeId>>,
 >;
+
+/// What document, group and individual handles hold: the core that
+/// [`InnerKeyhive`] dereferences to.
+pub type HandleKeyhive = <InnerKeyhive as core::ops::Deref>::Target;
 
 #[wasm_bindgen(js_name = Keyhive)]
 #[derive(Debug)]
@@ -911,8 +915,10 @@ mod tests {
     mod members {
         use super::*;
         use crate::js::membership_list::direct_members;
-        use keyhive_core::principal::individual::{op::KeyOp, IndividualState};
-        use keyline::power::Power;
+        use keyhive::{
+            keyline::power::Power,
+            principal::individual::{op::KeyOp, IndividualState},
+        };
 
         async fn introduce(observer: &JsKeyhive, who: &JsKeyhive) -> Identifier {
             let op = who.0.expand_prekeys().await.expect("prekeys expand");

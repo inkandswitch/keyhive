@@ -1,7 +1,6 @@
 use super::{delegation::JsDelegation, identifier::JsIdentifier};
 use dupe::Dupe;
-use keyhive_crypto::verified::Signed;
-use keyline::delegation::Delegation;
+use keyhive::{keyhive_crypto::verified::Signed, keyline::delegation::Delegation};
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 

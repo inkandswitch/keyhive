@@ -77,7 +77,7 @@ use keyhive_crypto::{
 use keyline::contract::Keyline;
 use keyline_memory::MemoryKeyline;
 use rand::{rand_core::UnwrapErr, rngs::SysRng};
-use std::{ops::Deref, sync::Arc};
+use std::{fmt, ops::Deref, sync::Arc};
 
 /// A Keyhive replica: the entry point for applications.
 ///
@@ -183,6 +183,22 @@ impl<
         K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
     > Dupe for Keyhive<F, S, T, P, C, L, R, K>
 {
+}
+
+impl<
+        F: FutureForm,
+        S: AsyncSigner<F> + Clone,
+        T: ContentRef + fmt::Debug,
+        P: Decode,
+        C: CiphertextStore<F, T, P> + CiphertextStoreExt<F, T, P> + Clone,
+        L: MembershipListener<F, T>,
+        R: rand::CryptoRng,
+        K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
+    > fmt::Debug for Keyhive<F, S, T, P, C, L, R, K>
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
 }
 
 impl<
