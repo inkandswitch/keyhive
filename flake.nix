@@ -615,6 +615,12 @@
             export RUSTFMT="${nightly-rustfmt}/bin/rustfmt"
             export PLAYWRIGHT_BROWSERS_PATH="${pkgs.playwright-driver.browsers}"
             export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
+
+            # Cargo searches its own bin directory first for `cargo-*`
+            # subcommands unless that directory is on PATH. Listing it last
+            # makes `cargo audit`, `cargo deny` and the rest run this shell's
+            # tools rather than ones installed with `cargo install`.
+            export PATH="$PATH:''${CARGO_HOME:-$HOME/.cargo}/bin"
           ''
           + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
             # See https://github.com/nextest-rs/nextest/issues/267
