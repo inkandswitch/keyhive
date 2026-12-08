@@ -285,6 +285,12 @@ impl JsKeyhive {
     }
 
     /// Decrypt content and return its payload.
+    ///
+    /// Throws a `DecryptError`. If this keyhive has no key for the content but
+    /// the content header includes the CGKA operation that originated its group
+    /// secret and this keyhive is missing that operation, the error has an
+    /// `originOp` property that contains the operation's event bytes. Ingest
+    /// them with `ingestEventsBytes` and decrypt again.
     #[wasm_bindgen(js_name = tryDecrypt)]
     pub async fn try_decrypt(
         &self,
@@ -300,6 +306,7 @@ impl JsKeyhive {
     }
 
     /// Decrypt content and also return the 32-byte application secret key used.
+    /// Throws as `tryDecrypt` does.
     #[wasm_bindgen(js_name = tryDecryptKeyed)]
     pub async fn try_decrypt_keyed(
         &self,
@@ -322,8 +329,9 @@ impl JsKeyhive {
     /// `tryEncrypt` can list that block as a predecessor.
     ///
     /// Throws a `DecryptError` if this keyhive cannot decrypt `encrypted` or
-    /// its body is not an envelope. Failures among its ancestors are reported
-    /// in `failed()`, not thrown.
+    /// its body is not an envelope, with `originOp` set as `tryDecrypt` sets
+    /// it. Failures among its ancestors are reported in `failed()`, not
+    /// thrown.
     #[wasm_bindgen(js_name = tryCausalDecrypt)]
     pub async fn try_causal_decrypt(
         &self,
@@ -848,9 +856,14 @@ pub struct JsDecryptError(#[from] DecryptError);
 
 impl From<JsDecryptError> for JsValue {
     fn from(err: JsDecryptError) -> Self {
-        let err = js_sys::Error::new(&err.to_string());
-        err.set_name("DecryptError");
-        err.into()
+        let js_err = js_sys::Error::new(&err.to_string());
+        js_err.set_name("DecryptError");
+        if let DecryptError::MissingOrigin(op) = &err.0 {
+            let bytes = js_sys::Uint8Array::from(op.encode().as_bytes());
+            // Setting a property on a fresh `Error` does not fail.
+            let _ = js_sys::Reflect::set(&js_err, &"originOp".into(), &bytes);
+        }
+        js_err.into()
     }
 }
 

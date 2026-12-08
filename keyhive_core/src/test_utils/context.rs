@@ -151,7 +151,7 @@ impl From<DecryptError> for TestError {
     fn from(e: DecryptError) -> Self {
         match e {
             DecryptError::NotFound(inner) => inner.into(),
-            DecryptError::KeyNotFound => TestError::NoKey,
+            DecryptError::KeyNotFound | DecryptError::MissingOrigin(_) => TestError::NoKey,
             DecryptError::DecryptionFailed(_) | DecryptError::SivMismatch => {
                 TestError::CiphertextRejected
             }

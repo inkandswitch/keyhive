@@ -49,6 +49,12 @@ impl<Cr: ContentRef> ApplicationSecret<Cr> {
         }
     }
 
+    /// The CGKA operation that originated the group secret this key is derived
+    /// from.
+    pub fn group_secret_origin_hash(&self) -> Digest<GroupSecretOrigin> {
+        self.group_secret_origin_hash
+    }
+
     /// The underlying symmetric key, borrowed. Treat as secret.
     pub fn key_ref(&self) -> &SymmetricKey {
         &self.key
@@ -68,12 +74,17 @@ impl<Cr: ContentRef> ApplicationSecret<Cr> {
     /// this secret was derived for. Where a content ref is listed more than
     /// once, its last key is kept.
     ///
+    /// `origin_op` is placed in the block's header. It is the signed CGKA
+    /// operation that originated this group secret if this write issued it.
+    /// Otherwise it is empty.
+    ///
     /// [`encrypted`]: crate::encrypted
     pub fn try_encrypt<T>(
         &self,
         doc_id: Identifier,
         ancestors: &[AncestorKey<Cr>],
         payload: &[u8],
+        origin_op: &[u8],
     ) -> Result<(EncryptedContent<T, Cr>, AncestorKey<Cr>), TryEncryptError> {
         if ancestors.iter().any(|a| a.doc_id() != doc_id) {
             return Err(TryEncryptError::AncestorInAnotherDocument);
@@ -93,6 +104,7 @@ impl<Cr: ContentRef> ApplicationSecret<Cr> {
             self.pred_refs,
             self.group_secret_hash,
             self.group_secret_origin_hash,
+            origin_op,
             &body,
         )
         .map_err(|_| TryEncryptError::Encryption)?;
@@ -241,7 +253,7 @@ mod tests {
     fn write_of_len(len: usize) -> (usize, usize, usize) {
         let payload = alloc::vec![7; len];
         let (encrypted, own) = secret(&[])
-            .try_encrypt::<Vec<u8>>(doc(1), &[], &payload)
+            .try_encrypt::<Vec<u8>>(doc(1), &[], &payload, &[])
             .expect("no ancestors, no predecessors");
         let body = encrypted
             .try_decrypt(own.key_ref(), doc(1))
@@ -318,6 +330,7 @@ mod tests {
                     doc(1),
                     &[ancestor(4, doc(1)), ancestor(3, doc(1))],
                     &payload,
+                    &[],
                 )
                 .expect("its predecessors, in its document");
             let body = encrypted
@@ -340,7 +353,7 @@ mod tests {
     fn a_write_refuses_an_ancestor_from_another_document() {
         assert_eq!(
             secret(&[[3; 32]])
-                .try_encrypt::<Vec<u8>>(doc(1), &[ancestor(3, doc(2))], b"")
+                .try_encrypt::<Vec<u8>>(doc(1), &[ancestor(3, doc(2))], b"", &[])
                 .map(|_| ()),
             Err(TryEncryptError::AncestorInAnotherDocument)
         );
@@ -350,7 +363,7 @@ mod tests {
     fn a_write_refuses_ancestors_that_are_not_its_predecessors() {
         assert_eq!(
             secret(&[[3; 32], [4; 32]])
-                .try_encrypt::<Vec<u8>>(doc(1), &[ancestor(3, doc(1))], b"")
+                .try_encrypt::<Vec<u8>>(doc(1), &[ancestor(3, doc(1))], b"", &[])
                 .map(|_| ()),
             Err(TryEncryptError::AncestorsAreNotPredecessors)
         );
@@ -359,7 +372,7 @@ mod tests {
     #[test]
     fn a_write_returns_the_key_that_decrypts_it() {
         let (encrypted, own) = secret(&[[3; 32]])
-            .try_encrypt::<Vec<u8>>(doc(1), &[ancestor(3, doc(1))], b"payload")
+            .try_encrypt::<Vec<u8>>(doc(1), &[ancestor(3, doc(1))], b"payload", &[])
             .expect("the ancestors are the predecessors");
         assert!(encrypted.try_decrypt(own.key_ref(), own.doc_id()).is_ok());
         assert_eq!(own.content_ref(), &encrypted.content_ref);

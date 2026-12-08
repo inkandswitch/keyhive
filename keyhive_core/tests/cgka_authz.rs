@@ -859,10 +859,14 @@ async fn a_member_added_under_a_key_it_rotated_away_rotates_before_writing() -> 
         .await?;
     send(&alice, &carol).await;
 
-    carol
+    let written = carol
         .try_encrypt_content(doc_id, &[2u8; 32], &[], b"from carol")
         .await?;
 
+    assert!(
+        written.encrypted_content().origin_op().is_some(),
+        "the block contains the rotation its key came from"
+    );
     let rotated = carol
         .cgka_ops_for_doc(&doc_id)
         .await
