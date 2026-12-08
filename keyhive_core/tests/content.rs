@@ -1,8 +1,19 @@
 //! Which key a piece of content is encrypted under and who can derive it.
 
-use keyhive_core::test_utils::{
-    decrypt_with_key, with_a_flipped_bit, TestContext, TestError, TestResult as Result,
+use keyhive_content::{
+    application_secret::{GroupSecret, GroupSecretOrigin},
+    encrypted::EncryptedContent,
+    padding::PaddedBody,
 };
+use keyhive_core::{
+    event::static_event::StaticEvent,
+    principal::document::{id::DocumentId, DecryptError},
+    test_utils::{
+        decrypt_with_key, with_a_flipped_bit, Instance, TestContext, TestError,
+        TestResult as Result,
+    },
+};
+use keyhive_crypto::{digest::Digest, symmetric_key::SymmetricKey};
 use keyline::power::Power::{Edit, Read};
 
 #[tokio::test]
@@ -303,7 +314,12 @@ async fn writing_again_does_not_rotate_the_key_each_time() -> Result<()> {
 
     let settled = alice.stats().await.cgka_operations;
     for content in [b"first".as_slice(), b"second", b"third"] {
-        ctx.encrypt(&alice, design_doc, content).await?;
+        let ct = ctx.encrypt(&alice, design_doc, content).await?;
+        assert_eq!(
+            ct.origin_op(),
+            None,
+            "a write that does not rotate includes no operation"
+        );
     }
 
     assert_eq!(
@@ -311,5 +327,93 @@ async fn writing_again_does_not_rotate_the_key_each_time() -> Result<()> {
         settled,
         "each write found a current group key, so none of them rotated"
     );
+    Ok(())
+}
+
+/// Bob, a member of alice's document, and alice's first write after adding
+/// him, which rotates her key because the add left no group secret. The write
+/// is not synced, so bob has the add but not the rotation.
+async fn a_write_bob_has_no_key_for(
+) -> Result<(Instance, DocumentId, EncryptedContent<Vec<u8>, [u8; 32]>)> {
+    let mut ctx = TestContext::new().await;
+    let alice = ctx.individual("alice").await?;
+    let bob = ctx.individual("bob").await?;
+    let design_doc = ctx.doc(&alice, "design_doc").await?;
+    alice.add_member(bob.id(), design_doc, Read).await?;
+    ctx.sync_all_unsent().await?;
+    let ct = ctx.encrypt(&alice, design_doc, b"after the add").await?;
+    Ok((bob, design_doc, ct))
+}
+
+#[tokio::test]
+async fn a_reader_takes_the_writers_rotation_from_the_block() -> Result<()> {
+    let (bob, design_doc, ct) = a_write_bob_has_no_key_for().await?;
+
+    let Err(DecryptError::MissingOrigin(update)) = bob.try_decrypt_content(design_doc, &ct).await
+    else {
+        return Err("the block should contain the rotation bob is missing".into());
+    };
+    let pending = bob
+        .ingest_unsorted_static_events(vec![StaticEvent::from(update)])
+        .await;
+    assert!(pending.is_empty(), "bob has what the rotation depends on");
+
+    assert_eq!(
+        bob.try_decrypt_content(design_doc, &ct).await?.plaintext,
+        b"after the add".to_vec()
+    );
+    Ok(())
+}
+
+/// `ct` re-encrypted under a key nobody derives, with its header's
+/// `group_secret_hash` and `group_secret_origin_hash` replaced and its
+/// `origin_op` kept.
+fn with_origin(
+    ct: &EncryptedContent<Vec<u8>, [u8; 32]>,
+    doc: DocumentId,
+    group_secret_hash: Digest<GroupSecret>,
+    group_secret_origin_hash: Digest<GroupSecretOrigin>,
+) -> EncryptedContent<Vec<u8>, [u8; 32]> {
+    EncryptedContent::encrypt(
+        &SymmetricKey::from([1; 32]),
+        doc.into(),
+        ct.content_ref,
+        ct.pred_refs,
+        group_secret_hash,
+        group_secret_origin_hash,
+        ct.origin_op().expect("alice's write rotated her key"),
+        &PaddedBody::pad(b"after the add"),
+    )
+    .expect("a fresh key encrypts")
+}
+
+#[tokio::test]
+async fn an_operation_in_the_block_is_returned_only_if_it_is_the_origin() -> Result<()> {
+    let (bob, design_doc, ct) = a_write_bob_has_no_key_for().await?;
+    let wrong_origin = with_origin(&ct, design_doc, ct.group_secret_hash, [0; 32].into());
+
+    assert!(matches!(
+        bob.try_decrypt_content(design_doc, &wrong_origin).await,
+        Err(DecryptError::KeyNotFound)
+    ));
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_operation_the_reader_already_has_is_not_returned() -> Result<()> {
+    let (bob, design_doc, ct) = a_write_bob_has_no_key_for().await?;
+    let Err(DecryptError::MissingOrigin(update)) = bob.try_decrypt_content(design_doc, &ct).await
+    else {
+        return Err("the block should contain the rotation bob is missing".into());
+    };
+    bob.ingest_unsorted_static_events(vec![StaticEvent::from(update)])
+        .await;
+    // Bob now has the update, but no group secret has this hash.
+    let unknown_secret = with_origin(&ct, design_doc, [0; 32].into(), ct.group_secret_origin_hash);
+
+    assert!(matches!(
+        bob.try_decrypt_content(design_doc, &unknown_secret).await,
+        Err(DecryptError::KeyNotFound)
+    ));
     Ok(())
 }

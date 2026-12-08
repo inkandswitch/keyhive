@@ -317,6 +317,7 @@ mod tests {
             PredecessorRefs::digest(&[]),
             [4; 32].into(),
             [5; 32].into(),
+            &[],
             body,
         )
         .expect("a fresh key encrypts");
@@ -348,7 +349,7 @@ mod tests {
                         &[5; 32].into(),
                     );
                 let (encrypted, own) = secret
-                    .try_encrypt::<Vec<u8>>(doc_id, &ancestors, &payload)
+                    .try_encrypt::<Vec<u8>>(doc_id, &ancestors, &payload, &[])
                     .expect("the ancestors are the predecessors");
                 let (opened, _) =
                     Env::open(&encrypted, own.key_ref(), doc_id).expect("its own key opens it");

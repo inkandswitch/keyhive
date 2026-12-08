@@ -472,6 +472,7 @@ mod tests {
             PredecessorRefs::digest(&[]),
             group_secret_hash,
             group_secret_origin_hash,
+            &[],
             body,
         )
         .expect("a fresh key encrypts");
@@ -808,6 +809,7 @@ mod tests {
                 PredecessorRefs::digest(&[]),
                 group_secret.digest(),
                 [9u8; 32].into(),
+                &[],
                 &envelope.padded_body(),
             )
             .expect("a fresh key encrypts"),

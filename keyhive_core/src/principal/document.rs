@@ -35,7 +35,7 @@ use keyhive_crypto::{
     signer::async_signer::AsyncSigner,
     symmetric_key::SymmetricKey,
     verified::{
-        Verified, {self},
+        Signed, Verified, {self},
     },
 };
 use keyline::{contract::Keyline, delegation::Delegation, power::Power};
@@ -252,12 +252,17 @@ impl<T: ContentRef> DocumentState<T> {
     /// Encrypt `content` with the keys of its `ancestors`, returning it with the key it is
     /// encrypted under. The third element is the update this write had to make and the key
     /// pair it sampled for our key in the CGKA group, if we had no current key.
+    ///
+    /// `issued` are the CGKA operations this write issued before encrypting. If one of them,
+    /// or the update this write triggers, originated the group secret, the content header
+    /// includes that operation for readers that are missing it.
     #[instrument(skip_all)]
     pub async fn try_encrypt_content_keyed<F: FutureForm, S: AsyncSigner<F>, R: CryptoRng>(
         &mut self,
         content_ref: &T,
         content: &[u8],
         ancestors: &[AncestorKey<T>],
+        issued: &[Arc<Verified<CgkaOperation>>],
         signer: &S,
         csprng: &mut R,
     ) -> Result<
@@ -275,8 +280,16 @@ impl<T: ContentRef> DocumentState<T> {
             .await
             .map_err(EncryptError::FailedToMakeAppSecret)?;
 
+        let origin = app_secret.group_secret_origin_hash();
+        let origin_op = rotation
+            .iter()
+            .map(|(op, _)| op)
+            .chain(issued.iter().map(Arc::as_ref))
+            .find(|op| op.digest().coerce() == origin)
+            .map(|op| op.signed().encode().into_bytes())
+            .unwrap_or_default();
         let (encrypted_content, own_key) = app_secret
-            .try_encrypt(self.doc_id().into(), ancestors, content)
+            .try_encrypt(self.doc_id().into(), ancestors, content, &origin_op)
             .map_err(EncryptError::EncryptionFailed)?;
         let application_secret_key = own_key.key();
         self.known_decryption_keys
@@ -305,7 +318,7 @@ impl<T: ContentRef> DocumentState<T> {
         let decrypt_key = self
             .cgka
             .decryption_key_for(encrypted_content)
-            .map_err(|_| DecryptError::KeyNotFound)?;
+            .map_err(|_| self.no_key_for(encrypted_content))?;
         self.try_decrypt_content_with(encrypted_content, &decrypt_key)
             .map(|envelope| (envelope, decrypt_key))
     }
@@ -324,6 +337,25 @@ impl<T: ContentRef> DocumentState<T> {
         self.remember_key(opened_by);
 
         Ok(envelope)
+    }
+
+    /// The error for content whose key this document is missing.
+    /// [`DecryptError::MissingOrigin`] if the header of `encrypted` includes an
+    /// operation whose digest is its `group_secret_origin_hash` and this
+    /// document's CGKA graph is missing that operation. Otherwise
+    /// [`DecryptError::KeyNotFound`].
+    pub(crate) fn no_key_for<P>(&self, encrypted: &EncryptedContent<P, T>) -> DecryptError {
+        let origin = encrypted.group_secret_origin_hash.coerce();
+        if self.cgka.contains_all([&origin]) {
+            return DecryptError::KeyNotFound;
+        }
+        encrypted
+            .origin_op()
+            .and_then(|bytes| Signed::<CgkaOperation>::decode(bytes).ok())
+            .filter(|op| op.digest() == origin)
+            .map_or(DecryptError::KeyNotFound, |op| {
+                DecryptError::MissingOrigin(Box::new(op))
+            })
     }
 
     #[instrument(skip_all)]
@@ -607,6 +639,16 @@ pub enum DecryptError {
 
     #[error("Key not found")]
     KeyNotFound,
+
+    /// The key is not found, but the content header includes the CGKA operation
+    /// that originated its group secret, and this replica is missing it. Ingest
+    /// it as a [`StaticEvent::CgkaOperation`](crate::event::static_event::StaticEvent::CgkaOperation)
+    /// and decrypt again. Ingesting verifies it. If the operations it depends
+    /// on are missing, ingesting returns it as pending, and decrypting returns
+    /// this error again until they arrive. Do not retry until more events have
+    /// been ingested.
+    #[error("Key not found, but the content header includes the CGKA operation that originated its group secret")]
+    MissingOrigin(Box<Signed<CgkaOperation>>),
 
     #[error("Keyline storage: {0}")]
     KeylineStorage(String),
