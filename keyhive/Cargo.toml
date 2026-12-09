@@ -21,10 +21,11 @@ keyhive_crypto = { workspace = true }
 keyline = { workspace = true }
 # `keyhive_core` turns on `std` for every other Keyhive crate, but not this one.
 keyline_memory = { workspace = true, features = ["std"] }
+nonempty = { workspace = true }
 rand = { workspace = true, features = ["sys_rng"] }
+zeroize = { workspace = true }
 
 [dev-dependencies]
-nonempty = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
 tokio-test = { workspace = true }
 

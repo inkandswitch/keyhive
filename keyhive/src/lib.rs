@@ -144,20 +144,23 @@
 //! | [`keyline`]         | The authority graph: delegations, revocations and powers         |
 //! | [`keyline_memory`]  | An in-memory Keyline store                                       |
 //!
-//! [`generate_doc`]: keyhive_core::keyhive::Keyhive::generate_doc
-//! [`generate_group`]: keyhive_core::keyhive::Keyhive::generate_group
-//! [`add_member`]: keyhive_core::keyhive::Keyhive::add_member
-//! [`revoke_member`]: keyhive_core::keyhive::Keyhive::revoke_member
-//! [`receive_contact_card`]: keyhive_core::keyhive::Keyhive::receive_contact_card
+//! [`generate_doc`]: Keyhive::generate_doc
+//! [`generate_group`]: Keyhive::generate_group
+//! [`add_member`]: Keyhive::add_member
+//! [`revoke_member`]: Keyhive::revoke_member
+//! [`receive_contact_card`]: Keyhive::receive_contact_card
 //! [`Power`]: keyline::power::Power
 //! [`ContactCard`]: keyhive_core::contact_card::ContactCard
-//! [`static_events_for_agent`]: keyhive_core::keyhive::Keyhive::static_events_for_agent
-//! [`ingest_unsorted_static_events`]: keyhive_core::keyhive::Keyhive::ingest_unsorted_static_events
-//! [`try_encrypt_content`]: keyhive_core::keyhive::Keyhive::try_encrypt_content
-//! [`try_decrypt_content`]: keyhive_core::keyhive::Keyhive::try_decrypt_content
-//! [`into_archive`]: keyhive_core::keyhive::Keyhive::into_archive
+//! [`static_events_for_agent`]: Keyhive::static_events_for_agent
+//! [`ingest_unsorted_static_events`]: Keyhive::ingest_unsorted_static_events
+//! [`try_encrypt_content`]: Keyhive::try_encrypt_content
+//! [`try_decrypt_content`]: Keyhive::try_decrypt_content
+//! [`into_archive`]: Keyhive::into_archive
 
+#![forbid(unsafe_code)]
 #![warn(missing_docs, unreachable_pub)]
+
+mod core_api;
 
 pub use beekem;
 pub use keyhive_codec;
@@ -188,7 +191,7 @@ use keyhive_crypto::{
 use keyline::contract::Keyline;
 use keyline_memory::MemoryKeyline;
 use rand::{rand_core::UnwrapErr, rngs::SysRng};
-use std::{fmt, ops::Deref, sync::Arc};
+use std::{fmt, sync::Arc};
 
 /// A Keyhive replica: the entry point for applications.
 ///
@@ -237,7 +240,7 @@ where
             csprng,
         )
         .await
-        .map(|core| Self { core })
+        .map(Self::from)
     }
 
     /// Rebuild a replica from its archive.
@@ -260,7 +263,12 @@ where
             csprng,
         )
         .await
-        .map(|core| Self { core })
+        .map(Self::from)
+    }
+
+    /// The core replica this wraps, for what the façade does not offer.
+    pub fn core(&self) -> &keyhive_core::keyhive::Keyhive<F, S, T, P, C, L, R, K> {
+        &self.core
     }
 }
 
@@ -308,24 +316,6 @@ impl<
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.core.fmt(f)
-    }
-}
-
-impl<
-        F: FutureForm,
-        S: AsyncSigner<F> + Clone,
-        T: ContentRef,
-        P: Decode,
-        C: CiphertextStore<F, T, P> + CiphertextStoreExt<F, T, P> + Clone,
-        L: MembershipListener<F, T>,
-        R: rand::CryptoRng,
-        K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
-    > Deref for Keyhive<F, S, T, P, C, L, R, K>
-{
-    type Target = keyhive_core::keyhive::Keyhive<F, S, T, P, C, L, R, K>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.core
     }
 }
 
