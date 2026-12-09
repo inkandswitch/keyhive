@@ -204,7 +204,9 @@ impl Graph {
     /// Drop every row that holds `node`. Returns the subjects whose rows
     /// were dropped.
     pub(super) fn invalidate(&mut self, node: Node) -> Vec<Node> {
-        let subjects: Vec<Node> = self.dependents[node.index()].drain().collect();
+        let subjects: Vec<Node> = core::mem::take(&mut self.dependents[node.index()])
+            .into_iter()
+            .collect();
         for subject in &subjects {
             if let Some(row) = self.rows[subject.index()].take() {
                 for (n, _) in row.iter().filter(|(n, _)| *n != node) {
