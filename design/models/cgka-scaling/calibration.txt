@@ -1,0 +1,43 @@
+Calibration for model.js: raw output from the pq branch (dfcfe321), native,
+built without LTO (LTO is about 25% faster). 2026-12-09.
+
+cargo bench -p keyhive_core --features test_utils --bench bench_cgka_kem_sizes
+------------------------------------------------------------------------------
+shape            n   encaps  nodes  preds  bytes 768 bytes 1024 update ms  merge ms
+blank            2        1      1      1      11587      12835       3.6       1.4
+synced           2        1      1      1      11586      12834       3.1       1.4
+concurrent       2        1      1      1      11588      12836       3.0       1.4
+blank           16        8      4      1      24691      30451       9.5       1.4
+synced          16        4      4      1      19528      23368       7.0       1.4
+concurrent      16        8      4      1      24692      30452       9.4       1.4
+blank           64       32      6      1      58387      76435      28.2       1.5
+synced          64        6      6      1      24823      30391       8.7       1.4
+concurrent      64       12      6      1      32569      41017      13.2       1.4
+blank          256      128      8      1     185169     250065      96.9       1.7
+synced         256        8      8      1      30126      37422      11.4       1.4
+concurrent     256       16      8      1      40456      51592      16.8       1.4
+
+Fit (exact to a few bytes in every shape):
+  update bytes = 8938 + 1357 x path nodes + 1291 x encapsulations
+  update ms    = 1.9 + 1.19 x path nodes + 0.71 x extra encapsulations
+
+cargo test --release -p mlkem768_p384 -- --ignored --nocapture costs
+---------------------------------------------------------------------
+sizes: 768 ek 1281 ct 1185; 1024 ek 1665 ct 1665
+     485.6 us  P-384 ECDH (one scalar multiplication)
+     139.9 us  P-384 key from 72 bytes (one base-point multiplication)
+      55.6 us  ML-KEM-768 encapsulate
+      76.1 us  ML-KEM-768 decapsulate
+     688.3 us  MLKEM768-P384 encapsulate
+     561.7 us  MLKEM768-P384 decapsulate
+     195.3 us  MLKEM768-P384 key from seeds
+
+cargo test --release -p keyhive_crypto --features costs --lib -- --ignored --nocapture costs
+--------------------------------------------------------------------------------------------
+sizes: ML-DSA-65 key 1952 sig 3309; composite key 2049 sig 3412
+     818.7 us  ML-DSA-65 sign (deterministic)
+      81.7 us  ML-DSA-65 verify
+     158.0 us  ECDSA P-384 sign (RFC 6979)
+     509.6 us  ECDSA P-384 verify
+     899.4 us  Composite sign
+     679.2 us  Composite verify

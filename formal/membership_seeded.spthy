@@ -1,0 +1,285 @@
+theory MembershipSeeded
+begin
+
+/*
+ * Membership-seeded document keys.
+ *
+ * Each device has a member secret, which it sends to every peer over the
+ * pairwise channel they share, and which it can rotate at any time. Each
+ * document has an epoch secret, rotated by hand and on every removal, and
+ * sent pairwise to the epoch's members only. A document's key is the hash of
+ * the document, its epoch secret, and every member's secret:
+ *
+ *   key = h(<'doc', d, e, s_a, s_b, s_r>)
+ *
+ * The questions: is a document's key secret from everyone but its members,
+ * including a removed member and peers who know every member's secret; does
+ * a member's rotation heal a compromise; and do concurrent removal and
+ * rotation leave the removed member out?
+ *
+ * Abstractions:
+ *
+ * - A pairwise channel is a fresh symmetric key between two devices, made
+ *   out of the adversary's sight (rule Channel). It stands for a KEM
+ *   exchange to an uncompromised key with fresh randomness: the heal a
+ *   rotation does. An adversary active during the heal is out of scope.
+ * - A document starts with exactly three members. A removal takes out the
+ *   third (r) and leaves a two-member epoch; a member who has not seen the
+ *   removal can rotate the document's first epoch concurrently. Only the
+ *   first epoch rotates: a chain of rotations copies the document id along
+ *   without end, which leaves Tamarin's sources incomplete. Membership is
+ *   agreed and public (facts !Members3 and !Members2): the model does not
+ *   cover how replicas agree on it.
+ * - Compromise (rules Reveal_*) hands the adversary everything a device
+ *   holds: its own member secrets, every channel key it has had, and the
+ *   epoch secrets it made. Peers' secrets and epoch secrets it received came
+ *   over those channels, so the adversary reads them off the network. Every
+ *   value the model outputs is therefore fresh, which keeps Tamarin's
+ *   sources complete. Devices keep history to read old content, so nothing
+ *   is deleted.
+ * - Member secrets and epoch secrets are never sent anywhere but sealed on
+ *   a channel, and no key is ever output.
+ *
+ * Builds: none.
+ *
+ * Results (Tamarin 1.12.0, Maude 3.5.1; one lemma per process, Tamarin's
+ * heap capped at 3 GB and Maude's address space at 3 GB, 300 s each):
+ *
+ *   executable_read              exists-trace  verified (13 steps)
+ *   executable_removal           exists-trace  verified (16 steps)
+ *   executable_heal              exists-trace  verified (16 steps)
+ *   executable_merge             exists-trace  verified (15 steps)
+ *   epoch_secrecy                all-traces    verified (931 steps)
+ *   member_secret_pcs            all-traces    verified (9 steps)
+ *   last_writer_admits_removed   exists-trace  no result in 300 s
+ *
+ * The control, last_writer_admits_removed, is unresolved: Tamarin did not
+ * find the attack, breadth- or depth-first, so this model has not yet shown
+ * it tells a merge that keeps the removed member out from one that lets it
+ * back in.
+ *
+ * Run one lemma at a time with the capped `prove` of `nix develop .#formal`
+ * (the tamarin branch), for example:
+ *
+ *   THEORY=formal/membership_seeded.spthy prove epoch_secrecy
+ */
+
+builtins: hashing, symmetric-encryption
+
+restriction Distinct3:
+  "All a b r #i. Distinct3(a, b, r)@i ==> not(a = b) & not(a = r) & not(b = r)"
+
+restriction Distinct2:
+  "All a b #i. Distinct2(a, b)@i ==> not(a = b)"
+
+restriction Member3:
+  "All y a b r #i. Member3(y, a, b, r)@i ==> y = a | y = b | y = r"
+
+restriction Member2:
+  "All y a b #i. Member2(y, a, b)@i ==> y = a | y = b"
+
+/* Devices and channels */
+
+// A member secret. A rotation is a new one. !Own is what a device sends;
+// !View is every secret it can use, its own and its peers'.
+rule New_Secret:
+    [ Fr(~s) ]
+  --[ NewSecret($X, ~s) ]->
+    [ !Own($X, ~s), !View($X, $X, ~s) ]
+
+// A pairwise channel, set up or healed out of the adversary's sight.
+rule Channel:
+    [ Fr(~k) ]
+  --[ Distinct2($X, $Y), ChannelUp($X, $Y, ~k), ChannelUp($Y, $X, ~k) ]->
+    [ !Chan($X, $Y, ~k), !Chan($Y, $X, ~k) ]
+
+// A device sends its own member secret to a peer.
+rule Share_Secret:
+    [ !Own(X, s), !Chan(X, Y, k) ]
+  --[ SharedOn(X, Y, s, k) ]->
+    [ Out(senc(<'secret', X, s>, k)) ]
+
+rule Receive_Secret:
+    [ !Chan(X, Y, k), In(senc(<'secret', X, s>, k)) ]
+  --[ Learn(Y, X, s) ]->
+    [ !View(Y, X, s) ]
+
+/* Documents and epochs */
+
+rule Create_Doc:
+    [ Fr(~d), Fr(~e) ]
+  --[ Distinct3($A, $B, $R)
+    , Epoch(~d, ~e)
+    , EpochMember(~d, ~e, $A), EpochMember(~d, ~e, $B), EpochMember(~d, ~e, $R)
+    , GotEpoch($A, ~d, ~e) ]->
+    [ !Members3(~d, ~e, $A, $B, $R), !Root3(~d, ~e, $A, $B, $R)
+    , !HasEpoch($A, ~d, ~e), !Made($A, ~d, ~e) ]
+
+// A member removes r: a new epoch for the two members left.
+rule Remove:
+    [ !Members3(d, e, a, b, r), !HasEpoch(X, d, e), Fr(~e2) ]
+  --[ Member2(X, a, b)
+    , Removed(d, e, r, ~e2)
+    , Epoch(d, ~e2)
+    , EpochMember(d, ~e2, a), EpochMember(d, ~e2, b)
+    , GotEpoch(X, d, ~e2) ]->
+    [ !Members2(d, ~e2, a, b), !ParentOf(~e2, e), !HasEpoch(X, d, ~e2), !Made(X, d, ~e2) ]
+
+// A member who has not seen a removal rotates the three-member epoch. Only
+// the document's first epoch rotates, which is all the concurrency scenario
+// needs, and keeps every epoch's document id traceable to a fresh one.
+rule Rotate_Epoch3:
+    [ !Root3(d, e, a, b, r), !HasEpoch(X, d, e), Fr(~e3) ]
+  --[ Member3(X, a, b, r)
+    , Rotated(d, e, ~e3)
+    , Epoch(d, ~e3)
+    , EpochMember(d, ~e3, a), EpochMember(d, ~e3, b), EpochMember(d, ~e3, r)
+    , GotEpoch(X, d, ~e3) ]->
+    [ !Members3(d, ~e3, a, b, r), !ParentOf(~e3, e), !HasEpoch(X, d, ~e3), !Made(X, d, ~e3) ]
+
+// An epoch secret goes only to the epoch's members, over their channels.
+rule Send_Epoch3:
+    [ !Members3(d, e, a, b, r), !HasEpoch(X, d, e), !Chan(X, Y, k) ]
+  --[ Member3(Y, a, b, r) ]->
+    [ Out(senc(<'epoch', d, e>, k)) ]
+
+rule Receive_Epoch3:
+    [ !Members3(d, e, a, b, r), !Chan(X, Y, k), In(senc(<'epoch', d, e>, k)) ]
+  --[ Member3(Y, a, b, r), GotEpoch(Y, d, e) ]->
+    [ !HasEpoch(Y, d, e) ]
+
+rule Send_Epoch2:
+    [ !Members2(d, e, a, b), !HasEpoch(X, d, e), !Chan(X, Y, k) ]
+  --[ Member2(Y, a, b) ]->
+    [ Out(senc(<'epoch', d, e>, k)) ]
+
+rule Receive_Epoch2:
+    [ !Members2(d, e, a, b), !Chan(X, Y, k), In(senc(<'epoch', d, e>, k)) ]
+  --[ Member2(Y, a, b), GotEpoch(Y, d, e) ]->
+    [ !HasEpoch(Y, d, e) ]
+
+/* Document keys */
+
+rule Key3:
+    let key = h(<'doc', d, e, sa, sb, sr>) in
+    [ !Members3(d, e, a, b, r), !HasEpoch(X, d, e)
+    , !View(X, a, sa), !View(X, b, sb), !View(X, r, sr) ]
+  --[ DocKey(d, e, key), KeyUses(key, a, sa), KeyUses(key, b, sb), KeyUses(key, r, sr) ]->
+    [ ]
+
+rule Key2:
+    let key = h(<'doc', d, e, sa, sb>) in
+    [ !Members2(d, e, a, b), !HasEpoch(X, d, e), !View(X, a, sa), !View(X, b, sb) ]
+  --[ DocKey(d, e, key), KeyUses(key, a, sa), KeyUses(key, b, sb) ]->
+    [ ]
+
+// Concurrent removal (e2) and rotation (e3) of one epoch: the merged key
+// takes both epoch secrets, and the members left after the removal.
+rule Merge:
+    let key = h(<'merged', d, e2, e3, sa, sb>) in
+    [ !Members2(d, e2, a, b), !Members3(d, e3, a, b, r)
+    , !ParentOf(e2, p), !ParentOf(e3, p)
+    , !HasEpoch(X, d, e2), !HasEpoch(X, d, e3)
+    , !View(X, a, sa), !View(X, b, sb) ]
+  --[ MergedKey(d, e2, e3, key) ]->
+    [ ]
+
+// The control: last writer wins, taking only the concurrent rotation's
+// epoch secret, with the removal's membership.
+rule Merge_Last_Writer:
+    let key = h(<'lww', d, e3, sa, sb>) in
+    [ !Members2(d, e2, a, b), !Members3(d, e3, a, b, r)
+    , !ParentOf(e2, p), !ParentOf(e3, p)
+    , !HasEpoch(X, d, e2), !HasEpoch(X, d, e3)
+    , !View(X, a, sa), !View(X, b, sb) ]
+  --[ LastWriterKey(d, e2, key) ]->
+    [ ]
+
+/* Compromise: everything a device holds */
+
+// A device's own secrets. The secrets it learned arrived on channels whose
+// keys Reveal_Channel gives up, so the adversary reads them off the network.
+rule Reveal_Own:
+    [ !Own(X, s) ]
+  --[ Reveal(X) ]->
+    [ Out(s) ]
+
+rule Reveal_Channel:
+    [ !Chan(X, Y, k) ]
+  --[ Reveal(X) ]->
+    [ Out(k) ]
+
+// The epoch secrets a device made. The ones it received came over channels
+// whose keys Reveal_Channel gives up.
+rule Reveal_Epoch:
+    [ !Made(X, d, e) ]
+  --[ Reveal(X) ]->
+    [ Out(e) ]
+
+/* Sanity: the scenarios the properties constrain can happen */
+
+lemma executable_read:
+  exists-trace
+  "Ex d e key #i. DocKey(d, e, key)@i & not(Ex X #r. Reveal(X)@r)"
+
+lemma executable_removal:
+  exists-trace
+  "Ex d e r e2 key #i #j #k.
+     Removed(d, e, r, e2)@i & DocKey(d, e2, key)@j & Reveal(r)@k & not(Ex #l. K(key)@l)"
+
+lemma executable_heal:
+  exists-trace
+  "Ex X s key d e #r #t #i.
+     Reveal(X)@r & NewSecret(X, s)@t & #r < #t
+   & DocKey(d, e, key)@i & KeyUses(key, X, s)@i
+   & not(Ex #l. K(key)@l)"
+
+lemma executable_merge:
+  exists-trace
+  "Ex d e2 e3 key #i. MergedKey(d, e2, e3, key)@i & not(Ex X #r. Reveal(X)@r)"
+
+/* Properties */
+
+// Only a compromised member of an epoch leaks its secret: not a removed
+// member, and not a peer who knows every member's secret.
+lemma epoch_secrecy [reuse]:
+  "All d e #i #j. Epoch(d, e)@i & K(e)@j
+   ==> Ex Y #m #r. EpochMember(d, e, Y)@m & Reveal(Y)@r"
+
+// Document keys. A key is a hash of the document, its epoch secret and its
+// members' secrets, and nothing honest outputs one; in this symbolic model,
+// knowing a hash requires knowing every input. So by epoch_secrecy a
+// document key, for any member secrets at all, leaks only through a
+// compromised member of its epoch, and a merged key, which hashes the
+// removal's epoch secret, only through a member of that epoch; and by
+// member_secret_pcs a key that uses a rotated secret heals with it. These
+// follow by hand: stated for Tamarin with the epoch or rotation as a
+// premise, its search solves where that came from first and does not end in
+// 300 s, and K() in a conclusion means the adversary sent a term, not that
+// it knows one.
+
+// A rotated member secret leaks only through a compromise after the
+// rotation, or through a channel that was not healed since: one whose
+// endpoint was compromised after it was made, or a peer compromised after
+// it learned the secret.
+lemma member_secret_pcs:
+  "All X s #t #j. NewSecret(X, s)@t & K(s)@j
+   ==> (Ex #r. Reveal(X)@r & #t < #r)
+     | (Ex Y k #o #c #r. SharedOn(X, Y, s, k)@o & ChannelUp(X, Y, k)@c & Reveal(Y)@r & #c < #r)
+     | (Ex Y k #o #c #r. SharedOn(X, Y, s, k)@o & ChannelUp(X, Y, k)@c & Reveal(X)@r & #c < #r)
+     | (Ex Y #l #r. Learn(Y, X, s)@l & Reveal(Y)@r & #l < #r)"
+
+// Control: last writer wins keys a merge with the concurrent rotation's
+// epoch secret alone, h(<'lww', d, e3, s_a, s_b>). The removed member was
+// still a member of that epoch, and holds the members' secrets as their
+// peer, so its compromise gives up the key. Stated as the step that
+// matters, the removed member's compromise revealing e3 with no member of
+// the removal's epoch compromised; the full key derivation is a longer
+// trace than Tamarin finds in 300 s. Expected: a trace exists.
+lemma last_writer_admits_removed:
+  exists-trace
+  "Ex d e r e2 e3 #k #o #l #j.
+     Removed(d, e, r, e2)@k & Rotated(d, e, e3)@o & Reveal(r)@l & K(e3)@j
+   & not(Ex Y #m #n. EpochMember(d, e2, Y)@m & Reveal(Y)@n)"
+
+end

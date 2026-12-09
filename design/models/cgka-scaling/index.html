@@ -1,0 +1,650 @@
+<title>Group Keys at Post-Quantum Sizes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: header, workload controls, a summary table at the current workload, then two columns of scaling charts, then the model's constants. */
+:root {
+  --bg: #f7f7f5;
+  --surface: #fcfcfb;
+  --fg: #0b0b0b;
+  --fg-2: #52514e;
+  --fg-3: #77756f;
+  --rule: #e4e3de;
+  --grid: #ecebe7;
+  --mark: #b9b7b0;
+  --s1: #2a78d6;
+  --s2: #eb6834;
+  --s3: #1baf7a;
+  --s4: #eda100;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121211; --surface: #1a1a19; --fg: #f0efec; --fg-2: #c3c2b7; --fg-3: #9a9890;
+    --rule: #2e2e2b; --grid: #262624; --mark: #4a4945;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121211; --surface: #1a1a19; --fg: #f0efec; --fg-2: #c3c2b7; --fg-3: #9a9890;
+  --rule: #2e2e2b; --grid: #262624; --mark: #4a4945;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5; }
+.page {
+  max-width: 1180px; margin: 0 auto;
+  padding-block: 2.5rem 3rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 1.75rem;
+}
+header { display: grid; gap: .5rem; max-width: 72ch; }
+h1 { margin: 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; }
+h2 { margin: 0; font-size: 1.15rem; font-weight: 600; text-wrap: balance; }
+.lede { margin: 0; color: var(--fg-2); }
+.meta { margin: 0; color: var(--fg-3); font-family: var(--font-data); font-size: .8rem; }
+code { font-family: var(--font-data); font-size: .92em; }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 1rem; display: grid; gap: .9rem; }
+.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: .9rem 1.5rem; }
+.control { display: grid; gap: .25rem; min-width: 0; }
+.control label, .control .label { font-size: .85rem; color: var(--fg-2); display: flex; justify-content: space-between; gap: .5rem; }
+.control output { font-family: var(--font-data); color: var(--fg); font-variant-numeric: tabular-nums; }
+.control input[type="range"] { width: 100%; accent-color: var(--s1); }
+.control select { font: inherit; font-size: .85rem; padding: .3rem .4rem; border: 1px solid var(--rule); border-radius: 4px; background: var(--bg); color: var(--fg); }
+.toggle { display: flex; align-items: center; gap: .5rem; font-size: .85rem; color: var(--fg-2); }
+.toggle input { accent-color: var(--s1); }
+.hint { font-size: .78rem; color: var(--fg-3); margin: 0; }
+.key { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; font-size: .875rem; color: var(--fg-2); align-items: center; }
+.key span { display: inline-flex; align-items: center; gap: .5rem; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .82rem; }
+th, td { padding: .4rem .55rem; text-align: right; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--fg-2); font-weight: 500; vertical-align: bottom; white-space: normal; min-width: 6.5rem; }
+td { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+td:first-child { font-family: var(--font-body); }
+td .swatch { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: .45rem; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 1.1rem; }
+figure { margin: 0; min-width: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: .9rem .9rem .6rem; display: grid; gap: .2rem; }
+figcaption { display: grid; gap: .1rem; }
+figcaption strong { font-size: .98rem; font-weight: 600; }
+figcaption span { color: var(--fg-2); font-size: .82rem; }
+.plot { position: relative; }
+.plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tick { fill: var(--fg-3); font-family: var(--font-data); font-size: 11px; }
+.axis-title { fill: var(--fg-3); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+.tooltip { position: absolute; pointer-events: none; background: var(--surface); color: var(--fg); border: 1px solid var(--rule); border-radius: 6px; box-shadow: 0 4px 16px rgb(0 0 0 / .12); padding: .5rem .6rem; font-size: .8rem; min-width: 15rem; display: grid; gap: .2rem; z-index: 2; }
+.tooltip .head { color: var(--fg-2); }
+.tooltip .row { display: grid; grid-template-columns: 22px 1fr auto; gap: .5rem; align-items: center; }
+.tooltip .row b { font-family: var(--font-data); font-weight: 500; font-variant-numeric: tabular-nums; }
+details { margin-top: .3rem; }
+summary { cursor: pointer; color: var(--fg-2); font-size: .82rem; width: fit-content; }
+summary:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+.notes { display: grid; gap: .75rem; max-width: 78ch; color: var(--fg-2); font-size: .9rem; }
+.notes p, .notes ul { margin: 0; }
+.notes ul { padding-left: 1.2rem; display: grid; gap: .35rem; }
+.notes strong { color: var(--fg); font-weight: 600; }
+.surface-controls { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: end; }
+.surface-controls .control { min-width: min(100%, 260px); }
+#surface { width: 100%; height: min(78vh, 620px); }
+.surface-note { margin: 0; color: var(--fg-2); font-size: .85rem; max-width: 78ch; }
+</style>
+
+<div class="page">
+  <header>
+    <h1>Group Keys at Post-Quantum Sizes</h1>
+    <p class="lede">How four ways of keeping a document's group key scale with members and documents, once every key is ML-KEM-768 + P-384 and every signature ML-DSA-65 + P-384. All four follow the same post-compromise policy: each device rotates its asymmetric keys every few days.</p>
+    <p class="meta">Sizes from the <code>pq</code> branch's encoders and <code>bench_cgka_kem_sizes</code>; CPU measured natively without LTO · 2026-12-09</p>
+  </header>
+
+  <section class="panel" aria-labelledby="workload-title">
+    <h2 id="workload-title">Workload</h2>
+    <div class="controls">
+      <div class="control"><label for="n">Devices per group <output id="n-out"></output></label><input id="n" type="range" min="2" max="12" step="0.25" value="5"><p class="hint">Members of one sharing group, counted as devices.</p></div>
+      <div class="control"><label for="k">Documents per group <output id="k-out"></output></label><input id="k" type="range" min="0" max="3" step="0.05" value="1.3"><p class="hint">Documents shared with exactly that group.</p></div>
+      <div class="control"><label for="g">Groups per device <output id="g-out"></output></label><input id="g" type="range" min="1" max="50" step="1" value="5"><p class="hint">Disjoint groups; a device's contacts are all their members.</p></div>
+      <div class="control"><label for="removals">Removals per group per month <output id="removals-out"></output></label><input id="removals" type="range" min="0" max="10" step="0.25" value="1"></div>
+      <div class="control"><label for="pcs">Rotate keys every <output id="pcs-out"></output></label><input id="pcs" type="range" min="0" max="2.56" step="0.02" value="1.48"><p class="hint">The same post-compromise policy for every strategy.</p></div>
+      <div class="control"><label for="horizon">Stored history after <output id="horizon-out"></output></label><input id="horizon" type="range" min="1" max="36" step="1" value="12"></div>
+      <div class="control"><label for="offline">Offline for <output id="offline-out"></output></label><input id="offline" type="range" min="0.25" max="12" step="0.25" value="1"></div>
+      <div class="control"><span class="label">BeeKEM tree shape</span>
+        <select id="shape" aria-label="BeeKEM tree shape">
+          <option value="synced">Synced: one encapsulation per path node</option>
+          <option value="concurrent">After 4 concurrent updates: twice that</option>
+          <option value="blank">Many blanks after removals: n/2</option>
+        </select>
+      </div>
+      <div class="control" style="align-content:start">
+        <label class="toggle" for="prune"><input id="prune" type="checkbox">BeeKEM keeps only the current tree, not every op</label>
+        <label class="toggle" for="sign"><input id="sign" type="checkbox">Pairwise strategies sign each update</label>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="summary-title" style="display:grid;gap:.75rem">
+    <h2 id="summary-title">At this workload</h2>
+    <div class="key" id="key" aria-label="Strategies"></div>
+    <div class="panel"><div class="table-wrap" id="summary"></div></div>
+  </section>
+
+  <div class="charts" id="charts"></div>
+
+  <section class="panel" aria-labelledby="surfaces-title">
+    <h2 id="surfaces-title">Surfaces</h2>
+    <p class="surface-note">Each strategy's cost over two workload parameters at once, with every other parameter from the sliders above. Drag to turn it, scroll to zoom, and click a strategy in the legend to hide or show its surface. All three axes are logarithmic.</p>
+    <div class="surface-controls">
+      <div class="control"><span class="label">Cost</span>
+        <select id="surface-metric" aria-label="Cost to plot">
+          <option value="traffic">Monthly traffic per device</option>
+          <option value="rotation">One rotation: bytes the device sends</option>
+          <option value="rotationCpu">One rotation: the device's CPU</option>
+          <option value="storage">Stored per device after the horizon</option>
+          <option value="catchup">Catch-up after time offline</option>
+        </select>
+      </div>
+      <div class="control"><span class="label">Axes</span>
+        <select id="surface-axes" aria-label="Axes to plot over">
+          <option value="n-docs">Devices per group × documents per device</option>
+          <option value="n-groups">Devices per group × groups per device</option>
+          <option value="k-groups">Documents per group × groups per device</option>
+        </select>
+      </div>
+    </div>
+    <div id="surface" role="img" aria-label="Three-dimensional surfaces of cost per strategy"></div>
+    <details><summary>Show the cheapest strategy at sample points</summary><div class="table-wrap" id="surface-table" style="margin-top:.5rem"></div></details>
+  </section>
+
+  <section class="notes" aria-labelledby="model-title">
+    <h2 id="model-title">The model</h2>
+    <ul>
+      <li><strong>BeeKEM per document.</strong> One tree per document. An update is <code>8,938 + 1,357 × path nodes + 1,291 × encapsulations</code> bytes, fit to the <code>pq</code> bench to within a few bytes in every shape. A removal is a signed remove op and an update; a rotation is a new leaf key, so an update in every document the device is in. Every member downloads every update, and keeps every op unless history is pruned to the current tree.</li>
+      <li><strong>DCGKA per document.</strong> Pairwise channels between devices that share a group. A removal sends a fresh 32-byte seed, sealed, to each remaining member, for each of the group's documents. A rotation heals each channel with one KEM step (a new 1,281-byte key and a 1,185-byte ciphertext), then sends fresh seeds for every document.</li>
+      <li><strong>Membership-seeded.</strong> The same channels. Each device broadcasts its own secret to every peer over them, and can rotate it at any time. Each document has an epoch secret, rotated by hand and on every removal. A document's key is the hash of every member's secret and the document's epoch secret, so a rotation is one heal and one 112-byte secret per contact, and every document key that includes the device changes with no further message. A removed device knows every member's secret, so a removal sends each affected document a new epoch secret, pairwise, to the members left: the same as DCGKA per document. A device keeps each contact's secret history and each document's epoch history to read older content.</li>
+      <li><strong>Broadcast encryption, subset difference, per group.</strong> A dealer, such as the group's admin, holds a label tree for the group; each device keeps <code>(log²n + log n)/2 + 1</code> labels. A rekey is a signed header of <code>min(2r − 1, n)</code> sealed keys, where r is the leaves excluded since the tree was built. A device cannot rotate dealer-issued labels, so its rotation is a re-enrollment: fresh labels under a KEM, and a rekey that excludes its old leaf. Rotations therefore grow r quickly, and with frequent rotation the header reaches n entries.</li>
+      <li><strong>Common.</strong> Signed ops carry the full 2,049-byte verifying key and a 3,412-byte signature. A sealed 32-byte secret is 72 bytes. Groups are disjoint; a device's contacts are the other members of its groups. Monthly traffic is what a device downloads in a month plus what it uploads for its own rotations. Joins are not modelled.</li>
+    </ul>
+    <details><summary>Constants and their sources</summary><div class="table-wrap" id="constants" style="margin-top:.5rem"></div></details>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.27.0/plotly.min.js"></script>
+<script src="model.js"></script>
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)"];
+const DASH = ["", "7 5", "2 4", "10 4 2 4"];
+
+function fmtBytes(b) {
+  if (b === 0) return "0";
+  const units = [["TB", 1e12], ["GB", 1e9], ["MB", 1e6], ["KB", 1e3]];
+  for (const [u, v] of units) if (b >= v) return `${+(b / v).toPrecision(3)} ${u}`;
+  return `${+b.toPrecision(3)} B`;
+}
+function fmtMs(x) {
+  if (x === 0) return "0";
+  if (x >= 60000) return `${+(x / 60000).toPrecision(3)} min`;
+  if (x >= 1000) return `${+(x / 1000).toPrecision(3)} s`;
+  if (x >= 1) return `${+x.toPrecision(3)} ms`;
+  return `${+(x * 1000).toPrecision(3)} µs`;
+}
+const fmtDays = (d) => (d >= 365 ? `${+(d / 365).toPrecision(2)} yr` : d >= 1 ? `${Math.round(d)} days` : `${+(d * 24).toPrecision(2)} h`);
+const fmtMonths = (m) => (m < 1 ? `${Math.round(m * 30)} days` : `${+m.toPrecision(3)} months`);
+
+function workload() {
+  const v = (id) => +document.getElementById(id).value;
+  return {
+    n: Math.round(2 ** v("n")),
+    k: Math.max(1, Math.round(10 ** v("k"))),
+    g: v("g"),
+    removals: v("removals"),
+    pcsDays: 10 ** v("pcs"),
+    horizon: v("horizon"),
+    offline: v("offline"),
+    shape: document.getElementById("shape").value,
+    prune: document.getElementById("prune").checked,
+    signPairwise: document.getElementById("sign").checked,
+  };
+}
+
+const range = (lo, hi, steps, log) =>
+  Array.from({ length: steps + 1 }, (_, i) => (log ? lo * (hi / lo) ** (i / steps) : lo + ((hi - lo) * i) / steps));
+
+// Charts: each maps an x to a value per strategy, at the current workload.
+const CHARTS = [
+  {
+    id: "traffic-n", title: "Monthly traffic per device, by group size",
+    note: "What a device downloads and uploads in a month: every removal and rotation in its groups, and its own rotations",
+    x: "Devices per group", xs: () => range(2, 4096, 44, true).map(Math.round), log: true, unit: "bytes", at: (w) => w.n,
+    y: (s, w, x) => monthlyTraffic(s, { ...w, n: x }),
+  },
+  {
+    id: "traffic-k", title: "Monthly traffic per device, by documents per group",
+    note: "The same, as each group holds more documents",
+    x: "Documents per group", xs: () => range(1, 1000, 36, true), log: true, unit: "bytes", at: (w) => w.k,
+    y: (s, w, x) => monthlyTraffic(s, { ...w, k: x }),
+  },
+  {
+    id: "removal-up", title: "Removing one device: what the remover sends",
+    note: "Rekeying every key the group's documents use",
+    x: "Devices per group", xs: () => range(3, 4096, 44, true).map(Math.round), log: true, unit: "bytes", at: (w) => w.n,
+    y: (s, w, x) => s.removal({ ...w, n: x }).up,
+  },
+  {
+    id: "removal-down", title: "Removing one device: what each member receives",
+    note: "Broadcast schemes send everyone the whole message; pairwise schemes send each member its own",
+    x: "Devices per group", xs: () => range(3, 4096, 44, true).map(Math.round), log: true, unit: "bytes", at: (w) => w.n,
+    y: (s, w, x) => s.removal({ ...w, n: x }).down,
+  },
+  {
+    id: "rotation-up", title: "One device rotating its keys: what it sends",
+    note: "The post-compromise step, across all of the device's groups and documents",
+    x: "Devices per group", xs: () => range(2, 4096, 44, true).map(Math.round), log: true, unit: "bytes", at: (w) => w.n,
+    y: (s, w, x) => s.rotation({ ...w, n: x }).up,
+  },
+  {
+    id: "rotation-docs", title: "One device rotating its keys, by documents per device",
+    note: "BeeKEM rotates a tree per document; pairwise schemes heal each contact once, then send seeds per document",
+    x: "Documents per device", xs: (w) => range(w.g, Math.max(5000, w.g * 10), 40, true), log: true, unit: "bytes", at: (w) => w.g * w.k,
+    y: (s, w, x) => s.rotation({ ...w, k: x / w.g }).up,
+  },
+  {
+    id: "rotation-cpu", title: "One device rotating its keys: its CPU",
+    note: "KEM encapsulations, key generation and signatures, natively",
+    x: "Devices per group", xs: () => range(2, 4096, 44, true).map(Math.round), log: true, unit: "ms", at: (w) => w.n,
+    y: (s, w, x) => s.rotation({ ...w, n: x }).cpuSend,
+  },
+  {
+    id: "storage", title: "Stored per device over time",
+    note: "Ops, secrets, channel state and labels a device keeps for its groups",
+    x: "Months", xs: () => range(1, 36, 35, false), log: false, unit: "bytes", at: (w) => w.horizon,
+    y: (s, w, x) => s.storage(w, x),
+  },
+  {
+    id: "catchup", title: "Catching up after time offline",
+    note: "What a returning device downloads before it can read again",
+    x: "Months offline", xs: () => range(0.25, 12, 47, false), log: false, unit: "bytes", at: (w) => w.offline,
+    y: (s, w, x) => s.catchUp(w, x).bytes,
+  },
+];
+
+function el(name, attrs, parent) {
+  const node = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+
+function key() {
+  const box = document.getElementById("key");
+  STRATEGIES.forEach((s, i) => {
+    const span = document.createElement("span");
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("width", "28"); svg.setAttribute("height", "10"); svg.setAttribute("aria-hidden", "true");
+    el("line", { x1: 1, y1: 5, x2: 27, y2: 5, stroke: COLORS[i], "stroke-width": 2.5, "stroke-linecap": "round", ...(DASH[i] ? { "stroke-dasharray": DASH[i] } : {}) }, svg);
+    span.appendChild(svg);
+    span.appendChild(document.createTextNode(s.name));
+    box.appendChild(span);
+  });
+}
+
+const W = 560, H = 300, M = { top: 12, right: 16, bottom: 44, left: 70 };
+const PW = W - M.left - M.right, PH = H - M.top - M.bottom;
+
+function niceLinearTicks(lo, hi) {
+  const span = hi - lo, raw = span / 5, pow = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw);
+  const out = [];
+  for (let t = Math.ceil(lo / step) * step; t <= hi + step / 1000; t += step) out.push(+t.toPrecision(6));
+  return out;
+}
+
+function drawChart(c, w) {
+  const fig = document.getElementById(c.id);
+  const plot = fig.querySelector(".plot");
+  plot.replaceChildren();
+  const xs = c.xs(w);
+  const data = STRATEGIES.map((s) => xs.map((x) => c.y(s, w, x)));
+  const positive = data.flat().filter((v) => v > 0 && Number.isFinite(v));
+  const yLo = 10 ** Math.floor(Math.log10(Math.min(...positive)));
+  const yHi = 10 ** Math.ceil(Math.log10(Math.max(...positive)));
+  const xLo = xs[0], xHi = xs[xs.length - 1];
+  const x = c.log
+    ? (v) => M.left + (Math.log(v / xLo) / Math.log(xHi / xLo)) * PW
+    : (v) => M.left + ((v - xLo) / (xHi - xLo)) * PW;
+  const y = (v) => M.top + (1 - Math.log(Math.max(v, yLo) / yLo) / Math.log(yHi / yLo)) * PH;
+  const fmt = c.unit === "ms" ? fmtMs : fmtBytes;
+
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${c.title}, log scale` }, plot);
+  const decades = Math.round(Math.log10(yHi / yLo));
+  const every = Math.ceil(decades / 6);
+  for (let d = 0; d <= decades; d += every) {
+    const t = yLo * 10 ** d;
+    el("line", { x1: M.left, x2: W - M.right, y1: y(t), y2: y(t), stroke: "var(--grid)", "stroke-width": 1 }, svg);
+    el("text", { x: M.left - 8, y: y(t) + 4, "text-anchor": "end", class: "tick" }, svg).textContent = fmt(t);
+  }
+  const xticks = c.log
+    ? Array.from({ length: Math.floor(Math.log10(xHi)) + 1 }, (_, i) => 10 ** i).filter((t) => t >= xLo && t <= xHi)
+        .concat(c.x.startsWith("Devices") ? [2, 4, 16, 64, 256, 1024, 4096].filter((t) => t >= xLo && t <= xHi) : [])
+    : niceLinearTicks(xLo, xHi);
+  const shown = [...new Set(xticks)].sort((a, b) => a - b).filter((t, i, a) => i === 0 || x(t) - x(a[i - 1]) > 26);
+  for (const t of shown) {
+    el("line", { x1: x(t), x2: x(t), y1: M.top, y2: H - M.bottom, stroke: "var(--grid)", "stroke-width": 1 }, svg);
+    el("text", { x: x(t), y: H - M.bottom + 17, "text-anchor": "middle", class: "tick" }, svg).textContent = t;
+  }
+  el("text", { x: M.left + PW / 2, y: H - 6, "text-anchor": "middle", class: "axis-title" }, svg).textContent = c.x;
+
+  // The current workload's value of x.
+  const at = Math.min(xHi, Math.max(xLo, c.at(w)));
+  el("line", { x1: x(at), x2: x(at), y1: M.top, y2: H - M.bottom, stroke: "var(--mark)", "stroke-width": 1, "stroke-dasharray": "3 3" }, svg);
+
+  data.forEach((vals, i) => {
+    el("polyline", {
+      points: vals.map((v, j) => `${x(xs[j])},${y(v)}`).join(" "),
+      fill: "none", stroke: COLORS[i], "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round",
+      ...(DASH[i] ? { "stroke-dasharray": DASH[i] } : {}),
+    }, svg);
+  });
+  // Dots at the current workload.
+  STRATEGIES.forEach((s, i) => {
+    const v = c.y(s, w, at);
+    if (v > 0) el("circle", { cx: x(at), cy: y(v), r: 4, fill: COLORS[i], stroke: "var(--surface)", "stroke-width": 2 }, svg);
+  });
+
+  const cross = el("line", { y1: M.top, y2: H - M.bottom, stroke: "var(--fg-3)", "stroke-width": 1, visibility: "hidden" }, svg);
+  const hit = el("rect", { x: M.left, y: M.top, width: PW, height: PH, fill: "transparent", tabindex: 0, "aria-label": "Hover or use arrow keys for values" }, svg);
+  const tip = document.createElement("div");
+  tip.className = "tooltip";
+  tip.hidden = true;
+  plot.appendChild(tip);
+  let cur = -1;
+  const show = (j) => {
+    cur = j;
+    cross.setAttribute("x1", x(xs[j])); cross.setAttribute("x2", x(xs[j])); cross.setAttribute("visibility", "visible");
+    tip.replaceChildren();
+    const head = document.createElement("div");
+    head.className = "head";
+    head.textContent = `${c.x}: ${c.log ? Math.round(xs[j]) : fmtMonths(xs[j])}`;
+    tip.appendChild(head);
+    STRATEGIES.map((s, i) => ({ s, i, v: data[i][j] })).sort((a, b) => b.v - a.v).forEach(({ s, i, v }) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const k = document.createElementNS(NS, "svg");
+      k.setAttribute("width", "22"); k.setAttribute("height", "8");
+      el("line", { x1: 1, y1: 4, x2: 21, y2: 4, stroke: COLORS[i], "stroke-width": 2, ...(DASH[i] ? { "stroke-dasharray": DASH[i] } : {}) }, k);
+      const name = document.createElement("span");
+      name.textContent = s.name;
+      const val = document.createElement("b");
+      val.textContent = fmt(v);
+      row.append(k, name, val);
+      tip.appendChild(row);
+    });
+    tip.hidden = false;
+    const box = plot.getBoundingClientRect(), scale = box.width / W, px = x(xs[j]) * scale;
+    tip.style.left = Math.max(0, px + 12 + tip.offsetWidth > box.width ? px - 12 - tip.offsetWidth : px + 12) + "px";
+    tip.style.top = M.top * scale + 4 + "px";
+  };
+  const hide = () => { cross.setAttribute("visibility", "hidden"); tip.hidden = true; };
+  const nearest = (cx) => {
+    const b = svg.getBoundingClientRect(), vx = ((cx - b.left) / b.width) * W;
+    let best = 0;
+    xs.forEach((v, j) => { if (Math.abs(x(v) - vx) < Math.abs(x(xs[best]) - vx)) best = j; });
+    return best;
+  };
+  hit.addEventListener("pointermove", (e) => show(nearest(e.clientX)));
+  hit.addEventListener("pointerleave", hide);
+  hit.addEventListener("focus", () => show(cur < 0 ? Math.floor(xs.length / 2) : cur));
+  hit.addEventListener("blur", hide);
+  hit.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") { e.preventDefault(); show(Math.min(xs.length - 1, cur + 1)); }
+    if (e.key === "ArrowLeft") { e.preventDefault(); show(Math.max(0, cur - 1)); }
+    if (e.key === "Escape") hide();
+  });
+
+  // Table view: a value per strategy at a handful of x values.
+  const wrap = fig.querySelector(".table-wrap");
+  wrap.replaceChildren();
+  const t = document.createElement("table");
+  const hr = t.createTHead().insertRow();
+  [c.x, ...STRATEGIES.map((s) => s.name)].forEach((h) => { const th = document.createElement("th"); th.textContent = h; hr.appendChild(th); });
+  const body = t.createTBody();
+  const picks = c.log ? xs.filter((_, j) => j % 4 === 0) : xs.filter((_, j) => j % Math.ceil(xs.length / 8) === 0);
+  for (const xv of picks) {
+    const r = body.insertRow();
+    r.insertCell().textContent = c.log ? Math.round(xv) : fmtMonths(xv);
+    STRATEGIES.forEach((s) => { r.insertCell().textContent = fmt(c.y(s, w, xv)); });
+  }
+  wrap.appendChild(t);
+}
+
+function summary(w) {
+  const cols = [
+    ["Removing a device: remover sends", (s) => fmtBytes(s.removal(w).up)],
+    ["…each member receives", (s) => fmtBytes(s.removal(w).down)],
+    ["Rotating: device sends", (s) => fmtBytes(s.rotation(w).up)],
+    ["Rotating: device CPU", (s) => fmtMs(s.rotation(w).cpuSend)],
+    ["Monthly traffic per device", (s) => fmtBytes(monthlyTraffic(s, w))],
+    [`Stored after ${w.horizon} months`, (s) => fmtBytes(s.storage(w, w.horizon))],
+    [`Catch-up after ${fmtMonths(w.offline)}`, (s) => fmtBytes(s.catchUp(w, w.offline).bytes)],
+    ["Catch-up CPU", (s) => fmtMs(s.catchUp(w, w.offline).cpu)],
+  ];
+  const t = document.createElement("table");
+  const hr = t.createTHead().insertRow();
+  ["Strategy", ...cols.map((c) => c[0])].forEach((h) => { const th = document.createElement("th"); th.textContent = h; hr.appendChild(th); });
+  const body = t.createTBody();
+  STRATEGIES.forEach((s, i) => {
+    const r = body.insertRow();
+    const name = r.insertCell();
+    const sw = document.createElement("span");
+    sw.className = "swatch";
+    sw.style.background = COLORS[i];
+    name.append(sw, document.createTextNode(s.name));
+    cols.forEach((c) => { r.insertCell().textContent = c[1](s); });
+  });
+  const box = document.getElementById("summary");
+  box.replaceChildren(t);
+}
+
+function constants() {
+  const rows = [
+    ["Composite KEM key (ML-KEM-768 + P-384)", `${K.ek} B`, "mlkem768_p384 (pq)"],
+    ["Composite KEM ciphertext", `${K.ct} B`, "mlkem768_p384 (pq)"],
+    ["Composite signature (ML-DSA-65 + P-384)", `${K.sig} B`, "keyhive_crypto cost report (pq)"],
+    ["Composite verifying key", `${K.vk} B`, "keyhive_crypto (pq)"],
+    ["BeeKEM update: base", `${K.beeBase} B`, "fit to bench_cgka_kem_sizes (pq)"],
+    ["BeeKEM update: per path node", `${K.beeNode} B`, "fit to bench_cgka_kem_sizes (pq)"],
+    ["BeeKEM update: per encapsulation", `${K.beeEncap} B`, "fit to bench_cgka_kem_sizes (pq)"],
+    ["BeeKEM remove op", `${K.beeRemoveOp} B`, "estimate: signed frame and ids"],
+    ["Sealed seed to one recipient", `${K.seedMsg} B`, "32-byte seed, nonce, tag, id, header"],
+    ["Channel heal (new key + ciphertext)", `${K.channelHeal} B`, "composite sizes"],
+    ["Subset-difference header entry", `${K.beEntry} B`, "sealed key and label"],
+    ["Composite encapsulate", fmtMs(CPU.encaps), "mlkem768_p384 cost report, no LTO"],
+    ["Composite decapsulate", fmtMs(CPU.decaps), "mlkem768_p384 cost report, no LTO"],
+    ["Composite key generation", fmtMs(CPU.keygen), "mlkem768_p384 cost report, no LTO"],
+    ["Composite sign", fmtMs(CPU.sign), "keyhive_crypto cost report, no LTO"],
+    ["Composite verify", fmtMs(CPU.verify), "keyhive_crypto cost report, no LTO"],
+    ["BeeKEM update CPU", "1.9 ms + 1.19 ms/node + 0.71 ms/extra encaps", "fit to bench_cgka_kem_sizes, no LTO"],
+    ["BeeKEM merge and decrypt", fmtMs(CPU.beeMerge), "bench_cgka_kem_sizes, no LTO"],
+    ["Seal or open 32 bytes; one PRG step", `${fmtMs(CPU.seal)}; ${fmtMs(CPU.prg)}`, "estimates"],
+  ];
+  const t = document.createElement("table");
+  const hr = t.createTHead().insertRow();
+  ["Constant", "Value", "Source"].forEach((h) => { const th = document.createElement("th"); th.textContent = h; hr.appendChild(th); });
+  const body = t.createTBody();
+  for (const row of rows) { const r = body.insertRow(); row.forEach((c) => { r.insertCell().textContent = c; }); }
+  document.getElementById("constants").appendChild(t);
+}
+
+function layout() {
+  const box = document.getElementById("charts");
+  for (const c of CHARTS) {
+    const fig = document.createElement("figure");
+    fig.id = c.id;
+    const cap = document.createElement("figcaption");
+    const strong = document.createElement("strong");
+    strong.textContent = c.title;
+    const span = document.createElement("span");
+    span.textContent = c.note;
+    cap.append(strong, span);
+    const plot = document.createElement("div");
+    plot.className = "plot";
+    const det = document.createElement("details");
+    const sum = document.createElement("summary");
+    sum.textContent = "Show the numbers";
+    const wrap = document.createElement("div");
+    wrap.className = "table-wrap";
+    det.append(sum, wrap);
+    fig.append(cap, plot, det);
+    box.appendChild(fig);
+  }
+}
+
+function render() {
+  const w = workload();
+  document.getElementById("n-out").textContent = w.n;
+  document.getElementById("k-out").textContent = w.k;
+  document.getElementById("g-out").textContent = w.g;
+  document.getElementById("removals-out").textContent = w.removals;
+  document.getElementById("pcs-out").textContent = fmtDays(w.pcsDays);
+  document.getElementById("horizon-out").textContent = `${w.horizon} months`;
+  document.getElementById("offline-out").textContent = fmtMonths(w.offline);
+  summary(w);
+  for (const c of CHARTS) drawChart(c, w);
+  surfaces(w);
+}
+
+const METRICS = {
+  traffic: { name: "Monthly traffic", unit: "bytes", f: (s, w) => monthlyTraffic(s, w) },
+  rotation: { name: "One rotation, sent", unit: "bytes", f: (s, w) => s.rotation(w).up },
+  rotationCpu: { name: "One rotation, CPU", unit: "ms", f: (s, w) => s.rotation(w).cpuSend },
+  storage: { name: "Stored", unit: "bytes", f: (s, w) => s.storage(w, w.horizon) },
+  catchup: { name: "Catch-up", unit: "bytes", f: (s, w) => s.catchUp(w, w.offline).bytes },
+};
+
+// Each axis pair: the two axes, and the workload at a point on them.
+const AXES = {
+  "n-docs": {
+    x: { name: "Devices per group", values: () => range(2, 1024, 22, true).map(Math.round) },
+    y: { name: "Documents per device", values: (w) => range(w.g, Math.max(5000, w.g * 10), 22, true) },
+    at: (w, x, y) => ({ ...w, n: x, k: y / w.g }),
+  },
+  "n-groups": {
+    x: { name: "Devices per group", values: () => range(2, 1024, 22, true).map(Math.round) },
+    y: { name: "Groups per device", values: () => range(1, 50, 22, true) },
+    at: (w, x, y) => ({ ...w, n: x, g: y }),
+  },
+  "k-groups": {
+    x: { name: "Documents per group", values: () => range(1, 1000, 22, true) },
+    y: { name: "Groups per device", values: () => range(1, 50, 22, true) },
+    at: (w, x, y) => ({ ...w, k: x, g: y }),
+  },
+};
+
+const cssColor = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+// Decade ticks for a log axis, labelled in the metric's unit.
+function logTicks(lo, hi, fmt) {
+  const vals = [];
+  for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) vals.push(10 ** e);
+  return { tickvals: vals, ticktext: vals.map(fmt) };
+}
+
+function surfaces(w) {
+  const box = document.getElementById("surface");
+  const metric = METRICS[document.getElementById("surface-metric").value];
+  const axes = AXES[document.getElementById("surface-axes").value];
+  const fmt = metric.unit === "ms" ? fmtMs : fmtBytes;
+  const xs = axes.x.values(w);
+  const ys = axes.y.values(w);
+  const grids = STRATEGIES.map((s) => ys.map((y) => xs.map((x) => metric.f(s, axes.at(w, x, y)))));
+  surfaceTable(w, metric, axes, xs, ys, grids, fmt);
+  if (typeof Plotly === "undefined") {
+    box.textContent = "The 3D view needs Plotly, which did not load. The table below has the same numbers.";
+    return;
+  }
+  const all = grids.flat(2).filter((v) => v > 0 && Number.isFinite(v));
+  const zTicks = logTicks(Math.min(...all), Math.max(...all), fmt);
+  const fg = cssColor("--fg-2"), grid = cssColor("--rule");
+  const traces = STRATEGIES.map((s, i) => {
+    const color = cssColor(`--s${i + 1}`);
+    return {
+      type: "surface",
+      name: s.name,
+      x: xs,
+      y: ys,
+      z: grids[i],
+      showscale: false,
+      showlegend: true,
+      opacity: 0.88,
+      colorscale: [[0, color], [1, color]],
+      surfacecolor: grids[i].map((row) => row.map(() => 0)),
+      cmin: 0,
+      cmax: 1,
+      lighting: { ambient: 0.75, diffuse: 0.5, specular: 0.05, roughness: 0.9 },
+      contours: { z: { show: false } },
+      customdata: grids[i].map((row) => row.map(fmt)),
+      hovertemplate: `<b>${s.name}</b><br>${axes.x.name}: %{x:.0f}<br>${axes.y.name}: %{y:.0f}<br>${metric.name}: %{customdata}<extra></extra>`,
+    };
+  });
+  const axis = (title, extra) => ({
+    title: { text: title, font: { size: 12, color: fg } },
+    type: "log",
+    gridcolor: grid,
+    zerolinecolor: grid,
+    tickfont: { size: 10, color: fg },
+    backgroundcolor: "rgba(0,0,0,0)",
+    ...extra,
+  });
+  const layout = {
+    paper_bgcolor: "rgba(0,0,0,0)",
+    plot_bgcolor: "rgba(0,0,0,0)",
+    margin: { l: 0, r: 0, t: 10, b: 0 },
+    font: { family: "IBM Plex Sans, system-ui, sans-serif", color: fg },
+    legend: { orientation: "h", x: 0, y: 1.02, font: { size: 12, color: fg } },
+    scene: {
+      xaxis: axis(axes.x.name),
+      yaxis: axis(axes.y.name),
+      zaxis: axis(metric.name, zTicks),
+      camera: { eye: { x: -1.6, y: -1.6, z: 0.9 } },
+      aspectmode: "cube",
+    },
+    uirevision: document.getElementById("surface-axes").value + document.getElementById("surface-metric").value,
+  };
+  Plotly.react(box, traces, layout, { responsive: true, displaylogo: false, modeBarButtonsToRemove: ["toImage"] });
+}
+
+// The cheapest strategy, and its cost, at a coarse grid of the same points.
+function surfaceTable(w, metric, axes, xs, ys, grids, fmt) {
+  const pick = (arr) => arr.filter((_, i) => i % 7 === 0 || i === arr.length - 1);
+  const xi = pick(xs.map((_, i) => i));
+  const yi = pick(ys.map((_, i) => i));
+  const t = document.createElement("table");
+  const hr = t.createTHead().insertRow();
+  [`${axes.y.name} (rows), ${axes.x.name} (columns)`, ...xi.map((i) => String(Math.round(xs[i])))].forEach((h) => {
+    const th = document.createElement("th");
+    th.textContent = h;
+    hr.appendChild(th);
+  });
+  const body = t.createTBody();
+  for (const j of yi) {
+    const r = body.insertRow();
+    r.insertCell().textContent = String(Math.round(ys[j]));
+    for (const i of xi) {
+      let best = 0;
+      grids.forEach((g, s) => { if (g[j][i] < grids[best][j][i]) best = s; });
+      r.insertCell().textContent = `${STRATEGIES[best].name.split(" ")[0]} ${fmt(grids[best][j][i])}`;
+    }
+  }
+  document.getElementById("surface-table").replaceChildren(t);
+}
+
+key();
+layout();
+constants();
+for (const id of ["n", "k", "g", "removals", "pcs", "horizon", "offline", "shape", "prune", "sign", "surface-metric", "surface-axes"]) {
+  document.getElementById(id).addEventListener("input", render);
+}
+render();
+</script>
