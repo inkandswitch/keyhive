@@ -1925,6 +1925,74 @@ where
         traversed
     }
 
+    /// Decrypt `encrypted` out of `doc` as `member`, a member of the
+    /// document's CGKA group whose prekey secrets are `secrets`, rather than
+    /// as this replica's own identity.
+    ///
+    /// For an identity this replica holds keys for but cannot sign as, such
+    /// as a published reader. It works on a copy of the document's CGKA
+    /// state, held or relayed, re-owned as `member` and then dropped: nothing
+    /// is signed, so `member`'s leaf is never updated. If this replica is a
+    /// member of `doc`, it remembers the key that opened `encrypted`, as for
+    /// its own reads, so a later write can list it as a predecessor.
+    ///
+    /// The secrets are what open the keys: a writer's update is decrypted
+    /// with whichever of them it was encrypted to. `member` says whose
+    /// invitations to read secrets from.
+    pub async fn try_decrypt_content_as(
+        &self,
+        doc: DocumentId,
+        encrypted: &EncryptedContent<P, T>,
+        member: IndividualId,
+        secrets: &BTreeMap<ShareKey, ShareSecretKey>,
+    ) -> Result<Envelope<T, Vec<u8>>, DecryptError> {
+        Ok(self
+            .try_decrypt_content_keyed_as(doc, encrypted, member, secrets)
+            .await?
+            .0)
+    }
+
+    /// [`Self::try_decrypt_content_as`], also returning the application
+    /// secret the content was encrypted under, to walk its ancestors with
+    /// [`Self::try_causal_decrypt_from_keys`].
+    pub async fn try_decrypt_content_keyed_as(
+        &self,
+        doc: DocumentId,
+        encrypted: &EncryptedContent<P, T>,
+        member: IndividualId,
+        secrets: &BTreeMap<ShareKey, ShareSecretKey>,
+    ) -> Result<(Envelope<T, Vec<u8>>, SymmetricKey), DecryptError> {
+        let cgka = match self.document_state(doc).await {
+            Some(state) => state.lock().await.cgka().clone(),
+            None => self
+                .unjoined
+                .lock()
+                .await
+                .get(&doc)
+                .cloned()
+                .ok_or_else(|| NotFound::new(doc))?,
+        };
+        let mut owner_sks = ShareKeyMap::new();
+        for (pk, sk) in secrets {
+            owner_sks.insert(*pk, sk.clone());
+        }
+        let cgka = cgka
+            .with_new_owner(member, owner_sks)
+            .map_err(|_| DecryptError::KeyNotFound)?;
+        let mut state = DocumentState::with_cgka(doc, cgka, HashSet::new(), HashSet::new());
+        let key = self.decryption_key(doc, &mut state, encrypted).await?;
+        let read = state.try_decrypt_content_with(encrypted, &key)?;
+        // A member keeps the key, as for its own reads, so a later write can
+        // list this content as a predecessor.
+        if let Some(own) = self.document_state(doc).await {
+            let mut own = own.lock().await;
+            for proven in state.keys() {
+                own.remember_key(proven.clone());
+            }
+        }
+        Ok((read, key))
+    }
+
     /// Decrypt `encrypted` out of `doc`.
     pub async fn try_decrypt_content(
         &self,
@@ -3730,6 +3798,11 @@ where
     #[instrument(skip_all)]
     pub fn event_listener(&self) -> &L {
         &self.event_listener
+    }
+
+    /// Where ciphertexts wait until this replica can decrypt them.
+    pub fn ciphertext_store(&self) -> &C {
+        &self.ciphertext_store
     }
 
     #[instrument(level = "trace", skip_all)]
