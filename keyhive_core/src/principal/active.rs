@@ -277,10 +277,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
         &self,
         bytes: &[u8],
     ) -> Result<(), ImportPrekeySecretsError> {
-        let imported = BTreeMap::<ShareKey, ShareSecretKey>::decode(bytes)?;
-        if let Some((pk, _)) = imported.iter().find(|(pk, sk)| sk.share_key() != **pk) {
-            return Err(ImportPrekeySecretsError::NotItsSecret(*pk));
-        }
+        let imported = decode_prekey_secrets(bytes)?;
         self.key_pairs.lock().await.extend(imported);
         Ok(())
     }
@@ -402,6 +399,18 @@ pub enum ImportPrekeySecretsError {
     /// The secret paired with this key does not produce it.
     #[error("the secret paired with share key {0} does not produce it")]
     NotItsSecret(ShareKey),
+}
+
+/// The key pairs in an export from [`Active::export_prekey_secrets`], each
+/// checked to produce its key.
+pub fn decode_prekey_secrets(
+    bytes: &[u8],
+) -> Result<BTreeMap<ShareKey, ShareSecretKey>, ImportPrekeySecretsError> {
+    let key_pairs = BTreeMap::<ShareKey, ShareSecretKey>::decode(bytes)?;
+    if let Some((pk, _)) = key_pairs.iter().find(|(pk, sk)| sk.share_key() != **pk) {
+        return Err(ImportPrekeySecretsError::NotItsSecret(*pk));
+    }
+    Ok(key_pairs)
 }
 
 #[cfg(test)]
