@@ -161,6 +161,8 @@
 #![warn(missing_docs, unreachable_pub)]
 
 mod core_api;
+pub mod published;
+mod readers;
 
 pub use beekem;
 pub use keyhive_codec;
@@ -191,6 +193,7 @@ use keyhive_crypto::{
 use keyline::contract::Keyline;
 use keyline_memory::MemoryKeyline;
 use rand::{rand_core::UnwrapErr, rngs::SysRng};
+use readers::Readers;
 use std::{fmt, sync::Arc};
 
 /// A Keyhive replica: the entry point for applications.
@@ -207,6 +210,10 @@ pub struct Keyhive<
     K: Keyline<F, RetentionWatermark = ContentHeads<T>>,
 > {
     core: keyhive_core::keyhive::Keyhive<F, S, T, P, C, L, R, K>,
+
+    /// The readers of the published keys this replica has imported, which
+    /// it decrypts as. See [`published`].
+    readers: Arc<Mutex<Readers>>,
 }
 
 impl<
@@ -243,7 +250,9 @@ where
         .map(Self::from)
     }
 
-    /// Rebuild a replica from its archive.
+    /// Rebuild a replica from its archive. Import the published keys it
+    /// followed again with [`Self::import_published_key`] to read as their
+    /// readers: the archive does not hold their secrets.
     ///
     /// See [`keyhive_core::keyhive::Keyhive::try_from_archive`].
     pub async fn try_from_archive(
@@ -267,6 +276,9 @@ where
     }
 
     /// The core replica this wraps, for what the façade does not offer.
+    ///
+    /// It knows nothing of the published keys this replica follows: reading
+    /// through it does not read as their readers.
     pub fn core(&self) -> &keyhive_core::keyhive::Keyhive<F, S, T, P, C, L, R, K> {
         &self.core
     }
@@ -286,6 +298,7 @@ impl<
     fn clone(&self) -> Self {
         Self {
             core: self.core.dupe(),
+            readers: self.readers.dupe(),
         }
     }
 }
@@ -332,7 +345,10 @@ impl<
     for Keyhive<F, S, T, P, C, L, R, K>
 {
     fn from(core: keyhive_core::keyhive::Keyhive<F, S, T, P, C, L, R, K>) -> Self {
-        Self { core }
+        Self {
+            core,
+            readers: Arc::default(),
+        }
     }
 }
 
