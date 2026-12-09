@@ -23,6 +23,8 @@ tracing = { workspace = true, features = ["attributes"] }
 
 [dev-dependencies]
 divan = { workspace = true }
+# An executor for the doc examples.
+futures = { workspace = true, features = ["executor"] }
 # The scenarios run in every configuration, including `--no-default-features`.
 keyline = { workspace = true, features = ["conformance"] }
 
@@ -36,7 +38,8 @@ std = [
   "once_cell/std",
   "tracing/std",
 ]
-# The full conformance suite, including the `bolero` laws.
+# The full conformance suite, including the `bolero` laws, and
+# `failing::FailingKeyline`, a store that fails an insert on demand.
 test_utils = ["keyline/test_utils"]
 
 [[bench]]
