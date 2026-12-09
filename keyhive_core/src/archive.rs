@@ -47,8 +47,8 @@ pub struct Archive<T: ContentRef> {
 }
 
 impl<T: ContentRef> Archive<T> {
-    /// The magic bytes every archive starts with.
-    pub const MAGIC: [u8; 4] = *b"KHIV";
+    /// Keyhive's tag and this type's kind, which every archive starts with.
+    pub const MAGIC: [u8; 3] = *b"KHA";
 
     /// The version of the encoding this build reads and writes. Only it
     /// decodes, so an archive in another version is refused rather than
@@ -138,7 +138,7 @@ impl<T: ContentRef> Archive<T> {
     }
 }
 
-/// `"KHIV" ‖ version ‖ active ‖ individuals ‖ docs ‖ cgka_ops ‖ certificates ‖
+/// `"KHA" ‖ version ‖ active ‖ individuals ‖ docs ‖ cgka_ops ‖ certificates ‖
 /// pending_events`. Every collection is a count and then its elements in
 /// ascending order of a key: an individual's id, a document's id, or a signed
 /// statement's digest. A statement held twice is written once, so each archive
@@ -164,11 +164,14 @@ impl<T: ContentRef> Decode for Archive<T> {
 
 impl<T: ContentRef> StreamDecode for Archive<T> {
     fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), DecodeError> {
-        let Some((magic, rest)) = bytes.split_first_chunk::<4>() else {
+        let Some((magic, rest)) = bytes.split_first_chunk::<3>() else {
             return Err(DecodeError::UnexpectedEnd);
         };
-        if *magic != Self::MAGIC {
+        if magic[..2] != Self::MAGIC[..2] {
             return Err(DecodeError::NotKeyhive);
+        }
+        if magic[2] != Self::MAGIC[2] {
+            return Err(DecodeError::UnexpectedKind(magic[2]));
         }
         let Some((&version, rest)) = rest.split_first() else {
             return Err(DecodeError::UnexpectedEnd);

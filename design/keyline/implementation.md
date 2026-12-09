@@ -154,7 +154,7 @@ frame              "KH" ‖ kind:u8 ‖ version:u8 ‖ issuer:32 ‖ payload_len
 signed and hashed  the frame without its signature
 ```
 
-The kind is the type's permanent number in one registry for the whole workspace, `keyhive_crypto::signable::Kind`; a retired number is never reused. Kinds are ASCII letters by convention, so a frame reads `KHD…` in a hexdump; any byte may be used once the letters run out. `I` and `E` are reserved, because an archive starts with `KHIV` and encrypted content with `KHE`. No common file format starts with `KH` at offset 0. The version is the version of the type's encoding, a byte starting at `0x00`.
+The kind is the type's permanent number in one registry for the whole workspace, `keyhive_crypto::signable::Kind`; a retired number is never reused. Kinds are ASCII letters by convention, so a frame reads `KHD…` in a hexdump; any byte may be used once the letters run out. `A` and `E` are reserved (`Kind::RESERVED`), because an archive starts with `KHA` and encrypted content with `KHE`. No common file format starts with `KH` at offset 0. The version is the version of the type's encoding, a byte starting at `0x00`.
 
 | Type              | Kind         | Used for                                                            |
 |-------------------|--------------|---------------------------------------------------------------------|
