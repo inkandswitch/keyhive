@@ -12,6 +12,10 @@
 //! - `reachable_docs_again`: the same, a second time with no insert between.
 //! - `insert_then_reachable_docs`: one new share of one document, then the
 //!   same sweep, as a sync round does.
+//! - `insert_member_then_reachable_docs`: the same round after a new member
+//!   joins a team, which a quarter of the documents are shared with.
+//! - `insert_owner_then_reachable_docs`: the same round after a new owner
+//!   joins the owners group, which roots every document.
 //! - `closures`: `closure` of every subject, as `certificates_for_agent`
 //!   does.
 //! - `closures_again`: the same, a second time with no insert between.
@@ -57,6 +61,10 @@ struct Account {
     certs: Vec<Statement<()>>,
     /// A share of the last document with a newcomer, not in `certs`.
     late_share: Statement<()>,
+    /// A newcomer joining a team, not in `certs`.
+    late_member: Statement<()>,
+    /// A newcomer joining the owners group, not in `certs`.
+    late_owner: Statement<()>,
     /// A share of every document with a guest, each revoked by an owner.
     revoked: Vec<Statement<()>>,
     /// A revocation of every document's team share by a key with no
@@ -116,6 +124,8 @@ fn account(docs: u32) -> Account {
         revoked,
         spam,
         late_share: delegation(alice, ident(30_000), doc(docs - 1), Power::Read).into(),
+        late_member: delegation(alice, ident(31_000), team(0), Power::Read).into(),
+        late_owner: delegation(alice, ident(32_000), owners, Power::Admin).into(),
         doc: doc(0),
         member: member(0, 0),
     }
@@ -185,15 +195,30 @@ macro_rules! workloads {
 
             #[divan::bench(args = SIZES, max_time = 30)]
             fn insert_then_reachable_docs(bencher: Bencher, docs: u32) {
+                sync_round(bencher, docs, |a| a.late_share.clone());
+            }
+
+            #[divan::bench(args = SIZES, max_time = 30)]
+            fn insert_member_then_reachable_docs(bencher: Bencher, docs: u32) {
+                sync_round(bencher, docs, |a| a.late_member.clone());
+            }
+
+            #[divan::bench(args = SIZES, max_time = 30)]
+            fn insert_owner_then_reachable_docs(bencher: Bencher, docs: u32) {
+                sync_round(bencher, docs, |a| a.late_owner.clone());
+            }
+
+            /// From a warm store, insert one certificate, then sweep.
+            fn sync_round(bencher: Bencher, docs: u32, late: fn(&Account) -> Statement<()>) {
                 let a = account(docs);
                 bencher
                     .with_inputs(|| {
                         let mut state = warm(&a.certs, a.doc);
                         sweep(&mut state, a.member);
-                        (state, assume_verified(a.late_share.clone()))
+                        (state, assume_verified(late(&a)))
                     })
-                    .bench_values(|(mut s, share)| {
-                        s.insert(share);
+                    .bench_values(|(mut s, cert)| {
+                        s.insert(cert);
                         let reachable = sweep(&mut s, a.member);
                         // Returned, so the store is dropped outside the timing.
                         (reachable, s)
