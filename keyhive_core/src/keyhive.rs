@@ -1261,13 +1261,13 @@ where
     }
 
     /// `d` as `issuer` would sign it, or a re-issue of it that no revocation
-    /// names. A delegation
-    /// byte-identical to a revoked one would be that same, dead, certificate,
-    /// so it is re-issued citing the revocation; if that re-issue was revoked
-    /// in turn, it cites that revocation instead, and so on. Each revocation
-    /// names one digest, so no two candidates share a first revocation, and
-    /// the walk ends.
-    async fn unrevoked(
+    /// names: sign this, not `d`, to delegate again what was revoked. A
+    /// delegation byte-identical to a revoked one would be that same, dead,
+    /// certificate, so it is re-issued citing the revocation; if that
+    /// re-issue was revoked in turn, it cites that revocation instead, and so
+    /// on. Each revocation names one digest, so no two candidates share a
+    /// first revocation, and the walk ends.
+    pub async fn unrevoked(
         &self,
         issuer: Identifier,
         mut d: Delegation,
@@ -1463,7 +1463,12 @@ where
             self.register_individual(IndividualState::from(contact_card))
                 .await;
         };
+        self.notify_contact_card(contact_card).await;
+        Ok(contact_card.id())
+    }
 
+    /// Tell the listener about `contact_card`'s prekey operation.
+    async fn notify_contact_card(&self, contact_card: &ContactCard) {
         match contact_card.op() {
             KeyOp::Add(add_op) => {
                 self.event_listener
@@ -1474,8 +1479,6 @@ where
                 self.event_listener.on_prekey_rotated(rot_op.signed()).await;
             }
         }
-
-        Ok(contact_card.id())
     }
 
     #[instrument(skip_all)]
@@ -1594,8 +1597,14 @@ where
     }
 
     /// Sign a delegation of `can` on `resource` to `to_add`, after checking
-    /// that `resource` is known and that we hold at least `can` on it.
-    async fn sign_delegation(
+    /// that `resource` is known and that we hold at least `can` on it, and
+    /// insert nothing. [`Self::add_member`] signs and inserts in one step.
+    ///
+    /// Use this to sign every delegation a write needs before making it, then
+    /// insert them with [`Self::insert_delegations`]. The signed delegation is
+    /// a valid capability as soon as it exists: anyone who holds it can insert
+    /// it. If the write is abandoned, drop it without handing it out.
+    pub async fn sign_delegation(
         &self,
         to_add: Identifier,
         resource: MemberedId,
@@ -1618,6 +1627,59 @@ where
         let certificate = Delegation::new(to_add, subject, can);
         let certificate = self.unrevoked(issuer, certificate).await?;
         Ok(Arc::new(self.sign_certificate(&certificate).await?))
+    }
+
+    /// Insert `delegations` as one batch, and issue the CGKA operations they
+    /// imply, as [`Self::add_member_to_each`] does for those it signs. They
+    /// may be signed by this replica ([`Self::sign_delegation`]) or by any
+    /// other key.
+    ///
+    /// A reader joins a CGKA group only if this replica has its prekeys, so
+    /// pass the contact card of each audience at `Read` or above that this
+    /// replica may not know yet. A card for an individual it does not know is
+    /// kept only if the insert succeeds, so a refused insert leaves none
+    /// behind, and the listener hears of it only then. A card for a known
+    /// individual is received as by [`Self::receive_contact_card`].
+    ///
+    /// Fails only if such a card is refused or the store fails, and then
+    /// before the CGKA operations are issued. A store's insert is atomic, but
+    /// its error does not say whether the batch was written.
+    pub async fn insert_delegations(
+        &self,
+        contact_cards: &[ContactCard],
+        delegations: &[Arc<Verified<Delegation>>],
+    ) -> Result<Vec<Verified<CgkaOperation>>, InsertDelegationsError<K::Error>> {
+        let mut registered = Vec::new();
+        for card in contact_cards {
+            if self.register_individual(IndividualState::from(card)).await {
+                registered.push(card);
+            } else {
+                self.receive_contact_card(card).await?;
+            }
+        }
+        let batch: Vec<_> = delegations
+            .iter()
+            .map(|d| VerifiedCertificate::Delegation(d.dupe()))
+            .collect();
+        match self
+            .insert_and_reconcile::<KeylineStorageError<K::Error>>(&batch)
+            .await
+        {
+            Ok(ops) => {
+                for card in registered {
+                    self.notify_contact_card(card).await;
+                }
+                Ok(ops)
+            }
+            Err(e) => {
+                // No CGKA operation was issued, so none names these prekeys.
+                let mut individuals = self.individuals.lock().await;
+                for card in registered {
+                    individuals.remove(&card.id());
+                }
+                Err(e.into())
+            }
+        }
     }
 
     /// Revoke `to_revoke`'s membership in `resource`.
@@ -4314,6 +4376,17 @@ pub enum ReceiveCertificateError<E: core::error::Error + 'static> {
     /// It did not decode canonically, or its signature did not verify.
     #[error(transparent)]
     Verify(#[from] VerifyError),
+
+    #[error(transparent)]
+    KeylineStorage(#[from] KeylineStorageError<E>),
+}
+
+/// Why delegations were not inserted.
+#[derive(Debug, Error)]
+pub enum InsertDelegationsError<E: core::error::Error + 'static> {
+    /// A contact card for an individual this replica knows was refused.
+    #[error(transparent)]
+    ReceivePrekeyOp(#[from] ReceivePrekeyOpError),
 
     #[error(transparent)]
     KeylineStorage(#[from] KeylineStorageError<E>),
