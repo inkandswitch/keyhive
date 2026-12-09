@@ -415,6 +415,177 @@ test.describe("Keyhive", async () => {
     expect(out.lengths[0]).toBe(134 + 256 + 40);
   });
 
+  test("a published key, read back from its bytes, lets a follower read as itself", async ({
+    page,
+  }) => {
+    const out = await page.evaluate(async () => {
+      const { ChangeId, Keyhive, MemberedId, PublishedKey, Signer, CiphertextStore } =
+        window.keyhive;
+      const replica = async () =>
+        Keyhive.init(await Signer.generate(), CiphertextStore.newInMemory(), () => {});
+      // One leg of a sync session: `to` receives what `from` holds for it.
+      const send = async (from, to) => {
+        const principal = await from.getPrincipal(to.id.toIdentifier());
+        const events = await from.eventsForAgent(principal);
+        await to.ingestEventsBytes([...events.values()]);
+      };
+      const alice = await replica();
+      const bob = await replica();
+      const docId = await alice.generateDocument([], new ChangeId(new Uint8Array(32).fill(1)), []);
+      const parentRef = new ChangeId(new Uint8Array(32).fill(3));
+      const parent = await alice.tryEncrypt(docId, parentRef, [], new Uint8Array([9]));
+      const parentBytes = parent.encryptedContent().toBytes();
+      const key = await alice.publish(MemberedId.document(docId));
+      const written = await alice.tryEncrypt(
+        docId,
+        new ChangeId(new Uint8Array(32).fill(2)),
+        [parentRef],
+        new Uint8Array([1, 2, 3]),
+      );
+
+      const bytes = key.toBytes();
+      const delegated = await bob.importPublishedKey(PublishedKey.fromBytes(bytes));
+      await send(bob, alice);
+      await send(alice, bob);
+      const access = await bob.accessForDoc(bob.id.toIdentifier(), docId);
+      const plaintext = await bob.tryDecrypt(docId, written.encryptedContent());
+      // As automerge-repo-keyhive reads: causally, loading ancestors on demand.
+      const causal = await bob.tryCausalDecrypt(docId, written.encryptedContent(), async (id) =>
+        id.toBytes()[0] === 3 ? parentBytes : undefined,
+      );
+
+      await alice.unpublish(MemberedId.document(docId), key.id);
+      const afterUnpublish = await alice.accessForDoc(bob.id.toIdentifier(), docId);
+      return {
+        header: Array.from(bytes.slice(0, 4)),
+        sameResource: key.resource.toString() === docId.toIdentifier().toString(),
+        delegated: delegated.toString(),
+        access: access?.toString(),
+        plaintext: Array.from(plaintext),
+        causal: causal.complete().map((block) => Array.from(block.content())),
+        afterUnpublish: afterUnpublish?.toString(),
+      };
+    });
+
+    expect(out.header).toStrictEqual([0x4b, 0x48, 0x55, 0x00]); // "KHU", version 0
+    expect(out.sameResource).toBe(true);
+    expect(out.delegated).toBe("Relay");
+    expect(out.access).toBe("Relay");
+    expect(out.plaintext).toStrictEqual([1, 2, 3]);
+    expect(out.causal).toStrictEqual([[1, 2, 3], [9]]);
+    expect(out.afterUnpublish).toBeUndefined();
+  });
+
+  test("an issued Edit key makes its holder an editor who joins and writes", async ({ page }) => {
+    const out = await page.evaluate(async () => {
+      const { ChangeId, Keyhive, MemberedId, Power, PublishedKey, Signer, CiphertextStore } =
+        window.keyhive;
+      const replica = async () =>
+        Keyhive.init(await Signer.generate(), CiphertextStore.newInMemory(), () => {});
+      const send = async (from, to) => {
+        const principal = await from.getPrincipal(to.id.toIdentifier());
+        const events = await from.eventsForAgent(principal);
+        await to.ingestEventsBytes([...events.values()]);
+      };
+      const sync = async (holder, publisher) => {
+        await send(holder, publisher);
+        await send(publisher, holder);
+      };
+      const text = (bytes) => new TextDecoder().decode(bytes);
+      const alice = await replica();
+      const bob = await replica();
+      const docId = await alice.generateDocument([], new ChangeId(new Uint8Array(32).fill(1)), []);
+      const key = await alice.issuePublishedKey(MemberedId.document(docId), Power.edit());
+      const delegated = await bob.importPublishedKey(PublishedKey.fromBytes(key.toBytes()));
+      await sync(bob, alice);
+      const access = await alice.accessForDoc(bob.id.toIdentifier(), docId);
+
+      const joined = await bob.addSelfTo(docId);
+      await sync(bob, alice);
+      const welcome = await alice.tryEncrypt(
+        docId,
+        new ChangeId(new Uint8Array(32).fill(2)),
+        [],
+        new TextEncoder().encode("welcome"),
+      );
+      await sync(bob, alice);
+      const bobReads = text(await bob.tryDecrypt(docId, welcome.encryptedContent()));
+      const edit = await bob.tryEncrypt(
+        docId,
+        new ChangeId(new Uint8Array(32).fill(3)),
+        [],
+        new TextEncoder().encode("bob's edit"),
+      );
+      await sync(bob, alice);
+      const aliceReads = text(await alice.tryDecrypt(docId, edit.encryptedContent()));
+      return {
+        delegated: delegated.toString(),
+        access: access?.toString(),
+        ownReader: key.reader?.toString() === key.delegator.toString(),
+        joined,
+        bobReads,
+        aliceReads,
+      };
+    });
+
+    expect(out.delegated).toBe("Edit");
+    expect(out.access).toBe("Edit");
+    expect(out.ownReader).toBe(true);
+    expect(out.joined).toBe(true);
+    expect(out.bobReads).toBe("welcome");
+    expect(out.aliceReads).toBe("bob's edit");
+  });
+
+  test("a follower reads again after a restore once it imports its key again", async ({
+    page,
+  }) => {
+    const out = await page.evaluate(async () => {
+      const { Archive, ChangeId, Keyhive, MemberedId, PublishedKey, Signer, CiphertextStore } =
+        window.keyhive;
+      const send = async (from, to) => {
+        const principal = await from.getPrincipal(to.id.toIdentifier());
+        const events = await from.eventsForAgent(principal);
+        await to.ingestEventsBytes([...events.values()]);
+      };
+      const alice = await Keyhive.init(
+        await Signer.generate(),
+        CiphertextStore.newInMemory(),
+        () => {},
+      );
+      const docId = await alice.generateDocument([], new ChangeId(new Uint8Array(32).fill(1)), []);
+      const written = await alice.tryEncrypt(
+        docId,
+        new ChangeId(new Uint8Array(32).fill(2)),
+        [],
+        new TextEncoder().encode("kept"),
+      );
+      const kept = (await alice.publish(MemberedId.document(docId))).toBytes();
+
+      const signer = await Signer.generate();
+      const bob = await Keyhive.init(signer, CiphertextStore.newInMemory(), () => {});
+      await bob.importPublishedKey(PublishedKey.fromBytes(kept));
+      await send(bob, alice);
+      await send(alice, bob);
+
+      const restored = await new Archive((await bob.toArchive()).toBytes()).tryToKeyhive(
+        CiphertextStore.newInMemory(),
+        signer,
+        () => {},
+      );
+      const before = await restored.tryDecrypt(docId, written.encryptedContent()).then(
+        () => "read",
+        (e) => e.name,
+      );
+      const again = await restored.importPublishedKey(PublishedKey.fromBytes(kept));
+      const read = await restored.tryDecrypt(docId, written.encryptedContent());
+      return { before, again: again.toString(), read: new TextDecoder().decode(read) };
+    });
+
+    expect(out.before).toBe("DecryptError");
+    expect(out.again).toBe("Relay");
+    expect(out.read).toBe("kept");
+  });
+
   test("a causal decryption reads the ancestors an async load returns", async ({ page }) => {
     const out = await page.evaluate(async () => {
       const { ChangeId, Keyhive, Signer, CiphertextStore } = window.keyhive;
