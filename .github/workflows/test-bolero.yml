@@ -5,8 +5,8 @@ name: Bolero Tests
 # two things that gate cannot afford: a much longer sweep, and macOS.
 #
 # The harnesses live in `keyline`: codec round-trip and canonicality for every
-# certificate type, and the conformance laws, which check `MemoryKeyline`
-# against two independent oracles, plus order independence, idempotence,
+# certificate type, and the conformance laws, which check `MemoryKeyline` and
+# `ReferenceKeyline` against two independent oracles, plus order independence, idempotence,
 # monotone denial, digest stability, and query consistency.
 
 on:

@@ -1,4 +1,5 @@
-//! Evaluation cost of `keyline_memory::state::State` on three shapes:
+//! Evaluation cost of the reference evaluator,
+//! `keyline_memory::reference::state::State`, on three shapes:
 //!
 //! - `realistic`: one document, a root role, three member roles with `n`
 //!   humans each, a handful of revocations. What a query costs in the common case.
@@ -19,7 +20,7 @@ use keyline::{
     power::Power,
     test_utils::{assume_verified, delegation, id, revocation, Statement},
 };
-use keyline_memory::state::State;
+use keyline_memory::reference::state::State;
 
 fn main() {
     divan::main();
