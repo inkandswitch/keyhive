@@ -406,13 +406,13 @@ test.describe("Keyhive", async () => {
       };
     });
 
-    expect(out.header).toStrictEqual([0x4b, 0x48, 0x45, 0x01]); // "KHE", version 1
+    expect(out.header).toStrictEqual([0x4b, 0x48, 0x45, 0x02]); // "KHE", version 2
     expect(out.plaintext).toStrictEqual([1, 2, 3]);
     expect(out.otherDocRefused).toBe(true);
     expect(out.lengths[0]).toBe(out.lengths[1]);
-    // Header (3 + 1 + a 33-byte change id + 3 × 32) + the 256-byte floor + one
-    // chunk's nonce and tag.
-    expect(out.lengths[0]).toBe(133 + 256 + 40);
+    // Header (3 + 1 + a 33-byte change id + 3 × 32 + an empty origin_op's
+    // one-byte length) + the 256-byte floor + one chunk's nonce and tag.
+    expect(out.lengths[0]).toBe(134 + 256 + 40);
   });
 
   test("a causal decryption reads the ancestors an async load returns", async ({ page }) => {

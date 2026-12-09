@@ -8,7 +8,7 @@
 //!
 //! ```text
 //! "KHE" ‖ version ‖ content_ref ‖ pred_refs:32 ‖ group_secret_hash:32
-//!       ‖ group_secret_origin_hash:32
+//!       ‖ group_secret_origin_hash:32 ‖ origin_op_len ‖ origin_op
 //!       ‖ ( nonce_i:24 ‖ ciphertext_i )+                          to the end
 //!
 //! envelope = count ‖ ( content_ref ‖ key:32 )* ‖ payload
@@ -37,6 +37,14 @@
 //! mismatch, which commits each chunk to one key. Without that, one
 //! ciphertext could decrypt under two keys to two plaintexts, and a causal
 //! envelope containing the second key would show its readers a different history.
+//!
+//! `origin_op` is usually empty, which its varint length encodes as one zero
+//! byte. When the write that produced the block had to rotate the writer's key
+//! in the document's CGKA group, the header contains the signed frame of that
+//! update. The update is the CGKA operation whose digest is
+//! `group_secret_origin_hash`. A reader that does not have the update yet can get it from the
+//! block instead of waiting for it to arrive by sync. This crate does not
+//! interpret the bytes.
 
 use crate::{
     application_secret::{GroupSecret, GroupSecretOrigin},
@@ -51,7 +59,7 @@ use chacha20poly1305::{AeadInOut, KeyInit, XChaCha20Poly1305, XNonce};
 use core::{convert::Infallible, marker::PhantomData};
 use keyhive_codec::{
     error::DecodeError,
-    prefixed::encode_len,
+    prefixed::{decode_bytes, encode_bytes, encode_len},
     traits::{Decode, Encode, StreamDecode},
 };
 use keyhive_crypto::{
@@ -70,9 +78,10 @@ use zeroize::Zeroizing;
 /// kind registry reserves for it.
 pub const CONTENT_TAG: [u8; 3] = [TAG[0], TAG[1], b'E'];
 
-/// The version of the content format. Version 1 pads the body (see
-/// [`padding`](crate::padding)); version 0, which did not, is refused.
-pub const CONTENT_VERSION: u8 = 1;
+/// The version of the content format. Version 2 adds `origin_op` to the
+/// header. Version 1 did not have it, and version 0 also did not pad the body
+/// (see [`padding`](crate::padding)). Both are refused.
+pub const CONTENT_VERSION: u8 = 2;
 
 /// Plaintext bytes in every chunk but the last.
 pub const CHUNK_LEN: usize = 64 * 1024;
@@ -105,6 +114,10 @@ pub struct EncryptedContent<T, Cr: ContentRef> {
     /// The CGKA operation that generated the group secret.
     pub group_secret_origin_hash: Digest<GroupSecretOrigin>,
 
+    /// That operation's signed frame, if the write rotated the writer's key.
+    /// Otherwise empty.
+    origin_op: Vec<u8>,
+
     /// `( nonce_i ‖ ciphertext_i )+`.
     chunks: Vec<u8>,
 
@@ -118,6 +131,7 @@ impl<T, Cr: ContentRef> EncryptedContent<T, Cr> {
     /// anything else. Writers use
     /// [`ApplicationSecret::try_encrypt`](crate::application_secret::ApplicationSecret::try_encrypt),
     /// which encodes and pads it.
+    #[allow(clippy::too_many_arguments)]
     #[instrument(skip_all)]
     pub fn encrypt(
         key: &SymmetricKey,
@@ -126,6 +140,7 @@ impl<T, Cr: ContentRef> EncryptedContent<T, Cr> {
         pred_refs: Digest<PredecessorRefs<Cr>>,
         group_secret_hash: Digest<GroupSecret>,
         group_secret_origin_hash: Digest<GroupSecretOrigin>,
+        origin_op: &[u8],
         body: &PaddedBody,
     ) -> Result<Self, chacha20poly1305::Error> {
         let body = body.as_slice();
@@ -134,6 +149,7 @@ impl<T, Cr: ContentRef> EncryptedContent<T, Cr> {
             pred_refs,
             group_secret_hash,
             group_secret_origin_hash,
+            origin_op: origin_op.to_vec(),
             chunks: Vec::with_capacity(body.len()),
             _plaintext_tag: PhantomData,
         };
@@ -201,13 +217,21 @@ impl<T, Cr: ContentRef> EncryptedContent<T, Cr> {
         &self.chunks
     }
 
+    /// The signed frame of the CGKA operation that originated the group
+    /// secret, if the writer included it. The bytes are not verified. They may
+    /// not decode or may be a different operation.
+    pub fn origin_op(&self) -> Option<&[u8]> {
+        (!self.origin_op.is_empty()).then_some(&self.origin_op[..])
+    }
+
     /// BLAKE3 of the encoding, which starts with `KHE`. Identifies these bytes,
     /// not the content. The same plaintext under another key differs.
     pub fn digest(&self) -> Digest<Self> {
         Digest::from(blake3::hash(self.encode().as_bytes()))
     }
 
-    /// `"KHE" ‖ version ‖ content_ref ‖ pred_refs ‖ group_secret_hash ‖ group_secret_origin_hash`.
+    /// `"KHE" ‖ version ‖ content_ref ‖ pred_refs ‖ group_secret_hash ‖
+    /// group_secret_origin_hash ‖ origin_op_len ‖ origin_op`.
     fn header(&self) -> Vec<u8> {
         let mut out = Vec::new();
         self.encode_header(&mut out);
@@ -221,6 +245,7 @@ impl<T, Cr: ContentRef> EncryptedContent<T, Cr> {
         self.pred_refs.encode_into(out);
         self.group_secret_hash.encode_into(out);
         self.group_secret_origin_hash.encode_into(out);
+        encode_bytes(&self.origin_op, out);
     }
 }
 
@@ -254,13 +279,15 @@ impl<T, Cr: ContentRef> Decode for EncryptedContent<T, Cr> {
         let (content_ref, rest) = Cr::decode_next(rest)?;
         let (pred_refs, rest) = Digest::decode_next(rest)?;
         let (group_secret_hash, rest) = Digest::decode_next(rest)?;
-        let (group_secret_origin_hash, chunks) = Digest::decode_next(rest)?;
+        let (group_secret_origin_hash, rest) = Digest::decode_next(rest)?;
+        let (origin_op, chunks) = decode_bytes(rest)?;
         chunk_count(chunks.len()).ok_or(DecodeError::InvalidField("chunks"))?;
         Ok(EncryptedContent {
             content_ref,
             pred_refs,
             group_secret_hash,
             group_secret_origin_hash,
+            origin_op: origin_op.to_vec(),
             chunks: chunks.to_vec(),
             _plaintext_tag: PhantomData,
         })
@@ -296,6 +323,7 @@ impl<'a, T, Cr: ContentRef + arbitrary::Arbitrary<'a>> arbitrary::Arbitrary<'a>
             Digest::from(<[u8; 32]>::arbitrary(u)?),
             Digest::from(<[u8; 32]>::arbitrary(u)?),
             Digest::from(<[u8; 32]>::arbitrary(u)?),
+            &Vec::<u8>::arbitrary(u)?,
             &PaddedBody::pad(&plaintext),
         )
         .map_err(|_| arbitrary::Error::IncorrectFormat)
@@ -493,6 +521,10 @@ mod tests {
     }
 
     fn encrypt(plaintext: &[u8]) -> Content {
+        encrypt_with_origin(plaintext, &[])
+    }
+
+    fn encrypt_with_origin(plaintext: &[u8], origin_op: &[u8]) -> Content {
         EncryptedContent::encrypt(
             &key(1),
             doc(1),
@@ -500,6 +532,7 @@ mod tests {
             PredecessorRefs::digest(&[[3; 32]]),
             [4; 32].into(),
             [5; 32].into(),
+            origin_op,
             &PaddedBody::unchecked(plaintext),
         )
         .expect("a fresh key encrypts")
@@ -511,8 +544,9 @@ mod tests {
         Content::decode(&bytes).expect("the edit keeps the chunk lengths well formed")
     }
 
-    /// The header: tag, version, content ref and three digests.
-    const HEADER_LEN: usize = 3 + 1 + 32 + 3 * 32;
+    /// The header: tag, version, content ref, three digests and the length
+    /// of an empty `origin_op`.
+    const HEADER_LEN: usize = 3 + 1 + 32 + 3 * 32 + 1;
 
     const SIZES: [usize; 8] = [
         0,
@@ -564,7 +598,7 @@ mod tests {
     #[test]
     fn the_encoding_starts_with_the_header() {
         let bytes = encrypt(b"hi").encode().into_bytes();
-        assert_eq!(&bytes[..4], b"KHE\x01");
+        assert_eq!(&bytes[..4], b"KHE\x02");
         assert_eq!(bytes.len(), HEADER_LEN + 2 + CHUNK_OVERHEAD);
     }
 
@@ -584,12 +618,13 @@ mod tests {
     /// Every header field is in every chunk's associated data.
     #[test]
     fn an_edited_header_does_not_decrypt() {
-        let content = encrypt(b"secret");
+        let content = encrypt_with_origin(b"secret", &[6; 3]);
         let fields = [
             ("content_ref", 4),
             ("pred_refs", 36),
             ("group_secret_hash", 68),
             ("group_secret_origin_hash", 100),
+            ("origin_op", 133),
         ];
         for (field, at) in fields {
             let edited = reencoded(&content, |b| b[at] ^= 1);
@@ -678,8 +713,9 @@ mod tests {
         };
         assert_eq!(with(0, b'X'), Err(DecodeError::NotKeyhive));
         assert_eq!(with(2, b'D'), Err(DecodeError::UnexpectedKind(b'D')));
-        // 0 is the unpadded format: its bodies have no padding to strip.
-        for version in [0, 2] {
+        // 0 is the unpadded format: its bodies have no padding to strip. 1 has
+        // no `origin_op`.
+        for version in [0, 1, 3] {
             assert_eq!(
                 with(3, version),
                 Err(DecodeError::UnsupportedVersion {
@@ -689,6 +725,23 @@ mod tests {
                 "version {version}"
             );
         }
+    }
+
+    #[test]
+    fn an_origin_op_survives_decoding_and_does_not_stop_decryption() {
+        // Long enough for a two-byte length.
+        let content = encrypt_with_origin(b"hi", &[6; 300]);
+        let read = Content::decode(content.encode().as_bytes()).expect("decodes");
+        assert_eq!(read.origin_op(), Some(&[6; 300][..]));
+        assert_eq!(
+            read.try_decrypt(&key(1), doc(1)).as_deref(),
+            Ok(&b"hi".to_vec())
+        );
+    }
+
+    #[test]
+    fn an_empty_origin_op_is_none() {
+        assert_eq!(encrypt(b"hi").origin_op(), None);
     }
 
     /// Lengths that no chunking produces: none, too short for a nonce and tag,
@@ -733,6 +786,7 @@ mod tests {
                     PredecessorRefs::digest(&[]),
                     [4; 32].into(),
                     [5; 32].into(),
+                    &[],
                     &PaddedBody::unchecked(plaintext),
                 )
                 .expect("encrypts");
@@ -770,7 +824,7 @@ mod tests {
         let content = encrypt(b"keyhive");
         assert_eq!(
             blake3::hash(content.encode().as_bytes()).to_hex().as_str(),
-            "1490e23b1965731687859d2eadea14cdebe0ce4edf330cd7ae0150cbf5d12a64"
+            "993e18b2e6c7a7249022235c217b050b8a2b141fbb1a4d66d7d111866ae7bfc2"
         );
         assert_eq!(
             PredecessorRefs::digest(&[[3u8; 32]]).raw.to_hex().as_str(),

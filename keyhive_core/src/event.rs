@@ -300,6 +300,7 @@ mod tests {
             [1u8; 32].into(),
             [1u8; 32].into(),
             hash1.coerce(),
+            &[],
             &PaddedBody::pad(&[4, 5, 6]),
         )?);
 
@@ -310,6 +311,7 @@ mod tests {
             [2u8; 32].into(),
             [2u8; 32].into(),
             hash2.coerce(),
+            &[],
             &PaddedBody::pad(&[1, 2, 3]),
         )?);
 
@@ -326,6 +328,7 @@ mod tests {
                 [3u8; 32].into(),
                 [3u8; 32].into(),
                 hash3.coerce(),
+                &[],
                 &PaddedBody::pad(&[0]),
             )?))
             .await;

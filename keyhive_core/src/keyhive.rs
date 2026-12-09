@@ -1818,6 +1818,7 @@ where
                     content_ref,
                     content,
                     &ancestors,
+                    &writing.fresh,
                     &signer,
                     &mut *locked_csprng,
                 )
@@ -1947,6 +1948,7 @@ where
             Ok(_) => Ok(true),
             Err(
                 DecryptError::KeyNotFound
+                | DecryptError::MissingOrigin(_)
                 | DecryptError::SivMismatch
                 | DecryptError::DecryptionFailed(_),
             ) => Ok(false),
@@ -1983,7 +1985,7 @@ where
         })
         .await
         .map_err(|e| DecryptError::KeylineStorage(e.to_string()))?
-        .map_err(|_| DecryptError::KeyNotFound)
+        .map_err(|_| state.no_key_for(encrypted))
     }
 
     /// Walk back from `encrypted` through the ancestors it lists. Remembers the key of
