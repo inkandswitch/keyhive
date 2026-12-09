@@ -176,9 +176,31 @@ impl<W> State<W> {
         self.insert_all([cert]) != before
     }
 
-    /// `subject`'s view, if one is current.
+    /// `subject`'s view without making one: the current one, or, for a
+    /// subject no delegation is about, a view made now and not kept.
+    ///
+    /// Such a subject's row is itself alone and its closure is empty, so its
+    /// view costs nothing to make. Keeping none means asking about
+    /// identifiers the set never names grows nothing.
     pub fn cached(&self, subject: Identifier) -> Option<Arc<View<W>>> {
-        self.views.get(&subject).map(Arc::clone)
+        if let Some(view) = self.views.get(&subject) {
+            return Some(Arc::clone(view));
+        }
+        let named = self
+            .graph
+            .node(&subject)
+            .is_some_and(|n| self.graph.is_subject(n));
+        (!named).then(|| {
+            Arc::new(View {
+                subject,
+                revocations: false,
+                row: Box::new([(subject, Power::Admin)]),
+                reaches: Map::new(),
+                certificates: Vec::new(),
+                closure: OnceBox::new(),
+                members: OnceBox::new(),
+            })
+        })
     }
 
     /// `subject`'s view, made now if none is current.
@@ -444,9 +466,11 @@ impl<W> fmt::Debug for State<W> {
 pub struct View<W> {
     subject: Identifier,
 
-    /// Whether the closure holds a revocation. Without one, every grounded
-    /// delegation is live at its own power, so liveness is the positive
-    /// graph and the closure is never evaluated.
+    /// Whether the closure holds a revocation whose issuer has standing in
+    /// the row: one that can apply. Without one, every grounded delegation
+    /// is live at its own power, so liveness is the positive graph and the
+    /// closure is never evaluated. Revocations by keys without standing,
+    /// such as an outsider's, leave this false.
     revocations: bool,
 
     /// Every node with standing over `subject` in the positive graph, with

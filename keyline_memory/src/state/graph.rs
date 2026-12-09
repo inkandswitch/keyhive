@@ -13,20 +13,6 @@ use alloc::{sync::Arc, vec::Vec};
 use keyhive_crypto::identifier::Identifier;
 use keyline::power::Power;
 
-/// An interned [`Identifier`]: an index into the [`Graph`]'s tables.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(super) struct Node(u32);
-
-impl Node {
-    fn index(self) -> usize {
-        self.0 as usize
-    }
-}
-
-/// A subject's positive row: each node with standing over it, at its level,
-/// sorted by node.
-pub(super) type Row = [(Node, Power)];
-
 /// Every delegation as an edge between interned nodes, and the positive rows
 /// composed over them.
 #[derive(Debug, Clone, Default)]
@@ -218,12 +204,19 @@ impl Graph {
     }
 }
 
-/// `level` of `node` in `row`, if it is there.
-pub(super) fn level(row: &Row, node: Node) -> Option<Power> {
-    row.binary_search_by_key(&node, |(n, _)| *n)
-        .ok()
-        .map(|at| row[at].1)
+/// An interned [`Identifier`]: an index into the [`Graph`]'s tables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(super) struct Node(u32);
+
+impl Node {
+    fn index(self) -> usize {
+        self.0 as usize
+    }
 }
+
+/// A subject's positive row: each node with standing over it, at its level,
+/// sorted by node.
+pub(super) type Row = [(Node, Power)];
 
 /// A delegation about some subject, between interned nodes.
 #[derive(Debug, Clone, Copy)]
@@ -254,6 +247,13 @@ impl Scratch {
         }
         self.stamp
     }
+}
+
+/// `level` of `node` in `row`, if it is there.
+pub(super) fn level(row: &Row, node: Node) -> Option<Power> {
+    row.binary_search_by_key(&node, |(n, _)| *n)
+        .ok()
+        .map(|at| row[at].1)
 }
 
 /// How deeply [`Graph::row`] nests subjects before handing a row to the
