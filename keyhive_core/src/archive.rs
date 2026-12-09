@@ -50,9 +50,10 @@ impl<T: ContentRef> Archive<T> {
     /// The magic bytes every archive starts with.
     pub const MAGIC: [u8; 4] = *b"KHIV";
 
-    /// The format this build reads and writes. Only it decodes, so an archive
-    /// in another format is refused rather than misread.
-    pub const FORMAT: u8 = 4;
+    /// The version of the encoding this build reads and writes. Only it
+    /// decodes, so an archive in another version is refused rather than
+    /// misread.
+    pub const VERSION: u8 = 4;
 
     /// Getter for the user that the [`Archive`] is for.
     pub fn id(&self) -> IndividualId {
@@ -92,7 +93,7 @@ impl<T: ContentRef> Archive<T> {
     /// The header and the key pairs. Secret.
     fn encode_key_pairs_into<S: Sink>(&self, out: &mut S) {
         out.put(&Self::MAGIC);
-        out.put(&[Self::FORMAT]);
+        out.put(&[Self::VERSION]);
         write_key_pairs(&self.active.key_pairs, out);
     }
 
@@ -137,7 +138,7 @@ impl<T: ContentRef> Archive<T> {
     }
 }
 
-/// `"KHIV" ‖ format ‖ active ‖ individuals ‖ docs ‖ cgka_ops ‖ certificates ‖
+/// `"KHIV" ‖ version ‖ active ‖ individuals ‖ docs ‖ cgka_ops ‖ certificates ‖
 /// pending_events`. Every collection is a count and then its elements in
 /// ascending order of a key: an individual's id, a document's id, or a signed
 /// statement's digest. A statement held twice is written once, so each archive
@@ -169,13 +170,13 @@ impl<T: ContentRef> StreamDecode for Archive<T> {
         if *magic != Self::MAGIC {
             return Err(DecodeError::NotKeyhive);
         }
-        let Some((&format, rest)) = rest.split_first() else {
+        let Some((&version, rest)) = rest.split_first() else {
             return Err(DecodeError::UnexpectedEnd);
         };
-        if format != Self::FORMAT {
+        if version != Self::VERSION {
             return Err(DecodeError::UnsupportedVersion {
                 kind: Self::MAGIC[2],
-                version: format,
+                version,
             });
         }
         let (active, rest) = ActiveArchive::decode_next(rest)?;
