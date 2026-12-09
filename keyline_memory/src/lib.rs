@@ -7,9 +7,12 @@
 //! checked against it.
 //!
 //! A query takes the read lock to find its subject's [`View`]. If there is
-//! none, it takes the write lock once to make it. Either way it releases the
-//! lock before evaluating, so evaluations of different subjects run
-//! concurrently, and a query never waits on another's evaluation.
+//! none, it takes the write lock to make one: the subject's positive row and
+//! its closure's certificates, built from cached rows where it can, and by
+//! the reference's whole-set search where subjects reach each other in a
+//! cycle. It releases the lock before evaluating the closure, so those
+//! evaluations run concurrently and a query never waits on another's
+//! evaluation; it can wait on another's view being made.
 //!
 //! Each lock is a leaf: it is taken and released inside each method, held
 //! only for straight-line work, and never handed to a caller, so it cannot
@@ -261,6 +264,68 @@ mod tests {
         keyline::keyline_conformance!(Polled<MemoryKeyline<()>, Local>);
     }
 
+    #[test]
+    fn state_accessors() {
+        use keyline::{
+            revocation::Revocation,
+            test_utils::{
+                assume_verified,
+                conformance::{d, r, ALICE, CAROL, DOC, MEMBERS, OWNERS},
+                Issued,
+            },
+        };
+
+        assert!(State::<()>::new().is_empty());
+
+        let root = d(DOC, OWNERS, DOC, Power::Admin);
+        let alice_member = d(CAROL, ALICE, MEMBERS, Power::Admin);
+        let mut state = State::<()>::new();
+        assert_eq!(state.version(), Version::INITIAL);
+        let v = state.insert_all([root, alice_member].map(assume_verified));
+        assert_eq!(state.len(), 2);
+        assert!(!state.is_empty());
+        assert!(state.get(&root.digest().into()).is_some());
+        assert_eq!(state.subject_of(&root.digest()), Some(root.payload.subject));
+
+        // A batch of duplicates leaves the version, and so the caches, alone.
+        let digest = state.digest();
+        assert_eq!(state.insert_all([assume_verified(root)]), v);
+        assert!(!state.insert(assume_verified(root)));
+        assert_eq!(state.digest(), digest);
+
+        let revocation: Issued<Revocation<()>> = r(CAROL, &alice_member);
+        assert!(state.insert(assume_verified(revocation.clone())));
+        assert!(state.version() > v);
+        assert_eq!(state.len(), 3, "two delegations and a revocation");
+        assert!(state
+            .get(&CertificateId::Revocation(revocation.digest().coerce()))
+            .is_some());
+        assert_ne!(state.digest(), digest, "the digest follows the set");
+
+        let keyline: MemoryKeyline<()> = state.clone().into();
+        assert_eq!(keyline.into_state().digest(), state.digest());
+    }
+
+    /// Asking about identifiers no delegation is about keeps nothing.
+    #[test]
+    fn unnamed_subjects_leave_no_views() {
+        use keyline::test_utils::{
+            assume_verified,
+            conformance::{d, DOC, OWNERS},
+            id,
+        };
+
+        let mut state = State::<()>::new();
+        state.insert(assume_verified(d(DOC, OWNERS, DOC, Power::Admin)));
+        let before = alloc::format!("{state:?}");
+        for n in 100..=200 {
+            assert!(state.members(id(n)).is_empty());
+            assert_eq!(state.positive_power(id(n), id(n)), Some(Power::Admin));
+            assert!(state.closure(id(n)).is_empty());
+        }
+        assert_eq!(alloc::format!("{state:?}"), before, "no views kept");
+    }
+
     /// A store made from a subset of another counts the revocations in it:
     /// `members_for_subset` answers as a store holding only the subset.
     #[test]
@@ -339,12 +404,16 @@ mod tests {
         use keyline::test_utils::{
             assume_verified,
             conformance::{d, ALICE},
+            id,
         };
 
-        // Each group is a member of the next: group 41 reaches down to Alice.
-        let groups = 1..=41_u8;
-        let mut certs = alloc::vec![assume_verified(d(10, ALICE, 10, Power::Admin))];
-        for g in groups.clone().map(|g| g + 10).skip(1) {
+        // Groups 11 to 51, each a member of the next, with Alice in group 11.
+        // Forty-one levels is deeper than a row composes before handing the
+        // search to the reference, as long as no lower row is cached yet: so
+        // the top group is asked first.
+        let (bottom, top) = (11_u8, 51_u8);
+        let mut certs = alloc::vec![assume_verified(d(bottom, ALICE, bottom, Power::Admin))];
+        for g in bottom + 1..=top {
             certs.push(assume_verified(d(g, g - 1, g, Power::Admin)));
         }
         let mut fast = State::<()>::new();
@@ -352,7 +421,11 @@ mod tests {
         fast.insert_all(certs.iter().cloned());
         reference.insert_all(certs);
 
-        for g in groups.map(|g| keyline::test_utils::id(g + 10)) {
+        assert!(
+            fast.members(id(top)).contains_key(&id(ALICE)),
+            "Alice reaches the top group"
+        );
+        for g in (bottom..=top).rev().map(id) {
             assert_eq!(fast.members(g), reference.members(g));
         }
     }
@@ -386,6 +459,11 @@ mod tests {
         #[test]
         fn matches_threshold_oracle_with_watermark_bytes() {
             laws::matches_threshold_oracle::<Fast>();
+        }
+
+        #[test]
+        fn retain_with_bytes_is_inert() {
+            laws::retain_is_inert::<Fast>();
         }
 
         /// After every insert, one certificate at a time, every query the
