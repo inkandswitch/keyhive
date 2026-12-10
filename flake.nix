@@ -9,7 +9,7 @@
 
     flake-utils.url = "github:numtide/flake-utils";
     nixos-unstable.url = "nixpkgs/nixos-unstable-small";
-    nixpkgs.url = "nixpkgs/nixos-26.05";
+    nixpkgs.url = "nixpkgs/nixos-26.11";
 
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
@@ -163,20 +163,6 @@
           taplo
         ];
 
-        # nixpkgs builds cargo-release 1.1.7 with rustc 1.95, but it needs 1.97,
-        # so it is not in the binary cache and fails to build. Build it with
-        # rust-overlay's stable toolchain (pinned by flake.lock) until nixpkgs
-        # catches up.
-        cargo-release = let
-          toolchain = pkgs.rust-bin.stable.latest.minimal;
-        in
-          pkgs.cargo-release.override {
-            rustPlatform = pkgs.makeRustPlatform {
-              cargo = toolchain;
-              rustc = toolchain;
-            };
-          };
-
         cargo-installs = with pkgs; [
           cargo-audit
           cargo-component
@@ -204,9 +190,12 @@
         pnpmBin = "${pnpm}/bin/pnpm";
         playwright = "${pnpmBin} --dir=./keyhive_wasm exec playwright";
 
+        # What `rust.bench` and `wasm.doc` open their reports with.
+        xdg-open = pkgs.lib.addMetaAttrs {mainProgram = "xdg-open";} pkgs.xdg-utils;
+
         # Real-browser tooling. Not in the `ci` aggregate: pulls whole
         # browsers — run deliberately.
-        browser-pkgs = pkgs.lib.optionals pkgs.stdenv.isLinux [
+        browser-pkgs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
           pkgs.chromedriver
           pkgs.chromium
           pkgs.firefox
@@ -368,7 +357,7 @@
           text = ''
             set -x
             env -u GECKODRIVER CHROMEDRIVER="$(command -v chromedriver)" \
-              ${pkgs.lib.optionalString pkgs.stdenv.isLinux "WASM_BINDGEN_TEST_WEBDRIVER_JSON=${chromium-webdriver-json}"} \
+              ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux "WASM_BINDGEN_TEST_WEBDRIVER_JSON=${chromium-webdriver-json}"} \
               cargo test -p keyhive_wasm --features browser_test --target wasm32-unknown-unknown
             env -u CHROMEDRIVER GECKODRIVER="$(command -v geckodriver)" \
               cargo test -p keyhive_wasm --features browser_test --target wasm32-unknown-unknown
@@ -565,7 +554,7 @@
           (rust.lint { cargo = pkgs.cargo; })
           (rust.fmt { cargo = pkgs.cargo; })
           (rust.doc { cargo = pkgs.cargo; })
-          (rust.bench { cargo = pkgs.cargo; xdg-open = pkgs.xdg-utils; })
+          (rust.bench { cargo = pkgs.cargo; inherit xdg-open; })
           (rust.watch { cargo-watch = pkgs.cargo-watch; })
           (rust.semver { cargo-semver-checks = pkgs.cargo-semver-checks; })
 
@@ -573,7 +562,7 @@
           (wasm.build { wasm-pack = pkgs.wasm-pack; path = "./keyhive_wasm"; })
           (wasm.release { wasm-pack = pkgs.wasm-pack; path = "./keyhive_wasm"; gzip = pkgs.gzip; })
           (wasm.test { wasm-pack = pkgs.wasm-pack; path = "./keyhive_wasm"; features = "browser_test"; })
-          (wasm.doc { cargo = pkgs.cargo; xdg-open = pkgs.xdg-utils; })
+          (wasm.doc { cargo = pkgs.cargo; inherit xdg-open; })
 
           # pnpm commands
           (pnpm'.build { pnpm = pnpmBin; })
@@ -613,7 +602,7 @@
             ++ browser-pkgs
             ++ format-pkgs
             ++ cargo-installs
-            ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
+            ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
               pkgs.clang
               pkgs.llvmPackages.libclang
               pkgs.openssl.dev
@@ -626,12 +615,18 @@
             export RUSTFMT="${nightly-rustfmt}/bin/rustfmt"
             export PLAYWRIGHT_BROWSERS_PATH="${pkgs.playwright-driver.browsers}"
             export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
+
+            # Cargo searches its own bin directory first for `cargo-*`
+            # subcommands unless that directory is on PATH. Listing it last
+            # makes `cargo audit`, `cargo deny` and the rest run this shell's
+            # tools rather than ones installed with `cargo install`.
+            export PATH="$PATH:''${CARGO_HOME:-$HOME/.cargo}/bin"
           ''
-          + pkgs.lib.optionalString pkgs.stdenv.isDarwin ''
+          + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
             # See https://github.com/nextest-rs/nextest/issues/267
             export DYLD_FALLBACK_LIBRARY_PATH="$(rustc --print sysroot)/lib"
           ''
-          + pkgs.lib.optionalString pkgs.stdenv.isLinux ''
+          + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
             unset PKG_CONFIG_PATH
             export PKG_CONFIG_PATH=${pkgs.openssl.dev}/lib/pkgconfig
 
