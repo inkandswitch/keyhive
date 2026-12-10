@@ -26,7 +26,7 @@ keyhive_crypto = { workspace = true, features = ["std"] }
 wasm_refgen = { workspace = true }
 
 base64-simd = { workspace = true }
-blake3 = { workspace = true }
+blake3 = { workspace = true, features = ["wasm32_simd"] }
 dupe = { workspace = true }
 future_form = { workspace = true }
 ed25519-dalek = { workspace = true, features = ["fast", "rand_core", "zeroize"] }
