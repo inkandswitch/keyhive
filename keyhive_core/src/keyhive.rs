@@ -82,6 +82,7 @@ use std::{
     collections::{hash_map::Entry, BTreeMap, BTreeSet, HashMap, HashSet},
     fmt::{Debug, Formatter},
     marker::PhantomData,
+    num::NonZeroUsize,
     sync::Arc,
 };
 
@@ -247,9 +248,36 @@ where
         ciphertext_store: C,
         event_listener: L,
         keyline: K,
-        mut csprng: R,
+        csprng: R,
     ) -> Result<Self, SignError> {
-        let inner_active = Active::generate(signer, event_listener.clone(), &mut csprng).await?;
+        Self::generate_with_prekeys(
+            signer,
+            ciphertext_store,
+            event_listener,
+            keyline,
+            csprng,
+            crate::principal::active::DEFAULT_PREKEYS,
+        )
+        .await
+    }
+
+    /// [`Self::generate`], with an identity that publishes `prekeys` prekeys.
+    ///
+    /// For an identity whose prekey secrets are handed out to everyone who
+    /// reads as it, and which never rotates them: extra prekeys would protect
+    /// nothing, and only make what is handed out larger.
+    #[doc(hidden)]
+    pub async fn generate_with_prekeys(
+        signer: S,
+        ciphertext_store: C,
+        event_listener: L,
+        keyline: K,
+        mut csprng: R,
+        prekeys: NonZeroUsize,
+    ) -> Result<Self, SignError> {
+        let inner_active =
+            Active::generate_with_prekeys(signer, event_listener.clone(), &mut csprng, prekeys)
+                .await?;
         let active_id = inner_active.id();
 
         Ok(Keyhive(Arc::new(KeyhiveState {
