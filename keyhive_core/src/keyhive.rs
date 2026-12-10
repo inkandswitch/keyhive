@@ -2847,11 +2847,23 @@ where
         let id = key_op.issuer();
         // Prekeys are an individual's, whatever else its identifier names.
         // The active individual is in the table too.
-        match self.individual_state(IndividualId(id)).await {
+        let is_new = match self.individual_state(IndividualId(id)).await {
             Some(indie) => indie.lock().await.receive_prekey_op(key_op.clone())?,
             None => {
                 self.register_individual(IndividualState::new(key_op.clone()))
-                    .await;
+                    .await
+            }
+        };
+        if is_new {
+            match key_op {
+                KeyOp::Add(add_op) => {
+                    self.event_listener
+                        .on_prekeys_expanded(add_op.signed())
+                        .await
+                }
+                KeyOp::Rotate(rot_op) => {
+                    self.event_listener.on_prekey_rotated(rot_op.signed()).await
+                }
             }
         }
 
@@ -4710,6 +4722,41 @@ mod tests {
         )
         .await
         .expect("a keyhive generates")
+    }
+
+    #[tokio::test]
+    async fn a_prekey_op_received_from_a_peer_is_reported_once() -> TestResult {
+        let alice = make_keyhive().await;
+        let log = Log::new();
+        let bob = Keyhive::<Sendable, _, [u8; 32], Vec<u8>, _, _, _, _>::generate(
+            MemorySigner::generate(&mut UnwrapErr(SysRng)),
+            Arc::new(Mutex::new(MemoryCiphertextStore::new())),
+            log.clone(),
+            MemoryKeyline::new(),
+            UnwrapErr(SysRng),
+        )
+        .await?;
+        let added = alice.expand_prekeys().await?;
+        let received = || {
+            vec![StaticEvent::PrekeysExpanded(
+                added.signed().as_ref().clone(),
+            )]
+        };
+
+        bob.ingest_unsorted_static_events(received()).await;
+        bob.ingest_unsorted_static_events(received()).await;
+
+        let reported = log
+            .0
+            .lock()
+            .await
+            .iter()
+            .filter(|event| {
+                matches!(event, Event::PrekeysExpanded(op) if op.issuer() == Identifier::from(alice.id()))
+            })
+            .count();
+        assert_eq!(reported, 1);
+        Ok(())
     }
 
     /// Register a peer keyhive as an individual on `owner` and return its id.
