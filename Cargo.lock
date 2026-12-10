@@ -1022,7 +1022,7 @@ dependencies = [
 
 [[package]]
 name = "keyhive_core"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "arbitrary",
  "async-lock",
@@ -1089,7 +1089,7 @@ dependencies = [
 
 [[package]]
 name = "keyhive_wasm"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "base64-simd",
  "beekem",
