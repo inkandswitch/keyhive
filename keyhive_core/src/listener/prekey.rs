@@ -15,13 +15,15 @@ use std::sync::Arc;
 /// Each operation is passed in its signed form, already verified, so it can
 /// be forwarded as received.
 pub trait PrekeyListener<F: FutureForm>: Sized + Clone {
-    /// React to new prekeys.
+    /// React to new prekeys, made by this replica or received for the first
+    /// time.
     fn on_prekeys_expanded<'a>(
         &'a self,
         new_prekey: &'a Arc<Signed<AddKeyOp>>,
     ) -> F::Future<'a, ()>;
 
-    /// React to rotated prekeys.
+    /// React to rotated prekeys, made by this replica or received for the
+    /// first time.
     fn on_prekey_rotated<'a>(
         &'a self,
         rotate_key: &'a Arc<Signed<RotateKeyOp>>,

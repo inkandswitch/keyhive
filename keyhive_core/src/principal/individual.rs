@@ -123,15 +123,21 @@ impl IndividualState {
         self.id
     }
 
+    /// Add a prekey operation of this individual's. Returns whether it was
+    /// new.
+    ///
+    /// # Errors
+    ///
+    /// [`ReceivePrekeyOpError::IncorrectSigner`] if another agent issued it.
     #[instrument(skip(self), fields(indie_id = %self.id))]
-    pub fn receive_prekey_op(&mut self, op: op::KeyOp) -> Result<(), ReceivePrekeyOpError> {
+    pub fn receive_prekey_op(&mut self, op: op::KeyOp) -> Result<bool, ReceivePrekeyOpError> {
         if op.issuer() != Identifier::from(self.id) {
             return Err(ReceivePrekeyOpError::IncorrectSigner);
         }
 
-        self.prekey_state.insert_op(op);
+        let is_new = self.prekey_state.insert_op(op);
         self.prekeys = self.prekey_state.build();
-        Ok(())
+        Ok(is_new)
     }
 
     /// Pick a prekey for this individual for `doc_id`, or `None` if it has no

@@ -96,9 +96,10 @@ impl PrekeyState {
         self.ops.values().map(|op| *op.new_key()).collect()
     }
 
-    /// Insert a verified [`KeyOp`] into the [`PrekeyState`].
-    pub fn insert_op(&mut self, op: KeyOp) {
-        self.ops.insert(Arc::new(op));
+    /// Insert a verified [`KeyOp`] into the [`PrekeyState`]. Returns whether
+    /// it was not already there.
+    pub fn insert_op(&mut self, op: KeyOp) -> bool {
+        self.ops.insert_checked(Arc::new(op)).1
     }
 
     /// Check if a [`ShareKey`] is in the [`PrekeyState`].
