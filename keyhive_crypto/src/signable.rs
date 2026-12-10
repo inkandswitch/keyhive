@@ -18,13 +18,17 @@ pub const TAG: [u8; 2] = *b"KH";
 /// an application's own bytes, so their kinds come from one table across the
 /// workspace. A retired number is never reused. Kinds are numbered with ASCII
 /// letters by convention, so a frame reads `KHD…` in a hexdump; any byte may
-/// be used once the letters run out. Two letters are reserved for containers
-/// that are not frames: `I`, since an archive starts with `KHIV`, and `E`,
-/// since encrypted content starts with `KHE`.
+/// be used once the letters run out. The letters in [`Kind::RESERVED`] start
+/// containers that are not signed frames, and no kind takes them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Kind(u8);
 
 impl Kind {
+    /// Letters no kind takes, because they start containers that are not
+    /// signed frames: `A` an archive (`KHA`) and `E` encrypted content
+    /// (`KHE`).
+    pub const RESERVED: [u8; 2] = *b"AE";
+
     /// A Keyline delegation.
     pub const DELEGATION: Kind = Kind(b'D');
 
@@ -143,16 +147,14 @@ mod tests {
         for kind in Kind::ALL {
             assert_eq!(Kind::from_u8(kind.to_u8()), Some(kind));
         }
-        assert_eq!(
-            Kind::from_u8(b'I'),
-            None,
-            "reserved: an archive starts with KHIV"
-        );
-        assert_eq!(
-            Kind::from_u8(b'E'),
-            None,
-            "reserved: encrypted content starts with KHE"
-        );
+        for reserved in Kind::RESERVED {
+            assert_eq!(
+                Kind::from_u8(reserved),
+                None,
+                "{} is reserved",
+                reserved as char
+            );
+        }
     }
 
     #[test]
@@ -160,8 +162,8 @@ mod tests {
         let distinct: BTreeSet<u8> = Kind::ALL.iter().map(|k| k.to_u8()).collect();
         assert_eq!(distinct.len(), Kind::ALL.len());
         assert!(
-            !distinct.contains(&b'I'),
-            "`I` is reserved for the archive's `KHIV`"
+            Kind::RESERVED.iter().all(|r| !distinct.contains(r)),
+            "no kind takes a reserved letter"
         );
     }
 }

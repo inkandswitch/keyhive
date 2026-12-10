@@ -412,29 +412,37 @@ async fn an_invitation_waiting_for_its_secret_survives_an_archive() -> Result<()
     Ok(())
 }
 
-/// An archive starts with `"KHIV"` and its format number, and only the
+/// An archive starts with `"KHA"` and its format number, and only the
 /// current format decodes: another is refused rather than misread.
 #[tokio::test]
 async fn only_an_archive_in_the_current_format_decodes() -> Result<()> {
     let mut ctx = TestContext::new().await;
     let alice = ctx.individual("alice").await?;
     let bytes = alice.into_archive().await?.encode().into_bytes();
-    assert_eq!(bytes[..5], *b"KHIV\x04");
+    assert_eq!(bytes[..4], *b"KHA\x04");
 
     let mut older = bytes.clone();
-    older[4] = 3;
+    older[3] = 3;
     assert_eq!(
         Archive::<[u8; 32]>::decode(&older),
         Err(DecodeError::UnsupportedVersion {
-            kind: b'I',
+            kind: b'A',
             version: 3
         })
     );
 
-    let mut other = bytes;
-    other[..4].copy_from_slice(b"KHEE");
+    let mut other = bytes.clone();
+    other[..3].copy_from_slice(b"KHE");
     assert_eq!(
         Archive::<[u8; 32]>::decode(&other),
+        Err(DecodeError::UnexpectedKind(b'E')),
+        "encrypted content is not an archive"
+    );
+
+    let mut foreign = bytes;
+    foreign[..2].copy_from_slice(b"PK");
+    assert_eq!(
+        Archive::<[u8; 32]>::decode(&foreign),
         Err(DecodeError::NotKeyhive)
     );
     Ok(())
