@@ -87,13 +87,13 @@ Holders cannot:
 
 ## Syncing Through a Server
 
-A peer sends a certificate only to peers it believes stand over its subject. A holder's own `Relay` therefore reaches only peers the holder already sees as tied to Anyone, and a sync server outside Anyone never learns it: the server refuses the holder. Until peers present their own credentials when they sync, give your sync server `Relay` on Anyone:
+A peer sends a certificate only to peers it believes stand over its subject. A holder's own `Relay` therefore reaches only peers the holder already sees as tied to Anyone, and a sync server outside Anyone never learns it: the server refuses the holder. Until peers present their own credentials when they sync, give your sync server `Relay` on Anyone yourself, before you publish. The key carries Anyone's certificates as they stand when it is made, so every holder learns that the server stands over Anyone, and pushes its own `Relay` to it:
 
-![A holder gives its sync server Relay on Anyone, so the server can serve the documents shared with Anyone](published-keys/sync-server.svg)
+![You give your sync server Relay on Anyone before publishing, so the key carries that grant and the server can serve the documents shared with Anyone](published-keys/sync-server.svg)
 
 _Source: [`sync-server.certflow`](published-keys/sync-server.certflow)._
 
-The server gains nothing it can read: `Relay` lets it store and forward ciphertext, and it holds no reader's secrets.
+The server gains nothing it can read: `Relay` lets it store and forward ciphertext, and it holds no reader's secrets. A server added after publishing is not in keys made before it: holders learn of it only by syncing with you or another peer that knows, or from a key made after. A holder can also delegate its own `Relay` to a server it runs, but a server everyone uses is yours to grant.
 
 ## Key Holders, Not the Public
 
