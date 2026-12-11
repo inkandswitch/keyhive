@@ -52,14 +52,14 @@ impl PrekeyListener<Local> for JsEventHandler {
 
 impl MembershipListener<Local, JsChangeId> for JsEventHandler {
     fn on_delegation<'a>(&'a self, data: &'a Arc<Verified<Delegation>>) -> LocalBoxFuture<'a, ()> {
-        Box::pin(async move { self.call(Event::Delegated(data.signed().dupe()).into()) })
+        Box::pin(async move { self.call(Event::Delegated(data.dupe()).into()) })
     }
 
     fn on_revocation<'a>(
         &'a self,
         data: &'a Arc<Verified<Revocation<ContentHeads<JsChangeId>>>>,
     ) -> LocalBoxFuture<'a, ()> {
-        Box::pin(async move { self.call(Event::Revoked(data.signed().dupe()).into()) })
+        Box::pin(async move { self.call(Event::Revoked(data.dupe()).into()) })
     }
 }
 

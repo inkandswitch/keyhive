@@ -213,10 +213,14 @@ impl<C: Backend> Harness<C> {
 
     pub fn get(&self, cert: &CertificateId) -> Option<Certificate<C::Watermark>> {
         self.answer(self.store.get(*cert))
+            .map(VerifiedCertificate::into_certificate)
     }
 
     pub fn certificates(&self) -> Vec<Certificate<C::Watermark>> {
         self.answer(self.store.certificates())
+            .into_iter()
+            .map(VerifiedCertificate::into_certificate)
+            .collect()
     }
 
     pub fn revocations_of(
@@ -268,6 +272,9 @@ impl<C: Backend> Harness<C> {
 
     pub fn closure(&self, subject: Identifier) -> Vec<Certificate<C::Watermark>> {
         self.answer(self.store.closure(subject))
+            .into_iter()
+            .map(VerifiedCertificate::into_certificate)
+            .collect()
     }
 
     pub fn digest(&self) -> Digest<CertificateSet> {

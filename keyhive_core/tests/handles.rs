@@ -1,24 +1,20 @@
 //! The transient handles read what `Keyhive`'s own queries read: what an id
 //! names, and who its members are.
 
-use keyhive_codec::traits::Decode;
+extern crate alloc;
+
+use alloc::{collections::BTreeSet, sync::Arc};
 use keyhive_core::test_utils::{TestContext, TestResult as Result};
-use keyhive_crypto::identifier::Identifier;
-use keyline::power::Power::{Admin, Edit, Read};
-use std::collections::{BTreeSet, HashSet};
+use keyhive_crypto::{identifier::Identifier, verified::Verified};
+use keyline::{
+    delegation::Delegation,
+    power::Power::{Admin, Edit, Read},
+};
+use std::collections::HashSet;
 
 /// The audiences of a principal's direct members.
-fn audiences<D: AsRef<keyhive_crypto::verified::Signed<keyline::delegation::Delegation>>>(
-    members: &[D],
-) -> BTreeSet<Identifier> {
-    members
-        .iter()
-        .map(|d| {
-            keyline::delegation::Delegation::decode(d.as_ref().encoded().as_bytes())
-                .expect("stored delegations decode")
-                .audience
-        })
-        .collect()
+fn audiences(members: &[Arc<Verified<Delegation>>]) -> BTreeSet<Identifier> {
+    members.iter().map(|d| d.payload().audience).collect()
 }
 
 #[tokio::test]

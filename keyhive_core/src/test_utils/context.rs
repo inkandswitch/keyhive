@@ -3,7 +3,7 @@
 
 use crate::{
     archive::Archive,
-    certificate::{decode_stored, CertificateError, KeylineStorageError},
+    certificate::{CertificateError, KeylineStorageError},
     content::heads::ContentHeads,
     error::not_found::NotFound,
     event::static_event::StaticEvent,
@@ -805,10 +805,7 @@ impl TestContext {
             .delegations_about(Identifier::from(subject.into()))
             .await?
             .iter()
-            .map(|signed| {
-                let (issuer, d) = decode_stored::<_, Infallible>(signed)?;
-                Ok(DelegationSummary::new(issuer, &d))
-            })
+            .map(|d| Ok(DelegationSummary::new(d.issuer(), d.payload())))
             .collect()
     }
 

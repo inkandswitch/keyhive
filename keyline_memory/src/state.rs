@@ -51,7 +51,7 @@ use core::fmt;
 use graph::{level, Graph, Node};
 use keyhive_crypto::{digest::Digest, identifier::Identifier, verified::Verified};
 use keyline::{
-    certificate::{Certificate, CertificateId, VerifiedCertificate},
+    certificate::{CertificateId, VerifiedCertificate},
     contract::{CertificateSet, Version},
     delegation::Delegation,
     power::Power,
@@ -91,7 +91,7 @@ pub struct State<W> {
 
     /// Every certificate in id order, until the next insert that changes the
     /// set.
-    certificates: OnceBox<Vec<Certificate<W>>>,
+    certificates: OnceBox<Vec<VerifiedCertificate<W>>>,
 }
 
 impl<W> State<W> {
@@ -218,10 +218,7 @@ impl<W> State<W> {
             .collect();
         let mut ids = self.store.certificates_about(&subjects);
         ids.sort_unstable();
-        let certificates = ids
-            .iter()
-            .filter_map(|id| self.store.verified(id))
-            .collect();
+        let certificates = ids.iter().filter_map(|id| self.store.get(id)).collect();
         // A revocation applies only if its issuer has standing over the
         // revoked delegation's subject, whose row is part of this one. A
         // delegation that later gives the issuer standing is about a node in
@@ -300,14 +297,14 @@ impl<W> State<W> {
         self.store.contains(cert)
     }
 
-    /// The certificate as received, if present.
-    pub fn get(&self, cert: &CertificateId) -> Option<Certificate<W>> {
+    /// The certificate as verified, if present.
+    pub fn get(&self, cert: &CertificateId) -> Option<VerifiedCertificate<W>> {
         self.store.get(cert)
     }
 
     /// Every certificate, in [`CertificateId`] order. Sorted once per
     /// version.
-    pub fn certificates(&self) -> Vec<Certificate<W>> {
+    pub fn certificates(&self) -> Vec<VerifiedCertificate<W>> {
         self.certificates
             .get_or_init(|| Box::new(self.store.certificates()))
             .clone()
@@ -382,7 +379,7 @@ impl<W> State<W> {
     }
 
     /// The closure of `subject`, in [`CertificateId`] order.
-    pub fn closure(&mut self, subject: Identifier) -> Vec<Certificate<W>> {
+    pub fn closure(&mut self, subject: Identifier) -> Vec<VerifiedCertificate<W>> {
         self.view(subject).closure()
     }
 
@@ -582,18 +579,8 @@ impl<W> View<W> {
     }
 
     /// The subject's closure, in [`CertificateId`] order.
-    pub fn closure(&self) -> Vec<Certificate<W>> {
-        self.certificates
-            .iter()
-            .map(|cert| match cert {
-                VerifiedCertificate::Delegation(v) => {
-                    Certificate::Delegation(Arc::clone(v.signed()))
-                }
-                VerifiedCertificate::Revocation(v) => {
-                    Certificate::Revocation(Arc::clone(v.signed()))
-                }
-            })
-            .collect()
+    pub fn closure(&self) -> Vec<VerifiedCertificate<W>> {
+        self.certificates.clone()
     }
 }
 
