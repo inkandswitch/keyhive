@@ -1288,7 +1288,7 @@ async fn an_operation_on_a_document_the_replica_has_no_standing_over_is_refused(
         .await?
         .value
     {
-        carol.receive_certificate(cert).await?;
+        carol.receive_certificate(cert.into_certificate()).await?;
     }
     let root = alice
         .cgka_ops_for_doc(&doc)
@@ -1384,10 +1384,7 @@ async fn restored_from_before_a_grant() -> TestResult<(Hive, Hive, Hive, Documen
     let store = KeylineStore::new();
     let certs = Keyline::<Sendable>::closure(alice.keyline(), kl(doc))
         .await?
-        .value
-        .into_iter()
-        .map(|cert| cert.verify())
-        .collect::<Result<_, _>>()?;
+        .value;
     Keyline::<Sendable>::insert(&store, certs).await?;
     let restored = Keyhive::try_from_archive(
         &archive,

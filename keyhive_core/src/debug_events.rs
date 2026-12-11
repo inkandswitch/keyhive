@@ -1,11 +1,9 @@
 use crate::{
-    content::heads::ContentHeads,
     event::Event,
     principal::individual::op::{add_key::AddKeyOp, rotate_key::RotateKeyOp},
 };
 use beekem::operation::CgkaChange;
 use keyhive_content::reference::ContentRef;
-use keyline::{delegation::Delegation, revocation::Revocation};
 use std::collections::HashMap;
 
 mod hash;
@@ -241,17 +239,14 @@ impl DebugEventRow {
                     details,
                 }
             }
-            Event::Delegated(signed) => {
-                let event_hash = Hash::new(signed.digest().as_slice(), nicknames);
-                let Ok(d) = signed.encoded().decode() else {
-                    return Self::undecodable(idx, "Delegated", event_hash);
-                };
-                let d: Delegation = d;
+            Event::Delegated(verified) => {
+                let event_hash = Hash::new(verified.digest().as_slice(), nicknames);
+                let d = verified.payload();
                 Self {
                     index: idx,
                     event_type: "Delegated".to_string(),
                     event_hash,
-                    issuer: Hash::new(signed.issuer().as_bytes(), nicknames),
+                    issuer: Hash::new(verified.issuer().as_bytes(), nicknames),
                     details: DebugEventDetails::Delegated {
                         subject: Hash::new(d.subject.as_bytes(), nicknames),
                         can_access: format!("{:?}", d.power),
@@ -260,17 +255,14 @@ impl DebugEventRow {
                     },
                 }
             }
-            Event::Revoked(signed) => {
-                let event_hash = Hash::new(signed.digest().as_slice(), nicknames);
-                let Ok(r) = signed.encoded().decode() else {
-                    return Self::undecodable(idx, "Revoked", event_hash);
-                };
-                let r: Revocation<ContentHeads<T>> = r;
+            Event::Revoked(verified) => {
+                let event_hash = Hash::new(verified.digest().as_slice(), nicknames);
+                let r = verified.payload();
                 Self {
                     index: idx,
                     event_type: "Revoked".to_string(),
                     event_hash,
-                    issuer: Hash::new(signed.issuer().as_bytes(), nicknames),
+                    issuer: Hash::new(verified.issuer().as_bytes(), nicknames),
                     details: DebugEventDetails::Revoked {
                         revoke: Hash::new(r.revoke.as_slice(), nicknames),
                         retain_count: r.retain.len(),
