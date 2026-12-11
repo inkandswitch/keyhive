@@ -1,12 +1,13 @@
 //! The direct members of a group or document, read from Keyline.
 
 use super::{
-    capability::Capability, keyhive::InnerKeyhive, keyline_storage_error::JsKeylineStorageError,
+    capability::Capability, keyhive::HandleKeyhive, keyline_storage_error::JsKeylineStorageError,
     signed_delegation::JsSignedDelegation,
 };
-use keyhive_core::{certificate::decode_stored, principal::membered::id::MemberedId};
-use keyhive_crypto::identifier::Identifier;
-use keyline::delegation::Delegation;
+use keyhive::{
+    certificate::decode_stored, keyhive_crypto::identifier::Identifier,
+    keyline::delegation::Delegation, principal::membered::id::MemberedId,
+};
 use std::collections::BTreeMap;
 
 /// Each direct member of `subject`, at the best power a live delegation
@@ -15,7 +16,7 @@ use std::collections::BTreeMap;
 /// each edge to its issuer's standing. A root edge is issued by the subject
 /// itself.
 pub(crate) async fn direct_members(
-    keyhive: &InnerKeyhive,
+    keyhive: &HandleKeyhive,
     subject: MemberedId,
 ) -> Result<Vec<Capability>, JsKeylineStorageError> {
     let held = keyhive.reachable_members(subject).await?;

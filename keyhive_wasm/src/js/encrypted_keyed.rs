@@ -1,8 +1,9 @@
 use super::{
     change_id::JsChangeId, encrypted::JsEncrypted, signed_cgka_operation::JsSignedCgkaOperation,
 };
-use keyhive_core::principal::document::EncryptedContentWithUpdate;
-use keyhive_crypto::symmetric_key::SymmetricKey;
+use keyhive::{
+    keyhive_crypto::symmetric_key::SymmetricKey, principal::document::EncryptedContentWithUpdate,
+};
 use std::fmt;
 use wasm_bindgen::prelude::*;
 

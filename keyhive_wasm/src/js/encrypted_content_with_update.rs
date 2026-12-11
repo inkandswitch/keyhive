@@ -1,7 +1,7 @@
 use super::{
     change_id::JsChangeId, encrypted::JsEncrypted, signed_cgka_operation::JsSignedCgkaOperation,
 };
-use keyhive_core::principal::document::EncryptedContentWithUpdate;
+use keyhive::principal::document::EncryptedContentWithUpdate;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = EncryptedContentWithUpdate)]

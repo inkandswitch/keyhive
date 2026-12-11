@@ -1,5 +1,5 @@
 use super::base64::Base64;
-use keyhive_codec::{
+use keyhive::keyhive_codec::{
     error::DecodeError,
     traits::{decode_exact, Decode, Encode, StreamDecode},
 };

@@ -2,7 +2,7 @@ use super::{signed_bytes::JsSignedBytes, signing_error::JsSigningError};
 use ed25519_dalek::{Signature, SignatureError, SigningKey, VerifyingKey};
 use future_form::Local;
 use futures::future::LocalBoxFuture;
-use keyhive_crypto::{
+use keyhive::keyhive_crypto::{
     bytes::Bytes,
     signer::{async_signer::AsyncSigner, SigningError},
     verifiable::Verifiable,

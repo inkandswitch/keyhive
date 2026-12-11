@@ -1,13 +1,13 @@
 use super::{
     document_id::JsDocumentId, identifier::JsIdentifier, individual_id::JsIndividualId,
-    keyhive::InnerKeyhive, principal::JsPrincipal, share_key::JsShareKey,
+    keyhive::HandleKeyhive, principal::JsPrincipal, share_key::JsShareKey,
 };
-use keyhive_core::principal::individual::Individual;
+use keyhive::principal::individual::Individual;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = Individual)]
 #[derive(Debug, Clone)]
-pub struct JsIndividual(pub(crate) Individual<InnerKeyhive>);
+pub struct JsIndividual(pub(crate) Individual<HandleKeyhive>);
 
 #[wasm_bindgen(js_class = Individual)]
 impl JsIndividual {

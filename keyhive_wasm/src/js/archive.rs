@@ -5,12 +5,13 @@ use super::{
     signer::JsSigner,
 };
 use futures::lock::Mutex;
-use keyhive_codec::{error::DecodeError, traits::Decode};
-use keyhive_core::{
+use keyhive::{
     archive::Archive,
-    keyhive::{Keyhive, TryFromArchiveError},
+    keyhive::TryFromArchiveError,
+    keyhive_codec::{error::DecodeError, traits::Decode},
+    keyline_memory::MemoryKeyline,
+    Keyhive,
 };
-use keyline_memory::MemoryKeyline;
 use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use thiserror::Error;
 use wasm_bindgen::prelude::*;

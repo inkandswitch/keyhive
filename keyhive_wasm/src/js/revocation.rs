@@ -1,7 +1,8 @@
 use super::{change_id::JsChangeId, document_id::JsDocumentId, identifier::JsIdentifier};
-use keyhive_core::content::heads::ContentHeads;
-use keyhive_crypto::identifier::Identifier;
-use keyline::revocation::Revocation;
+use keyhive::{
+    content::heads::ContentHeads, keyhive_crypto::identifier::Identifier,
+    keyline::revocation::Revocation,
+};
 use wasm_bindgen::prelude::*;
 
 /// A Keyline revocation: `issuer` withdraws the delegation `revoked` names.

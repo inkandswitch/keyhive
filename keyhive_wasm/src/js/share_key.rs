@@ -1,4 +1,4 @@
-use keyhive_crypto::share_key::ShareKey;
+use keyhive::keyhive_crypto::share_key::ShareKey;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = ShareKey)]

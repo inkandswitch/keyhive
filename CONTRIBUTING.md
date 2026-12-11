@@ -24,7 +24,7 @@ If you then still feel the need to ask a question and need clarification, we rec
 
 - Open an [Issue](https://github.com/inkandswitch/keyhive/issues/new).
 - Provide as much context as you can about what you're running into.
-- Provide project and platform versions (Rust toolchain, `keyhive_core` / `@keyhive/keyhive` version, browser or Node version for Wasm issues), depending on what seems relevant.
+- Provide project and platform versions (Rust toolchain, `keyhive` / `@keyhive/keyhive` version, browser or Node version for Wasm issues), depending on what seems relevant.
 
 We will then take care of the issue as soon as possible.
 

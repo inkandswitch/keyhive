@@ -3,8 +3,10 @@ use super::{
     signed_revocation::JsSignedRevocation,
 };
 use dupe::Dupe;
-use keyhive_codec::traits::Encode;
-use keyhive_core::event::{static_event::StaticEvent, Event};
+use keyhive::{
+    event::{static_event::StaticEvent, Event},
+    keyhive_codec::traits::Encode,
+};
 use std::fmt;
 use wasm_bindgen::prelude::*;
 

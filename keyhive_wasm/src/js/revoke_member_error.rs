@@ -1,4 +1,4 @@
-use keyhive_core::principal::group::RevokeMemberError;
+use keyhive::principal::group::RevokeMemberError;
 use std::convert::Infallible;
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
