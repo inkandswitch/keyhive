@@ -82,6 +82,7 @@ use std::{
     collections::{hash_map::Entry, BTreeMap, BTreeSet, HashMap, HashSet},
     fmt::{Debug, Formatter},
     marker::PhantomData,
+    num::NonZeroUsize,
     sync::Arc,
 };
 
@@ -247,9 +248,36 @@ where
         ciphertext_store: C,
         event_listener: L,
         keyline: K,
-        mut csprng: R,
+        csprng: R,
     ) -> Result<Self, SignError> {
-        let inner_active = Active::generate(signer, event_listener.clone(), &mut csprng).await?;
+        Self::generate_with_prekeys(
+            signer,
+            ciphertext_store,
+            event_listener,
+            keyline,
+            csprng,
+            crate::principal::active::DEFAULT_PREKEYS,
+        )
+        .await
+    }
+
+    /// [`Self::generate`], with an identity that publishes `prekeys` prekeys.
+    ///
+    /// For an identity whose prekey secrets are handed out to everyone who
+    /// reads as it, and which never rotates them: extra prekeys would protect
+    /// nothing, and only make what is handed out larger.
+    #[doc(hidden)]
+    pub async fn generate_with_prekeys(
+        signer: S,
+        ciphertext_store: C,
+        event_listener: L,
+        keyline: K,
+        mut csprng: R,
+        prekeys: NonZeroUsize,
+    ) -> Result<Self, SignError> {
+        let inner_active =
+            Active::generate_with_prekeys(signer, event_listener.clone(), &mut csprng, prekeys)
+                .await?;
         let active_id = inner_active.id();
 
         Ok(Keyhive(Arc::new(KeyhiveState {
@@ -1261,13 +1289,13 @@ where
     }
 
     /// `d` as `issuer` would sign it, or a re-issue of it that no revocation
-    /// names. A delegation
-    /// byte-identical to a revoked one would be that same, dead, certificate,
-    /// so it is re-issued citing the revocation; if that re-issue was revoked
-    /// in turn, it cites that revocation instead, and so on. Each revocation
-    /// names one digest, so no two candidates share a first revocation, and
-    /// the walk ends.
-    async fn unrevoked(
+    /// names: sign this, not `d`, to delegate again what was revoked. A
+    /// delegation byte-identical to a revoked one would be that same, dead,
+    /// certificate, so it is re-issued citing the revocation; if that
+    /// re-issue was revoked in turn, it cites that revocation instead, and so
+    /// on. Each revocation names one digest, so no two candidates share a
+    /// first revocation, and the walk ends.
+    pub async fn unrevoked(
         &self,
         issuer: Identifier,
         mut d: Delegation,
@@ -1463,7 +1491,12 @@ where
             self.register_individual(IndividualState::from(contact_card))
                 .await;
         };
+        self.notify_contact_card(contact_card).await;
+        Ok(contact_card.id())
+    }
 
+    /// Tell the listener about `contact_card`'s prekey operation.
+    async fn notify_contact_card(&self, contact_card: &ContactCard) {
         match contact_card.op() {
             KeyOp::Add(add_op) => {
                 self.event_listener
@@ -1474,8 +1507,6 @@ where
                 self.event_listener.on_prekey_rotated(rot_op.signed()).await;
             }
         }
-
-        Ok(contact_card.id())
     }
 
     #[instrument(skip_all)]
@@ -1594,8 +1625,14 @@ where
     }
 
     /// Sign a delegation of `can` on `resource` to `to_add`, after checking
-    /// that `resource` is known and that we hold at least `can` on it.
-    async fn sign_delegation(
+    /// that `resource` is known and that we hold at least `can` on it, and
+    /// insert nothing. [`Self::add_member`] signs and inserts in one step.
+    ///
+    /// Use this to sign every delegation a write needs before making it, then
+    /// insert them with [`Self::insert_delegations`]. The signed delegation is
+    /// a valid capability as soon as it exists: anyone who holds it can insert
+    /// it. If the write is abandoned, drop it without handing it out.
+    pub async fn sign_delegation(
         &self,
         to_add: Identifier,
         resource: MemberedId,
@@ -1618,6 +1655,59 @@ where
         let certificate = Delegation::new(to_add, subject, can);
         let certificate = self.unrevoked(issuer, certificate).await?;
         Ok(Arc::new(self.sign_certificate(&certificate).await?))
+    }
+
+    /// Insert `delegations` as one batch, and issue the CGKA operations they
+    /// imply, as [`Self::add_member_to_each`] does for those it signs. They
+    /// may be signed by this replica ([`Self::sign_delegation`]) or by any
+    /// other key.
+    ///
+    /// A reader joins a CGKA group only if this replica has its prekeys, so
+    /// pass the contact card of each audience at `Read` or above that this
+    /// replica may not know yet. A card for an individual it does not know is
+    /// kept only if the insert succeeds, so a refused insert leaves none
+    /// behind, and the listener hears of it only then. A card for a known
+    /// individual is received as by [`Self::receive_contact_card`].
+    ///
+    /// Fails only if such a card is refused or the store fails, and then
+    /// before the CGKA operations are issued. A store's insert is atomic, but
+    /// its error does not say whether the batch was written.
+    pub async fn insert_delegations(
+        &self,
+        contact_cards: &[ContactCard],
+        delegations: &[Arc<Verified<Delegation>>],
+    ) -> Result<Vec<Verified<CgkaOperation>>, InsertDelegationsError<K::Error>> {
+        let mut registered = Vec::new();
+        for card in contact_cards {
+            if self.register_individual(IndividualState::from(card)).await {
+                registered.push(card);
+            } else {
+                self.receive_contact_card(card).await?;
+            }
+        }
+        let batch: Vec<_> = delegations
+            .iter()
+            .map(|d| VerifiedCertificate::Delegation(d.dupe()))
+            .collect();
+        match self
+            .insert_and_reconcile::<KeylineStorageError<K::Error>>(&batch)
+            .await
+        {
+            Ok(ops) => {
+                for card in registered {
+                    self.notify_contact_card(card).await;
+                }
+                Ok(ops)
+            }
+            Err(e) => {
+                // No CGKA operation was issued, so none names these prekeys.
+                let mut individuals = self.individuals.lock().await;
+                for card in registered {
+                    individuals.remove(&card.id());
+                }
+                Err(e.into())
+            }
+        }
     }
 
     /// Revoke `to_revoke`'s membership in `resource`.
@@ -1923,6 +2013,74 @@ where
             state.lock().await.remember_traversed_keys(&traversed);
         }
         traversed
+    }
+
+    /// Decrypt `encrypted` out of `doc` as `member`, a member of the
+    /// document's CGKA group whose prekey secrets are `secrets`, rather than
+    /// as this replica's own identity.
+    ///
+    /// For an identity this replica holds keys for but cannot sign as, such
+    /// as a published reader. It works on a copy of the document's CGKA
+    /// state, held or relayed, re-owned as `member` and then dropped: nothing
+    /// is signed, so `member`'s leaf is never updated. If this replica is a
+    /// member of `doc`, it remembers the key that opened `encrypted`, as for
+    /// its own reads, so a later write can list it as a predecessor.
+    ///
+    /// The secrets are what open the keys: a writer's update is decrypted
+    /// with whichever of them it was encrypted to. `member` says whose
+    /// invitations to read secrets from.
+    pub async fn try_decrypt_content_as(
+        &self,
+        doc: DocumentId,
+        encrypted: &EncryptedContent<P, T>,
+        member: IndividualId,
+        secrets: &BTreeMap<ShareKey, ShareSecretKey>,
+    ) -> Result<Envelope<T, Vec<u8>>, DecryptError> {
+        Ok(self
+            .try_decrypt_content_keyed_as(doc, encrypted, member, secrets)
+            .await?
+            .0)
+    }
+
+    /// [`Self::try_decrypt_content_as`], also returning the application
+    /// secret the content was encrypted under, to walk its ancestors with
+    /// [`Self::try_causal_decrypt_from_keys`].
+    pub async fn try_decrypt_content_keyed_as(
+        &self,
+        doc: DocumentId,
+        encrypted: &EncryptedContent<P, T>,
+        member: IndividualId,
+        secrets: &BTreeMap<ShareKey, ShareSecretKey>,
+    ) -> Result<(Envelope<T, Vec<u8>>, SymmetricKey), DecryptError> {
+        let cgka = match self.document_state(doc).await {
+            Some(state) => state.lock().await.cgka().clone(),
+            None => self
+                .unjoined
+                .lock()
+                .await
+                .get(&doc)
+                .cloned()
+                .ok_or_else(|| NotFound::new(doc))?,
+        };
+        let mut owner_sks = ShareKeyMap::new();
+        for (pk, sk) in secrets {
+            owner_sks.insert(*pk, sk.clone());
+        }
+        let cgka = cgka
+            .with_new_owner(member, owner_sks)
+            .map_err(|_| DecryptError::KeyNotFound)?;
+        let mut state = DocumentState::with_cgka(doc, cgka, HashSet::new(), HashSet::new());
+        let key = self.decryption_key(doc, &mut state, encrypted).await?;
+        let read = state.try_decrypt_content_with(encrypted, &key)?;
+        // A member keeps the key, as for its own reads, so a later write can
+        // list this content as a predecessor.
+        if let Some(own) = self.document_state(doc).await {
+            let mut own = own.lock().await;
+            for proven in state.keys() {
+                own.remember_key(proven.clone());
+            }
+        }
+        Ok((read, key))
     }
 
     /// Decrypt `encrypted` out of `doc`.
@@ -3732,6 +3890,11 @@ where
         &self.event_listener
     }
 
+    /// Where ciphertexts wait until this replica can decrypt them.
+    pub fn ciphertext_store(&self) -> &C {
+        &self.ciphertext_store
+    }
+
     #[instrument(level = "trace", skip_all)]
     pub async fn ingest_unsorted_static_events(
         &self,
@@ -4241,6 +4404,17 @@ pub enum ReceiveCertificateError<E: core::error::Error + 'static> {
     /// It did not decode canonically, or its signature did not verify.
     #[error(transparent)]
     Verify(#[from] VerifyError),
+
+    #[error(transparent)]
+    KeylineStorage(#[from] KeylineStorageError<E>),
+}
+
+/// Why delegations were not inserted.
+#[derive(Debug, Error)]
+pub enum InsertDelegationsError<E: core::error::Error + 'static> {
+    /// A contact card for an individual this replica knows was refused.
+    #[error(transparent)]
+    ReceivePrekeyOp(#[from] ReceivePrekeyOpError),
 
     #[error(transparent)]
     KeylineStorage(#[from] KeylineStorageError<E>),

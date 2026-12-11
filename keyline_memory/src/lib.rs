@@ -32,6 +32,8 @@ extern crate alloc;
 extern crate std;
 
 mod collections;
+#[cfg(feature = "test_utils")]
+pub mod failing;
 pub mod state;
 
 use crate::state::State;
