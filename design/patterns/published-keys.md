@@ -6,18 +6,9 @@ A published key lets whoever has it read a set of documents, as if the key were 
 
 You make _Anyone_, publish it, then share documents with Anyone. Anyone is a Keyhive group (`generate_group`) used as a [role](../keyline/patterns.md#roles): every edge in the chain is a delegation over Anyone, so whatever Anyone can reach, its members reach too, including documents shared with it later.
 
-```certflow
-title Publishing Anyone
-principals: Doc, Anyone, You, Reader, Fetcher, Holder
-(Doc)-[admin(Doc)]->(You)            : you create the Doc
-(Anyone)-[admin(Anyone)]->(You)      : you create Anyone
-(You)-[read(Anyone)]->(Reader)       : publish: the reader's prekey secret goes in the key
-(Reader)-[relay(Anyone)]->(Fetcher)  : publish: the reader's signing key is dropped after this
-(Fetcher)-[relay(Anyone)]->(Holder)  : import: signed with the fetcher's key from the key
-(You)-[read(Doc)]->(Anyone)          : you share the Doc with Anyone
-(Reader)=[[read]]=>(Doc)             : holders decrypt as the reader
-(Holder)=[[relay]]=>(Doc)            : and fetch as themselves
-```
+![Publishing Anyone: Doc and Anyone each delegate Admin to you; you delegate Read on Anyone to the reader, which delegates Relay to the fetcher, which delegates Relay to each holder; you share the Doc with Anyone at Read](published-keys/publishing.svg)
+
+_Source: [`publishing.certflow`](published-keys/publishing.certflow)._
 
 | Who     | Holds over Anyone | In the key                              | Role                                                      |
 |---------|-------------------|-----------------------------------------|-----------------------------------------------------------|
@@ -73,21 +64,9 @@ The archive does not hold the reader's secret. Keep the key, and import it again
 
 `unpublish(anyone, key.id())` revokes the reader. Every holder's access runs through the reader, so it all ends together, and the reader is removed from each document's CGKA group. Holders keep what they already read, but cannot read anything written after.
 
-```rain warns
-title Withdrawing a published key
-principals: Doc, Anyone, You, Reader, Fetcher, Holder
-(Doc)-[admin(Doc)]->(You)              : you create the Doc
-(Anyone)-[admin(Anyone)]->(You)        : you create Anyone
-(You)-[read(Doc)]->(Anyone)            : you share the Doc with Anyone
-reader: (You)-[read(Anyone)]->(Reader) : publish
-(Reader)-[relay(Anyone)]->(Fetcher)    : publish
-(Fetcher)-[relay(Anyone)]->(Holder)    : a holder imports the key
-(Reader)=[[read]]=>(Doc)               : holders read as the reader
-(Holder)=[[relay]]=>(Doc)              : and fetch as themselves
-(You)-<revoke>-x[reader]               : unpublish revokes the reader
-(Reader)=[[read]]=>(Doc)               : refused: the reader no longer reads
-(Holder)=[[relay]]=>(Doc)              : refused: the holder's Relay ran through the reader
-```
+![Withdrawing a published key: after unpublish revokes the reader, the reader's read and the holder's relay on the Doc are both refused](published-keys/withdrawing.svg)
+
+_Source: [`withdrawing.rain`](published-keys/withdrawing.rain)._
 
 Every holder can also revoke the `Reader → Fetcher` edge, because it names the fetcher, whose key they hold. That ends fetching for every holder, but grants nothing.
 
@@ -108,22 +87,13 @@ Holders cannot:
 
 ## Syncing Through a Server
 
-A peer sends a certificate only to peers it believes stand over its subject. A holder's own `Relay` therefore reaches only peers the holder already sees as tied to Anyone, and a sync server outside Anyone never learns it: the server refuses the holder. Until peers present their own credentials when they sync, give your sync server `Relay` on Anyone:
+A peer sends a certificate only to peers it believes stand over its subject. A holder's own `Relay` therefore reaches only peers the holder already sees as tied to Anyone, and a sync server outside Anyone never learns it: the server refuses the holder. Until peers present their own credentials when they sync, give your sync server `Relay` on Anyone yourself, before you publish. The key carries Anyone's certificates as they stand when it is made, so every holder learns that the server stands over Anyone, and pushes its own `Relay` to it:
 
-```certflow
-title A holder adds its sync server to Anyone
-principals: Doc, Anyone, You, Reader, Fetcher, Holder, Server
-(Doc)-[admin(Doc)]->(You)            : you create the Doc
-(Anyone)-[admin(Anyone)]->(You)      : you create Anyone
-(You)-[read(Doc)]->(Anyone)          : you share the Doc with Anyone
-(You)-[read(Anyone)]->(Reader)       : publish
-(Reader)-[relay(Anyone)]->(Fetcher)  : publish
-(Fetcher)-[relay(Anyone)]->(Holder)  : a holder imports the key
-(Holder)-[relay(Anyone)]->(Server)   : the holder gives its sync server Relay on Anyone
-(Server)=[[relay]]=>(Doc)            : the server serves the documents shared with Anyone
-```
+![You give your sync server Relay on Anyone before publishing, so the key carries that grant and the server can serve the documents shared with Anyone](published-keys/sync-server.svg)
 
-The server gains nothing it can read: `Relay` lets it store and forward ciphertext, and it holds no reader's secrets.
+_Source: [`sync-server.certflow`](published-keys/sync-server.certflow)._
+
+The server gains nothing it can read: `Relay` lets it store and forward ciphertext, and it holds no reader's secrets. A server added after publishing is not in keys made before it: holders learn of it only by syncing with you or another peer that knows, or from a key made after. A holder can also delegate its own `Relay` to a server it runs, but a server everyone uses is yours to grant.
 
 ## Key Holders, Not the Public
 
