@@ -39,12 +39,11 @@ pub enum Event<T: ContentRef> {
     /// A CGKA operation, verified: its wire form is [`Verified::signed`].
     CgkaOperation(Arc<Verified<CgkaOperation>>),
 
-    /// A Keyline delegation, in wire form: a store hands out what it holds
-    /// without verifying it again.
-    Delegated(Arc<verified::Signed<Delegation>>),
+    /// A Keyline delegation, verified: its wire form is [`Verified::signed`].
+    Delegated(Arc<Verified<Delegation>>),
 
-    /// A Keyline revocation, in wire form.
-    Revoked(Arc<verified::Signed<Revocation<ContentHeads<T>>>>),
+    /// A Keyline revocation, verified.
+    Revoked(Arc<Verified<Revocation<ContentHeads<T>>>>),
 }
 
 impl<T: ContentRef> Event<T> {
@@ -55,8 +54,8 @@ impl<T: ContentRef> Event<T> {
             Event::PrekeysExpanded(signed) => signed.digest().coerce(),
             Event::PrekeyRotated(signed) => signed.digest().coerce(),
             Event::CgkaOperation(op) => op.digest().coerce(),
-            Event::Delegated(signed) => signed.digest().coerce(),
-            Event::Revoked(signed) => signed.digest().coerce(),
+            Event::Delegated(d) => d.digest().coerce(),
+            Event::Revoked(r) => r.digest().coerce(),
         }
     }
 
@@ -102,15 +101,15 @@ impl<T: ContentRef> From<Arc<Verified<CgkaOperation>>> for Event<T> {
     }
 }
 
-impl<T: ContentRef> From<Arc<verified::Signed<Delegation>>> for Event<T> {
-    fn from(signed: Arc<verified::Signed<Delegation>>) -> Self {
-        Event::Delegated(signed)
+impl<T: ContentRef> From<Arc<Verified<Delegation>>> for Event<T> {
+    fn from(d: Arc<Verified<Delegation>>) -> Self {
+        Event::Delegated(d)
     }
 }
 
-impl<T: ContentRef> From<Arc<verified::Signed<Revocation<ContentHeads<T>>>>> for Event<T> {
-    fn from(signed: Arc<verified::Signed<Revocation<ContentHeads<T>>>>) -> Self {
-        Event::Revoked(signed)
+impl<T: ContentRef> From<Arc<Verified<Revocation<ContentHeads<T>>>>> for Event<T> {
+    fn from(r: Arc<Verified<Revocation<ContentHeads<T>>>>) -> Self {
+        Event::Revoked(r)
     }
 }
 
@@ -123,11 +122,20 @@ impl<T: ContentRef> From<KeyOp> for Event<T> {
     }
 }
 
-impl<T: ContentRef> From<Certificate<ContentHeads<T>>> for Event<T> {
+impl<T: ContentRef> From<VerifiedCertificate<ContentHeads<T>>> for Event<T> {
+    fn from(cert: VerifiedCertificate<ContentHeads<T>>) -> Self {
+        match cert {
+            VerifiedCertificate::Delegation(d) => Event::Delegated(d),
+            VerifiedCertificate::Revocation(r) => Event::Revoked(r),
+        }
+    }
+}
+
+impl<T: ContentRef> From<Certificate<ContentHeads<T>>> for StaticEvent<T> {
     fn from(cert: Certificate<ContentHeads<T>>) -> Self {
         match cert {
-            Certificate::Delegation(d) => Event::Delegated(d),
-            Certificate::Revocation(r) => Event::Revoked(r),
+            Certificate::Delegation(d) => StaticEvent::Delegated(Arc::unwrap_or_clone(d)),
+            Certificate::Revocation(r) => StaticEvent::Revoked(Arc::unwrap_or_clone(r)),
         }
     }
 }
@@ -135,8 +143,8 @@ impl<T: ContentRef> From<Certificate<ContentHeads<T>>> for Event<T> {
 impl<T: ContentRef> From<Event<T>> for StaticEvent<T> {
     fn from(op: Event<T>) -> Self {
         match op {
-            Event::Delegated(d) => StaticEvent::Delegated(Arc::unwrap_or_clone(d)),
-            Event::Revoked(r) => StaticEvent::Revoked(Arc::unwrap_or_clone(r)),
+            Event::Delegated(d) => StaticEvent::Delegated(d.signed().as_ref().clone()),
+            Event::Revoked(r) => StaticEvent::Revoked(r.signed().as_ref().clone()),
 
             Event::CgkaOperation(cgka) => {
                 StaticEvent::CgkaOperation(Box::new(cgka.signed().as_ref().clone()))
@@ -173,7 +181,7 @@ impl<T: ContentRef> From<&VerifiedEvent<T>> for StaticEvent<T> {
         let event = match event {
             VerifiedEvent::Prekey(op) => Event::from(op.dupe()),
             VerifiedEvent::CgkaOperation(op) => Event::CgkaOperation(op.dupe()),
-            VerifiedEvent::Certificate(cert) => Event::from(cert.clone().into_certificate()),
+            VerifiedEvent::Certificate(cert) => Event::from(cert.clone()),
         };
         event.into()
     }
@@ -290,7 +298,7 @@ mod tests {
                     .signed()
                     .dupe(),
             ),
-            Event::Delegated(delegation.signed().dupe()),
+            Event::Delegated(Arc::new(delegation)),
         ];
 
         let ciphertext1 = Arc::new(EncryptedContent::encrypt(

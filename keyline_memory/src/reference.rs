@@ -28,7 +28,7 @@ use future_form::{future_form, FutureForm, Local, Sendable};
 use keyhive_codec::traits::{Decode, Encode};
 use keyhive_crypto::{digest::Digest, identifier::Identifier};
 use keyline::{
-    certificate::{Certificate, CertificateId, VerifiedCertificate},
+    certificate::{CertificateId, VerifiedCertificate},
     contract::{CertificateSet, Keyline, Query, Version, Versioned},
     delegation::Delegation,
     power::Power,
@@ -100,11 +100,11 @@ impl<F: FutureForm, W: Encode + Decode> Keyline<F> for ReferenceKeyline<W> {
         F::from_future(self.read(move |s| s.contains(&cert)))
     }
 
-    fn get(&self, cert: CertificateId) -> Query<'_, F, Option<Certificate<W>>, Infallible> {
+    fn get(&self, cert: CertificateId) -> Query<'_, F, Option<VerifiedCertificate<W>>, Infallible> {
         F::from_future(self.read(move |s| s.get(&cert)))
     }
 
-    fn certificates(&self) -> Query<'_, F, Vec<Certificate<W>>, Infallible> {
+    fn certificates(&self) -> Query<'_, F, Vec<VerifiedCertificate<W>>, Infallible> {
         F::from_future(self.read(State::certificates))
     }
 
@@ -175,7 +175,10 @@ impl<F: FutureForm, W: Encode + Decode> Keyline<F> for ReferenceKeyline<W> {
         F::from_future(self.read(move |s| s.positive_power(subject, audience)))
     }
 
-    fn closure(&self, subject: Identifier) -> Query<'_, F, Vec<Certificate<W>>, Infallible> {
+    fn closure(
+        &self,
+        subject: Identifier,
+    ) -> Query<'_, F, Vec<VerifiedCertificate<W>>, Infallible> {
         F::from_future(self.read(move |s| s.closure(subject)))
     }
 

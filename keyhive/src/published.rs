@@ -164,7 +164,7 @@ use keyhive_crypto::{
     verified::{SignError, Verified},
 };
 use keyline::{
-    certificate::Certificate,
+    certificate::{Certificate, VerifiedCertificate},
     contract::Keyline,
     delegation::Delegation,
     power::{NonAdmin, Power},
@@ -493,7 +493,7 @@ where
         let standing = self.core.certificates_for_agent(resource.into()).await?;
         let granted = delegations
             .iter()
-            .map(|d| Certificate::Delegation(Arc::clone(d.signed())));
+            .map(|d| VerifiedCertificate::Delegation(d.dupe()));
         let mut events: Vec<StaticEvent<T>> = standing
             .into_iter()
             .chain(granted)

@@ -3,7 +3,7 @@
 use crate::{
     all_agent_events::{AllAgentEvents, EventDigest},
     archive::Archive,
-    certificate::{decode_stored, explanation, root_edges, CertificateError, KeylineStorageError},
+    certificate::{explanation, root_edges, CertificateError, KeylineStorageError},
     cgka::{
         certificate_sets::{CertificateSets, CitationSet},
         citations::{citation_of, KeylineImplicitRemovesProtocol, Members, SharedCitations},
@@ -952,22 +952,8 @@ where
                 .map(|cert| (*cert).clone())
                 .collect()
         };
-        if !unrecorded.is_empty() {
-            // The store verified them on insert. Verifying again is the only
-            // way back to a `Verified` delegation, which authorization reads.
-            let verified: Vec<_> = unrecorded
-                .into_iter()
-                .filter_map(|cert| cert.verify().ok())
-                .collect();
-            self.certificates.cited.lock().insert_multiple(&verified);
-        }
-        // A certificate that does not verify is not cited.
-        let recorded = self.certificates.cited.lock();
-        Ok(cited
-            .iter()
-            .map(|cert| citation_of(cert.id()))
-            .filter(|citation| recorded.contains(citation))
-            .collect())
+        self.certificates.cited.lock().insert_multiple(&unrecorded);
+        Ok(cited.iter().map(|cert| citation_of(cert.id())).collect())
     }
 
     /// Make sure every certificate `op` cites is recorded in
@@ -999,7 +985,7 @@ where
         op: &CgkaOperation,
         doc: Identifier,
     ) -> Result<bool, KeylineStorageError<K::Error>> {
-        let closure: HashMap<CitationId, Certificate<ContentHeads<T>>> = self
+        let closure: HashMap<CitationId, VerifiedCertificate<ContentHeads<T>>> = self
             .closure(doc)
             .await?
             .into_iter()
@@ -1014,18 +1000,12 @@ where
                     return Ok(false);
                 };
                 if !recorded.contains(citation) {
-                    unrecorded.push(cert);
+                    unrecorded.push(cert.clone());
                 }
             }
         }
 
-        // The store verified them on insert. Verifying again is the only way
-        // back to a `Verified` delegation, which authorization reads.
-        let verified: Vec<_> = unrecorded
-            .into_iter()
-            .filter_map(|cert| cert.clone().verify().ok())
-            .collect();
-        self.certificates.cited.lock().insert_multiple(&verified);
+        self.certificates.cited.lock().insert_multiple(&unrecorded);
         Ok(true)
     }
 
@@ -1045,11 +1025,8 @@ where
                 .await
                 .map_err(KeylineStorageError::new)?
                 .value;
-            if let Some(cert) = cert {
-                // The store verified it on insert. Verifying again is the only
-                // way back to a `Verified` delegation, which authorization
-                // reads.
-                return Ok(cert.verify().ok());
+            if cert.is_some() {
+                return Ok(cert);
             }
         }
         Ok(None)
@@ -1261,10 +1238,10 @@ where
 
         let mut adopted = Vec::new();
         for cert in closure {
-            let Certificate::Delegation(signed) = cert else {
+            let VerifiedCertificate::Delegation(verified) = cert else {
                 continue;
             };
-            let (admitted_issuer, admitted): (Identifier, Delegation) = decode_stored(&signed)?;
+            let (admitted_issuer, admitted) = (verified.issuer(), *verified.payload());
             if admitted_issuer != removed
                 || admitted.subject != subject
                 || admitted.audience == removed
@@ -1274,7 +1251,7 @@ where
             }
             let Some(conveyed) = self
                 .keyline()
-                .conveyed_power(signed.digest())
+                .conveyed_power(verified.digest())
                 .await
                 .map_err(KeylineStorageError::new)?
                 .value
@@ -2293,25 +2270,25 @@ where
     pub async fn delegations_about(
         &self,
         subject: impl Into<Identifier>,
-    ) -> Result<Vec<Arc<verified::Signed<Delegation>>>, KeylineStorageError<K::Error>> {
+    ) -> Result<Vec<Arc<Verified<Delegation>>>, KeylineStorageError<K::Error>> {
         let subject = subject.into();
         let mut live = Vec::new();
         for cert in self.closure(subject).await? {
-            let Certificate::Delegation(signed) = cert else {
+            let VerifiedCertificate::Delegation(verified) = cert else {
                 continue;
             };
-            let (_, d): (Identifier, Delegation) = decode_stored(&signed)?;
+            let d = *verified.payload();
             if d.subject != subject {
                 continue;
             }
             if self
                 .keyline()
-                .is_live(signed.digest())
+                .is_live(verified.digest())
                 .await
                 .map_err(KeylineStorageError::new)?
                 .value
             {
-                live.push(signed);
+                live.push(verified);
             }
         }
         Ok(live)
@@ -2336,16 +2313,16 @@ where
             .value;
         let mut revoked: BTreeMap<Identifier, Power> = BTreeMap::new();
         for cert in self.closure(subject).await? {
-            let Certificate::Delegation(signed) = cert else {
+            let VerifiedCertificate::Delegation(verified) = cert else {
                 continue;
             };
-            let (_, d): (Identifier, Delegation) = decode_stored(&signed)?;
+            let d = *verified.payload();
             if d.subject != subject || members.contains_key(&d.audience) {
                 continue;
             }
             let revocations = self
                 .keyline()
-                .revocations_of(signed.digest())
+                .revocations_of(verified.digest())
                 .await
                 .map_err(KeylineStorageError::new)?
                 .value;
@@ -2453,7 +2430,7 @@ where
         who: Identifier,
     ) -> Result<
         (
-            Vec<Certificate<ContentHeads<T>>>,
+            Vec<VerifiedCertificate<ContentHeads<T>>>,
             Vec<Arc<Verified<CgkaOperation>>>,
             KeyOps,
         ),
@@ -2473,12 +2450,12 @@ where
     async fn prekey_ops_referenced_by(
         &self,
         who: Identifier,
-        certs: &[Certificate<ContentHeads<T>>],
+        certs: &[VerifiedCertificate<ContentHeads<T>>],
         cgka_ops: &[Arc<Verified<CgkaOperation>>],
     ) -> Result<KeyOps, KeylineStorageError<K::Error>> {
         let mut referenced = BTreeSet::from([who]);
         for cert in certs {
-            referenced.extend(referenced_by(cert)?);
+            referenced.extend(referenced_by(cert));
         }
         for op in cgka_ops {
             referenced.extend(referenced_by_cgka_op(op));
@@ -2538,7 +2515,7 @@ where
             let live: BTreeSet<Identifier> = self.members_of(subject).await?.into_keys().collect();
             let mut referenced: BTreeSet<Identifier> = BTreeSet::new();
             for cert in &closure {
-                referenced.extend(referenced_by(cert)?);
+                referenced.extend(referenced_by(cert));
             }
             let mut cut = Vec::new();
             for audience in referenced {
@@ -2567,7 +2544,7 @@ where
     async fn closure(
         &self,
         subject: Identifier,
-    ) -> Result<Vec<Certificate<ContentHeads<T>>>, KeylineStorageError<K::Error>> {
+    ) -> Result<Vec<VerifiedCertificate<ContentHeads<T>>>, KeylineStorageError<K::Error>> {
         Ok(self
             .keyline()
             .closure(subject)
@@ -2583,7 +2560,7 @@ where
     pub async fn certificates_for_agent(
         &self,
         who: Identifier,
-    ) -> Result<Vec<Certificate<ContentHeads<T>>>, KeylineStorageError<K::Error>> {
+    ) -> Result<Vec<VerifiedCertificate<ContentHeads<T>>>, KeylineStorageError<K::Error>> {
         let mut certs = BTreeMap::new();
         let (live, cut) = self.standing_over(who).await?;
         for subject in live {
@@ -2694,7 +2671,7 @@ where
         for view in views {
             let referenced = referenced_by_closure.entry(view.subject).or_default();
             for cert in &view.closure {
-                referenced.extend(referenced_by(cert)?);
+                referenced.extend(referenced_by(cert));
             }
             for member in view.live.iter().chain([&view.subject]) {
                 sources.entry(*member).or_default().insert(view.subject);
@@ -2702,7 +2679,7 @@ where
             for (who, certs) in &view.cut {
                 let referenced = referenced_by_explanation.entry(*who).or_default();
                 for cert in certs {
-                    referenced.extend(referenced_by(cert)?);
+                    referenced.extend(referenced_by(cert));
                 }
             }
         }
@@ -3573,7 +3550,10 @@ where
             .certificates()
             .await
             .map_err(KeylineStorageError::new)?
-            .value;
+            .value
+            .into_iter()
+            .map(VerifiedCertificate::into_certificate)
+            .collect();
         Ok(archive)
     }
 
@@ -3874,7 +3854,7 @@ where
         let events = archive
             .certificates
             .into_iter()
-            .map(|cert| StaticEvent::from(Event::from(cert)))
+            .map(StaticEvent::from)
             .chain(
                 archive
                     .cgka_ops
@@ -4043,8 +4023,8 @@ where
         // `stats` cannot report a store failure; it is logged, and counts none.
         let (delegations, revocations) = match self.keyline().certificates().await {
             Ok(answer) => answer.value.iter().fold((0, 0), |(d, r), cert| match cert {
-                Certificate::Delegation(_) => (d + 1, r),
-                Certificate::Revocation(_) => (d, r + 1),
+                VerifiedCertificate::Delegation(_) => (d + 1, r),
+                VerifiedCertificate::Revocation(_) => (d, r + 1),
             }),
             Err(error) => {
                 let error = KeylineStorageError::new(error);
@@ -4310,8 +4290,8 @@ where
             let certificate = match event {
                 // Merged with the individuals above.
                 Event::PrekeysExpanded(_) | Event::PrekeyRotated(_) => continue,
-                Event::Delegated(signed) => Certificate::Delegation(signed.dupe()),
-                Event::Revoked(signed) => Certificate::Revocation(signed.dupe()),
+                Event::Delegated(d) => VerifiedCertificate::Delegation(d.dupe()),
+                Event::Revoked(r) => VerifiedCertificate::Revocation(r.dupe()),
                 // The trunk may have moved since the fork: an event that does
                 // not apply yet waits like any other received one.
                 Event::CgkaOperation(op) => {
@@ -4329,10 +4309,7 @@ where
             // The fork shares the store, so the trunk already holds what the
             // fork wrote, and inserting it again announces nothing: tell the
             // trunk's listener here.
-            match certificate.verify() {
-                Ok(verified) => self.notify(&verified).await,
-                Err(error) => tracing::warn!(%error, "a fork's certificate does not verify"),
-            }
+            self.notify(&certificate).await;
         }
 
         // A document the fork generated is rebuilt here from its operations,
@@ -4653,26 +4630,22 @@ struct Certificates<K> {
 /// that.
 struct SubjectView<T: ContentRef> {
     subject: Identifier,
-    closure: Vec<Certificate<ContentHeads<T>>>,
+    closure: Vec<VerifiedCertificate<ContentHeads<T>>>,
     live: BTreeSet<Identifier>,
-    cut: Vec<(Identifier, Vec<Certificate<ContentHeads<T>>>)>,
+    cut: Vec<(Identifier, Vec<VerifiedCertificate<ContentHeads<T>>>)>,
 }
 
 /// The identifiers a certificate references: a delegation's issuer, audience and
-/// subject, and a revocation's issuer. Read without verifying: the store
-/// verified it on insert. A revocation sent to anyone travels with the
+/// subject, and a revocation's issuer. A revocation sent to anyone travels with the
 /// delegation it revokes (both closures and explanations hold it), so that
 /// delegation's audience is referenced too.
-fn referenced_by<W, E: core::error::Error + 'static>(
-    cert: &Certificate<W>,
-) -> Result<Vec<Identifier>, KeylineStorageError<E>> {
-    Ok(match cert {
-        Certificate::Delegation(signed) => {
-            let (issuer, d): (Identifier, Delegation) = decode_stored(signed)?;
-            vec![issuer, d.audience, d.subject]
+fn referenced_by<W>(cert: &VerifiedCertificate<W>) -> Vec<Identifier> {
+    match cert {
+        VerifiedCertificate::Delegation(d) => {
+            vec![d.issuer(), d.payload().audience, d.payload().subject]
         }
-        Certificate::Revocation(signed) => vec![signed.issuer()],
-    })
+        VerifiedCertificate::Revocation(r) => vec![r.issuer()],
+    }
 }
 
 /// The individuals a CGKA operation references: its issuer and, for an add, the
@@ -5280,7 +5253,7 @@ mod tests {
             .certificates_for_agent(bob_id.into())
             .await?
             .iter()
-            .map(Certificate::id)
+            .map(VerifiedCertificate::id)
             .collect();
         let revocation = VerifiedCertificate::Revocation(revoked.revocations()[0].dupe()).id();
         let grant =
@@ -5333,13 +5306,13 @@ mod tests {
         let certs = Keyline::<Sendable>::certificates(alice.keyline())
             .await?
             .value;
-        let mut bytes = Encode::encode(&certs[0]).into_bytes();
+        let mut bytes = Encode::encode(&certs[0].clone().into_certificate()).into_bytes();
         let last = bytes.len() - 1;
         bytes[last] ^= 1;
         let tampered: Certificate<ContentHeads<[u8; 32]>> = Decode::decode(&bytes)?;
 
         let stuck = carol
-            .ingest_unsorted_static_events(vec![StaticEvent::from(Event::from(tampered))])
+            .ingest_unsorted_static_events(vec![StaticEvent::from(tampered)])
             .await;
         assert!(stuck.is_empty(), "nothing is left waiting");
         assert!(carol.pending_event_hashes().await.is_empty());
@@ -5440,14 +5413,14 @@ mod tests {
             Keyline::<Sendable>::digest(alice.keyline()).await?.value
         );
 
-        let mut bytes = Encode::encode(&certs[0]).into_bytes();
+        let mut bytes = Encode::encode(&certs[0].clone().into_certificate()).into_bytes();
         let last = bytes.len() - 1;
         bytes[last] ^= 1;
         let tampered: Certificate<ContentHeads<[u8; 32]>> = Decode::decode(&bytes)?;
         let carol = make_keyhive().await;
         assert!(matches!(
             carol
-                .receive_static_event(StaticEvent::from(Event::from(tampered)))
+                .receive_static_event(StaticEvent::from(tampered))
                 .await,
             Err(ReceiveStaticEventError::ReceiveCertificateError(
                 ReceiveCertificateError::Verify(_)
@@ -5476,7 +5449,7 @@ mod tests {
                 .await?
                 .value
             {
-                bob.receive_certificate(cert).await?;
+                bob.receive_certificate(cert.into_certificate()).await?;
             }
             let carol_by_bob = Delegation::new(carol_id, Identifier::from(group_id), Power::Read);
             let signed = bob.sign_certificate(&carol_by_bob).await?;
