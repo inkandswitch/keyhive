@@ -502,9 +502,10 @@ where
     }
 
     /// Every event each principal is sent, gathered once and deduplicated.
+    /// Cached until the state it reads changes.
     pub async fn all_agent_events(
         &self,
-    ) -> Result<AllAgentEvents<T>, KeylineStorageError<K::Error>> {
+    ) -> Result<Arc<AllAgentEvents<T>>, KeylineStorageError<K::Error>> {
         self.core.all_agent_events().await
     }
 
