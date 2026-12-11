@@ -1,11 +1,11 @@
 certflow
-title A holder adds its sync server to Anyone
-principals: Doc, Anyone, You, Reader, Fetcher, Holder, Server
+title You give your sync server Relay on Anyone
+principals: Doc, Anyone, You, Server, Reader, Fetcher, Holder
 (Doc)-[admin(Doc)]->(You)            : you create the Doc
 (Anyone)-[admin(Anyone)]->(You)      : you create Anyone
 (You)-[read(Doc)]->(Anyone)          : you share the Doc with Anyone
-(You)-[read(Anyone)]->(Reader)       : publish
+(You)-[relay(Anyone)]->(Server)      : you give your sync server Relay on Anyone, before publishing
+(You)-[read(Anyone)]->(Reader)       : publish: the key carries the server's Relay too
 (Reader)-[relay(Anyone)]->(Fetcher)  : publish
 (Fetcher)-[relay(Anyone)]->(Holder)  : a holder imports the key
-(Holder)-[relay(Anyone)]->(Server)   : the holder gives its sync server Relay on Anyone
 (Server)=[[relay]]=>(Doc)            : the server serves the documents shared with Anyone
