@@ -170,7 +170,7 @@ _Reopen if._ Never.
 
 _Proposal._ Queries on `&self` and `insert(&mut self, cert) -> bool`, synchronous and infallible, with concurrency left to a wrapper: `keyhive_core` holds the implementation behind a `RwLock`, and readers call `&self` methods in parallel.
 
-_Rejected because._ It fits only the in-memory backend. A database answers with I/O and can fail; an incremental engine wants atomic batches; a cache needs to know which version of the set an answer came from. A wrapper's lock cannot add any of those, and adding them later would change every caller. The trait is async in a `FutureForm`, fallible with an associated `Error`, takes atomic batches, and returns a `Version` with every answer ([implementation, The `Keyline` Trait](implementation.md#the-keyline-trait)). The in-memory evaluator stays synchronous, as `keyline_memory::state::State`, for the oracles and tests.
+_Rejected because._ It fits only the in-memory backend. A database answers with I/O and can fail; an incremental engine wants atomic batches; a cache needs to know which version of the set an answer came from. A wrapper's lock cannot add any of those, and adding them later would change every caller. The trait is async in a `FutureForm`, fallible with an associated `Error`, takes atomic batches, and returns a `Version` with every answer ([implementation, The `Keyline` Trait](implementation.md#the-keyline-trait)). The in-memory evaluator stays synchronous, as `keyline_memory::reference::state::State`, for the oracles and tests.
 
 _Reopen if._ Never: an embedded backend's futures are ready on their first poll, so the async shape costs it a box per call and nothing else.
 
@@ -192,7 +192,7 @@ _Reopen if._ A backend needs a verification policy `Signed::verify` does not imp
 
 ### One crate for the trait and the reference evaluator
 
-_Proposal._ Keep `MemoryKeyline` in `keyline`, next to the types, the `Keyline` trait, and the conformance suite, instead of in its own `keyline_memory` crate.
+_Proposal._ Keep `ReferenceKeyline` in `keyline`, next to the types, the `Keyline` trait, and the conformance suite, instead of in its own `keyline_memory` crate.
 
 _Would buy._ One crate to version.
 

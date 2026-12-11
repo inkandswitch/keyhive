@@ -1158,7 +1158,9 @@ name = "keyline_memory"
 version = "0.5.0"
 dependencies = [
  "async-lock",
+ "bolero",
  "divan",
+ "ed25519-dalek",
  "future_form",
  "futures",
  "keyhive_codec",
