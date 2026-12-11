@@ -131,8 +131,13 @@ pub struct KeyhiveState<
     /// reader whose invitation (an add of this replica) has not merged yet, or
     /// a relay, which is never added. Operations merge here in causal order
     /// and are served like a held document's. A `Cgka` moves to `documents`
-    /// once an invitation merges.
+    /// once an invitation merges, under both locks, so no reader holding them
+    /// sees it in neither. Locked before `documents` when both are held.
     unjoined: Mutex<HashMap<DocumentId, Cgka<KeylineImplicitRemovesProtocol>>>,
+
+    /// The last [`Keyhive::all_agent_events`], with the state it was built
+    /// from.
+    all_agent_events: Mutex<Option<(EventsStamp, Arc<AllAgentEvents<T>>)>>,
 
     /// What each CGKA operation's causal past cites. Used for authorizing
     /// CGKA operations that were generated from these certificates. Locked
@@ -260,6 +265,7 @@ where
             active: inner_active,
             documents: Mutex::new(HashMap::new()),
             unjoined: Mutex::new(HashMap::new()),
+            all_agent_events: Mutex::new(None),
             certificate_sets: Mutex::new(CertificateSets::new()),
             pending_events: Mutex::new(Vec::new()),
             ciphertext_store,
@@ -2649,7 +2655,75 @@ where
     }
 
     /// Every event each principal is sent, gathered once and deduplicated.
+    ///
+    /// Cached: a call that finds the state it reads unchanged since the last
+    /// build returns that build, so callers can ask as often as they like.
     pub async fn all_agent_events(
+        &self,
+    ) -> Result<Arc<AllAgentEvents<T>>, KeylineStorageError<K::Error>> {
+        // Read before building: a change during the build makes the next
+        // call's stamp differ, never this one's result stale.
+        let stamp = self.events_stamp().await?;
+        if let Some((built, events)) = &*self.all_agent_events.lock().await {
+            if *built == stamp {
+                return Ok(events.dupe());
+            }
+        }
+        let events = Arc::new(self.build_all_agent_events().await?);
+        *self.all_agent_events.lock().await = Some((stamp, events.dupe()));
+        Ok(events)
+    }
+
+    /// What [`Self::all_agent_events`] reads, in summary: the Keyline
+    /// version, and how many operations each CGKA graph and each
+    /// individual's prekey state holds. All of it only grows, and a CGKA
+    /// graph moves from unjoined to held at most once, so an equal stamp
+    /// means an equal state.
+    async fn events_stamp(&self) -> Result<EventsStamp, KeylineStorageError<K::Error>> {
+        let keyline = self
+            .keyline()
+            .version()
+            .await
+            .map_err(KeylineStorageError::new)?;
+        let (docs, unjoined) = {
+            let unjoined = self.unjoined.lock().await;
+            let documents = self.documents.lock().await;
+            let docs: Vec<_> = documents
+                .iter()
+                .map(|(id, doc)| (*id, doc.dupe()))
+                .collect();
+            let unjoined: BTreeMap<_, _> = unjoined
+                .iter()
+                .map(|(id, cgka)| (*id, cgka.ops_count()))
+                .collect();
+            (docs, unjoined)
+        };
+        let mut held = BTreeMap::new();
+        for (id, doc) in docs {
+            held.insert(id, doc.lock().await.cgka().ops_count());
+        }
+        let individuals: Vec<_> = {
+            self.individuals
+                .lock()
+                .await
+                .iter()
+                .map(|(id, state)| (*id, state.dupe()))
+                .collect()
+        };
+        let mut prekeys = BTreeMap::new();
+        for (id, state) in individuals {
+            prekeys.insert(id, state.lock().await.prekey_ops().len());
+        }
+        Ok(EventsStamp {
+            keyline,
+            held,
+            unjoined,
+            prekeys,
+        })
+    }
+
+    /// [`Self::all_agent_events`], built from scratch.
+    async fn build_all_agent_events(
         &self,
     ) -> Result<AllAgentEvents<T>, KeylineStorageError<K::Error>> {
         let views = self.subject_views().await?;
@@ -3219,7 +3293,7 @@ where
         // progress. A relay's stays unjoined, and is served from there.
         let stands_over =
             invites(op.payload(), me) || self.ever_stands_over(doc, me.into()).await?;
-        let (merged, joined) = {
+        let merged = {
             let mut unjoined = self.unjoined.lock().await;
             let cgka = match unjoined.entry(doc_id) {
                 Entry::Occupied(entry) => entry.into_mut(),
@@ -3239,27 +3313,24 @@ where
             let merged = self
                 .require_keyline_answers(doc, cgka, |cgka| merge_one(cgka, op.dupe(), me, secrets))
                 .await??;
-            let joined = if invites(op.payload(), me) {
-                unjoined.remove(&doc_id)
-            } else {
-                None
-            };
-            (merged, joined)
+            if invites(op.payload(), me) {
+                if let Some(cgka) = unjoined.remove(&doc_id) {
+                    self.documents
+                        .lock()
+                        .await
+                        .entry(doc_id)
+                        .or_insert_with(|| {
+                            Arc::new(Mutex::new(DocumentState::with_cgka(
+                                doc_id,
+                                cgka,
+                                HashSet::new(),
+                                HashSet::new(),
+                            )))
+                        });
+                }
+            }
+            merged
         };
-        if let Some(cgka) = joined {
-            self.documents
-                .lock()
-                .await
-                .entry(doc_id)
-                .or_insert_with(|| {
-                    Arc::new(Mutex::new(DocumentState::with_cgka(
-                        doc_id,
-                        cgka,
-                        HashSet::new(),
-                        HashSet::new(),
-                    )))
-                });
-        }
         Ok(merged)
     }
 
@@ -3329,7 +3400,8 @@ where
                     .await?
             };
             if held.is_none() {
-                self.unjoined.lock().await.remove(&doc_id);
+                let mut unjoined = self.unjoined.lock().await;
+                unjoined.remove(&doc_id);
                 self.documents.lock().await.insert(doc_id, state);
             }
             fresh.extend(made.into_iter().map(Arc::new));
@@ -3536,6 +3608,7 @@ where
             individuals: Mutex::new(individuals),
             documents: Mutex::new(HashMap::new()),
             unjoined: Mutex::new(HashMap::new()),
+            all_agent_events: Mutex::new(None),
             certificate_sets: Mutex::new(CertificateSets::new()),
             pending_events: Mutex::new(
                 archive
@@ -4451,6 +4524,16 @@ struct Certificates<K> {
     cited: SharedCitations,
 }
 
+/// The state [`Keyhive::all_agent_events`] was built from; see
+/// [`Keyhive::events_stamp`].
+#[derive(Debug, PartialEq, Eq)]
+struct EventsStamp {
+    keyline: Version,
+    held: BTreeMap<DocumentId, usize>,
+    unjoined: BTreeMap<DocumentId, usize>,
+    prekeys: BTreeMap<IndividualId, usize>,
+}
+
 /// One subject's share of selection: its closure, its live members,
 /// and for each principal cut off from it, the certificates that explain
 /// that.
@@ -4739,6 +4822,97 @@ mod tests {
         let id = indie.id();
         assert!(owner.register_individual(indie).await);
         id
+    }
+
+    type Sources = BTreeMap<Identifier, BTreeSet<EventDigest<[u8; 32]>>>;
+    type Index = BTreeMap<Identifier, BTreeSet<Identifier>>;
+
+    /// An [`AllAgentEvents`] with its orders dropped, for comparing.
+    fn normalized(
+        all: &AllAgentEvents<[u8; 32]>,
+    ) -> (BTreeSet<EventDigest<[u8; 32]>>, [Sources; 4], [Index; 3]) {
+        let sources = |m: &HashMap<Identifier, Vec<EventDigest<[u8; 32]>>>| -> Sources {
+            m.iter()
+                .map(|(k, v)| (*k, v.iter().copied().collect()))
+                .collect()
+        };
+        let index = |m: &HashMap<Identifier, HashSet<Identifier>>| -> Index {
+            m.iter()
+                .map(|(k, v)| (*k, v.iter().copied().collect()))
+                .collect()
+        };
+        (
+            all.events.keys().copied().collect(),
+            [
+                sources(&all.membership_sources),
+                sources(&all.explanations),
+                sources(&all.prekey_sources),
+                sources(&all.cgka_sources),
+            ],
+            [
+                index(&all.membership_index),
+                index(&all.prekey_index),
+                index(&all.cgka_index),
+            ],
+        )
+    }
+
+    /// `hive`'s [`Keyhive::all_agent_events`], checked against a fresh build.
+    async fn all_agent_events_agree(hive: &TestKeyhive) -> Arc<AllAgentEvents<[u8; 32]>> {
+        let cached = hive.all_agent_events().await.expect("selects events");
+        let fresh = hive.build_all_agent_events().await.expect("selects events");
+        assert_eq!(normalized(&cached), normalized(&fresh));
+        cached
+    }
+
+    /// `all_agent_events` answers from its cache only while nothing it reads
+    /// has changed: after each kind of change it is rebuilt, and agrees with
+    /// a fresh build.
+    #[tokio::test]
+    async fn all_agent_events_is_rebuilt_after_each_kind_of_change() -> TestResult {
+        let alice = make_keyhive().await;
+        let bob = make_keyhive().await;
+        let carol = make_keyhive().await;
+        let bob_id = introduce(&alice, &bob).await;
+        let sync = || async {
+            let events = alice.static_events_for_agent(bob_id).await?;
+            bob.ingest_unsorted_static_events(events.into_values().collect())
+                .await;
+            TestResult::Ok(())
+        };
+
+        let mut last = all_agent_events_agree(&bob).await;
+        assert!(
+            Arc::ptr_eq(&last, &bob.all_agent_events().await?),
+            "unchanged: answered from the cache"
+        );
+        let mut rebuilt = async |what: &str| {
+            let next = all_agent_events_agree(&bob).await;
+            assert!(!Arc::ptr_eq(&last, &next), "{what}: rebuilt");
+            last = next;
+        };
+
+        bob.expand_prekeys().await?;
+        rebuilt("a prekey op").await;
+
+        introduce(&bob, &carol).await;
+        rebuilt("a new individual").await;
+
+        let doc = alice.generate_doc(vec![], nonempty![[0u8; 32]]).await?;
+        alice.add_member(bob_id, doc, Power::Relay).await?;
+        sync().await?;
+        assert!(bob.unjoined.lock().await.contains_key(&doc));
+        rebuilt("certificates and an unjoined CGKA graph").await;
+
+        alice.force_pcs_update(doc).await?;
+        sync().await?;
+        rebuilt("a CGKA op alone").await;
+
+        alice.add_member(bob_id, doc, Power::Read).await?;
+        sync().await?;
+        assert!(bob.documents.lock().await.contains_key(&doc));
+        rebuilt("joining the CGKA group").await;
+        Ok(())
     }
 
     /// Keyline's members of `subject`, by Keyhive identifier.
