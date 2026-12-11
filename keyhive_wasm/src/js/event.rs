@@ -3,8 +3,10 @@ use super::{
     signed_revocation::JsSignedRevocation,
 };
 use dupe::Dupe;
-use keyhive_codec::traits::Encode;
-use keyhive_core::event::{static_event::StaticEvent, Event};
+use keyhive::{
+    event::{static_event::StaticEvent, Event},
+    keyhive_codec::traits::Encode,
+};
 use std::fmt;
 use wasm_bindgen::prelude::*;
 
@@ -33,7 +35,7 @@ impl JsEvent {
     #[wasm_bindgen(js_name = asSignedDelegation)]
     pub fn as_signed_delegation(&self) -> Option<JsSignedDelegation> {
         match &self.0 {
-            Event::Delegated(d) => Some(JsSignedDelegation(d.dupe())),
+            Event::Delegated(d) => Some(JsSignedDelegation(d.signed().dupe())),
             _ => None,
         }
     }
@@ -42,7 +44,7 @@ impl JsEvent {
     #[wasm_bindgen(js_name = asSignedRevocation)]
     pub fn as_signed_revocation(&self) -> Option<JsSignedRevocation> {
         match &self.0 {
-            Event::Revoked(r) => Some(JsSignedRevocation(r.dupe())),
+            Event::Revoked(r) => Some(JsSignedRevocation(r.signed().dupe())),
             _ => None,
         }
     }

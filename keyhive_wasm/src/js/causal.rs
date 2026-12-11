@@ -8,13 +8,15 @@ use super::{
     document_id::JsDocumentId, keyhive::JsKeyhive,
 };
 use future_form::{FutureForm, Local};
-use keyhive_codec::traits::Decode;
-use keyhive_content::{
-    application_secret::GroupSecretOrigin,
-    encrypted::EncryptedContent,
-    store::{CausalDecryptionState, CiphertextStore},
+use keyhive::{
+    keyhive_codec::traits::Decode,
+    keyhive_content::{
+        application_secret::GroupSecretOrigin,
+        encrypted::EncryptedContent,
+        store::{CausalDecryptionState, CiphertextStore},
+    },
+    keyhive_crypto::{digest::Digest, symmetric_key::SymmetricKey},
 };
-use keyhive_crypto::{digest::Digest, symmetric_key::SymmetricKey};
 use std::{cell::RefCell, convert::Infallible, sync::Arc};
 use thiserror::Error;
 use wasm_bindgen::{prelude::*, JsCast};

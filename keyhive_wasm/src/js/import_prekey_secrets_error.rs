@@ -1,4 +1,4 @@
-use keyhive_core::principal::active::ImportPrekeySecretsError;
+use keyhive::principal::active::ImportPrekeySecretsError;
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
 

@@ -1,5 +1,8 @@
-use keyhive_core::{contact_card::ContactCard, event::Event};
-use keyhive_crypto::{identifier::Identifier, verifiable::Verifiable};
+use keyhive::{
+    contact_card::ContactCard,
+    event::Event,
+    keyhive_crypto::{identifier::Identifier, verifiable::Verifiable},
+};
 use wasm_bindgen::prelude::*;
 
 use crate::js::{event::JsEvent, identifier::JsIdentifier};

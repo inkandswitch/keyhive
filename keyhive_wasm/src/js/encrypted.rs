@@ -1,7 +1,9 @@
 use super::{change_id::JsChangeId, document_id::JsDocumentId};
-use keyhive_codec::traits::{Decode, Encode};
-use keyhive_content::{encrypted::EncryptedContent, envelope::Envelope};
-use keyhive_crypto::symmetric_key::SymmetricKey;
+use keyhive::{
+    keyhive_codec::traits::{Decode, Encode},
+    keyhive_content::{encrypted::EncryptedContent, envelope::Envelope},
+    keyhive_crypto::symmetric_key::SymmetricKey,
+};
 use wasm_bindgen::prelude::*;
 
 /// A block of encrypted content: its header, then its chunks.

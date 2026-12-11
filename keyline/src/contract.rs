@@ -2,9 +2,10 @@
 //!
 //! Every query is defined purely in terms of the certificate set, so an
 //! implementation over any store (in memory, DBSP, a database) is correct if and
-//! only if it agrees with the reference backend, `keyline_memory::MemoryKeyline`,
-//! on every set. The conformance suite behind the `conformance` and
-//! `test_utils` features is how a backend checks that.
+//! only if it agrees with the reference backend,
+//! `keyline_memory::reference::ReferenceKeyline`, on every set. The
+//! conformance suite behind the `conformance` and `test_utils` features is how
+//! a backend checks that.
 //!
 //! # Why async, fallible, and versioned
 //!
@@ -21,9 +22,18 @@
 //! are monotone (the positive queries) or the set only grows (closures).
 //! The version comes back with the answer, rather than from a separate call,
 //! so that a cache can never stamp an old answer as fresh.
+//!
+//! # Why reads return verified certificates
+//!
+//! [`Keyline::insert`] takes [`VerifiedCertificate`]s, and [`Keyline::get`],
+//! [`Keyline::certificates`] and [`Keyline::closure`] hand them back. A
+//! certificate is decoded and its digest computed once, when it is verified,
+//! and never again by a caller. A backend that persists bytes verifies them as
+//! it loads them. [`VerifiedCertificate::into_certificate`] gives the wire form
+//! for sending.
 
 use crate::{
-    certificate::{Certificate, CertificateId, VerifiedCertificate},
+    certificate::{CertificateId, VerifiedCertificate},
     delegation::Delegation,
     power::Power,
     revocation::RevocationId,
@@ -53,7 +63,7 @@ pub trait Keyline<F: FutureForm> {
     /// Evaluation never reads it; the bound exists only so certificates
     /// round-trip canonically. A backend that does not care picks `()`.
     ///
-    /// Its `decode` runs on unauthenticated bytes: [`Certificate::verify`]
+    /// Its `decode` runs on unauthenticated bytes: [`Certificate::verify`](crate::certificate::Certificate::verify)
     /// decodes before it checks the signature. It must reject non-canonical
     /// input, never panic, and allocate no more than its input length
     /// warrants.
@@ -92,15 +102,16 @@ pub trait Keyline<F: FutureForm> {
     /// cheaper than a signature check.
     fn contains(&self, cert: CertificateId) -> Query<'_, F, bool, Self::Error>;
 
-    /// The certificate with this identity, as received.
+    /// The certificate with this identity, as verified on insert.
     fn get(
         &self,
         cert: CertificateId,
-    ) -> Query<'_, F, Option<Certificate<Self::RetentionWatermark>>, Self::Error>;
+    ) -> Query<'_, F, Option<VerifiedCertificate<Self::RetentionWatermark>>, Self::Error>;
 
     /// Every certificate in the set, in [`CertificateId`] order.
-    fn certificates(&self)
-        -> Query<'_, F, Vec<Certificate<Self::RetentionWatermark>>, Self::Error>;
+    fn certificates(
+        &self,
+    ) -> Query<'_, F, Vec<VerifiedCertificate<Self::RetentionWatermark>>, Self::Error>;
 
     /// Revocations in the set that name this delegation, covering or not.
     ///
@@ -198,7 +209,7 @@ pub trait Keyline<F: FutureForm> {
     fn closure(
         &self,
         subject: Identifier,
-    ) -> Query<'_, F, Vec<Certificate<Self::RetentionWatermark>>, Self::Error>;
+    ) -> Query<'_, F, Vec<VerifiedCertificate<Self::RetentionWatermark>>, Self::Error>;
 
     /// A digest of the whole set. Same set (in any order), same digest.
     /// Backends compute it with [`set_digest`]. It identifies the set across

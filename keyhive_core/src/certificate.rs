@@ -3,16 +3,14 @@
 
 use ed25519_dalek::{Signature, VerifyingKey};
 use future_form::FutureForm;
-use keyhive_codec::{error::DecodeError, traits::Decode};
 use keyhive_crypto::{
     identifier::Identifier,
     signer::{sync_signer::SyncSignerBasic, SigningError},
     verifiable::Verifiable,
-    verified::{SignError, Signed, Verified},
+    verified::{SignError, Verified},
 };
 use keyline::{
-    certificate::Certificate, contract::Keyline, delegation::Delegation, power::Power,
-    revocation::Revocation,
+    certificate::VerifiedCertificate, contract::Keyline, delegation::Delegation, power::Power,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
@@ -81,17 +79,17 @@ async fn closure_delegations<F: FutureForm, K: Keyline<F>>(
 where
     K::Error: 'static,
 {
-    keyline
+    Ok(keyline
         .closure(doc)
         .await
         .map_err(KeylineStorageError::new)?
         .value
         .iter()
         .filter_map(|cert| match cert {
-            Certificate::Delegation(signed) => Some(decode_stored(signed)),
-            Certificate::Revocation(_) => None,
+            VerifiedCertificate::Delegation(v) => Some((v.issuer(), *v.payload())),
+            VerifiedCertificate::Revocation(_) => None,
         })
-        .collect()
+        .collect())
 }
 
 /// [`route_through`] with standing remembered across calls and `doc`'s
@@ -167,7 +165,7 @@ pub(crate) async fn explanation<F: FutureForm, K: Keyline<F>>(
     keyline: &K,
     subject: Identifier,
     audience: Identifier,
-) -> Result<Vec<Certificate<K::RetentionWatermark>>, KeylineStorageError<K::Error>>
+) -> Result<Vec<VerifiedCertificate<K::RetentionWatermark>>, KeylineStorageError<K::Error>>
 where
     K::Error: 'static,
 {
@@ -180,14 +178,11 @@ where
         .value;
     for cert in closure {
         match &cert {
-            Certificate::Delegation(signed) => {
-                let (issuer, d) = decode_stored(signed)?;
-                delegations.push((issuer, d, signed.digest(), cert));
+            VerifiedCertificate::Delegation(v) => {
+                delegations.push((v.issuer(), *v.payload(), v.digest(), cert));
             }
-            Certificate::Revocation(signed) => {
-                let (issuer, r): (Identifier, Revocation<K::RetentionWatermark>) =
-                    decode_stored(signed)?;
-                revocations.push((issuer, r.revoke, cert));
+            VerifiedCertificate::Revocation(v) => {
+                revocations.push((v.issuer(), v.payload().revoke, cert));
             }
         }
     }
@@ -298,39 +293,13 @@ pub enum CertificateError {
     Sign(#[from] SignError),
 }
 
-/// The issuer and payload of a certificate read from a store. A store holds
-/// only verified certificates, whose encoding is canonical; bytes that do not
-/// decode mean the store returned something else, and are
-/// [`KeylineStorageError::Corrupt`].
-pub fn decode_stored<T: Decode, E: core::error::Error + 'static>(
-    signed: &Signed<T>,
-) -> Result<(Identifier, T), KeylineStorageError<E>> {
-    let payload = signed
-        .encoded()
-        .decode()
-        .map_err(KeylineStorageError::Corrupt)?;
-    Ok((signed.issuer(), payload))
-}
-
-/// The `Keyline` store failed: its backend reported an error, or it returned
-/// a certificate that does not decode.
-///
-/// Neither is a bug in this crate. A persistent backend's bytes come from
-/// disk or the network, where they can be corrupted, so they are reported
-/// rather than trusted. A backend that cannot fail, such as
-/// `keyline_memory`'s, has `E = Infallible`, and is `Corrupt` only through a
-/// bug of its own.
+/// The `Keyline` store failed: its backend reported an error. A backend that
+/// cannot fail, such as `keyline_memory`'s, has `E = Infallible`.
 #[derive(Debug, Error)]
 pub enum KeylineStorageError<E: core::error::Error + 'static> {
     /// The backend's own error ([`Keyline::Error`]).
     #[error("the Keyline store failed")]
     Backend(#[source] E),
-
-    /// A certificate read from the store does not decode: the store returned
-    /// bytes other than the verified certificate it was given. Retrying reads
-    /// the same bytes; the store needs repairing or rebuilding.
-    #[error("the Keyline store returned a certificate that does not decode")]
-    Corrupt(#[source] DecodeError),
 }
 
 impl<E: core::error::Error + 'static> KeylineStorageError<E> {
@@ -557,25 +526,6 @@ mod tests {
         });
     }
 
-    /// Bytes a store returns that do not decode are a storage error the
-    /// caller sees, not a panic: a persistent backend's bytes can be corrupt.
-    #[test]
-    fn a_stored_certificate_that_does_not_decode_is_reported() {
-        use keyhive_codec::encoded::Encoded;
-        use keyline::test_utils::id;
-
-        let garbage: Signed<Delegation> = Signed::new(
-            id(1),
-            Encoded::from_bytes_unchecked(vec![0xff; 3]),
-            Signature::from_bytes(&[0; 64]),
-        );
-        let result = decode_stored::<Delegation, std::convert::Infallible>(&garbage);
-        assert!(
-            matches!(result, Err(KeylineStorageError::Corrupt(_))),
-            "{result:?}"
-        );
-    }
-
     /// `MemoryKeyline`, except that `closure` returns every certificate:
     /// what `Keyline::closure` allows, more than what it needs.
     struct WideClosure(MemoryKeyline<u64>);
@@ -602,11 +552,11 @@ mod tests {
         fn get(
             &self,
             cert: CertificateId,
-        ) -> Query<'_, Sendable, Option<Certificate<u64>>, Self::Error> {
+        ) -> Query<'_, Sendable, Option<VerifiedCertificate<u64>>, Self::Error> {
             Keyline::<Sendable>::get(&self.0, cert)
         }
 
-        fn certificates(&self) -> Query<'_, Sendable, Vec<Certificate<u64>>, Self::Error> {
+        fn certificates(&self) -> Query<'_, Sendable, Vec<VerifiedCertificate<u64>>, Self::Error> {
             Keyline::<Sendable>::certificates(&self.0)
         }
 
@@ -678,7 +628,7 @@ mod tests {
         fn closure(
             &self,
             _subject: Identifier,
-        ) -> Query<'_, Sendable, Vec<Certificate<u64>>, Self::Error> {
+        ) -> Query<'_, Sendable, Vec<VerifiedCertificate<u64>>, Self::Error> {
             Keyline::<Sendable>::certificates(&self.0)
         }
 

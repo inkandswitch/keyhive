@@ -1,0 +1,36 @@
+[package]
+name = "keyhive"
+version = "0.1.0"
+description = "Keyhive: local-first access control and end-to-end encryption"
+
+authors.workspace = true
+license.workspace = true
+edition.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+beekem = { workspace = true }
+dupe = { workspace = true }
+future_form = { workspace = true }
+futures = { workspace = true, features = ["std"] }
+keyhive_codec = { workspace = true }
+keyhive_content = { workspace = true }
+keyhive_core = { workspace = true }
+keyhive_crypto = { workspace = true }
+keyline = { workspace = true }
+# `keyhive_core` turns on `std` for every other Keyhive crate, but not this one.
+keyline_memory = { workspace = true, features = ["std"] }
+nonempty = { workspace = true }
+rand = { workspace = true, features = ["sys_rng"] }
+thiserror = { workspace = true }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+# `failing::FailingKeyline`, for writes that fail partway.
+keyline_memory = { workspace = true, features = ["test_utils"] }
+tokio = { workspace = true, features = ["macros", "rt"] }
+tokio-test = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,4 +1,4 @@
-//! Power levels.
+//! Power levels, and [`NonAdmin`], the levels below `Admin`.
 
 use alloc::vec::Vec;
 use core::{cmp::Ordering, fmt};
@@ -120,10 +120,72 @@ impl Decode for Power {
     }
 }
 
+/// A [`Power`] below `Admin`: it governs what may travel along a route, but
+/// puts nothing in its holder's admin reach.
+///
+/// Admin reach is computed with every revocation ignored, so it never shrinks.
+/// Whoever once held `Admin` over a document can revoke any edge on it for
+/// good, the root edge and other admins included, even after their own
+/// membership is revoked. A power handed to people the grantor cannot name,
+/// such as a published key, should not be able to carry that.
+///
+/// ```
+/// use keyline::power::{IsAdmin, NonAdmin, Power};
+///
+/// assert_eq!(Power::from(NonAdmin::Edit), Power::Edit);
+/// assert_eq!(NonAdmin::try_from(Power::Read), Ok(NonAdmin::Read));
+/// assert_eq!(NonAdmin::try_from(Power::Admin), Err(IsAdmin));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub enum NonAdmin {
+    /// Sync and forward ciphertext; cannot decrypt.
+    Relay,
+
+    /// Decrypt content.
+    Read,
+
+    /// Write content.
+    Edit,
+}
+
+impl NonAdmin {
+    /// Every level, ascending.
+    pub const ALL: [NonAdmin; 3] = [NonAdmin::Relay, NonAdmin::Read, NonAdmin::Edit];
+}
+
+impl From<NonAdmin> for Power {
+    fn from(power: NonAdmin) -> Self {
+        match power {
+            NonAdmin::Relay => Power::Relay,
+            NonAdmin::Read => Power::Read,
+            NonAdmin::Edit => Power::Edit,
+        }
+    }
+}
+
+impl TryFrom<Power> for NonAdmin {
+    type Error = IsAdmin;
+
+    fn try_from(power: Power) -> Result<Self, IsAdmin> {
+        match power {
+            Power::Relay => Ok(NonAdmin::Relay),
+            Power::Read => Ok(NonAdmin::Read),
+            Power::Edit => Ok(NonAdmin::Edit),
+            Power::Admin => Err(IsAdmin),
+        }
+    }
+}
+
 /// The byte is not a power level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("{0} is not a power level")]
 pub struct InvalidPower(u8);
+
+/// The power was `Admin`, which a [`NonAdmin`] leaves out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("Admin is not a non-admin power")]
+pub struct IsAdmin;
 
 #[cfg(test)]
 mod tests {
@@ -175,5 +237,24 @@ mod tests {
         }
         assert_eq!(Power::decode(b"EE"), Err(DecodeError::TrailingBytes));
         assert_eq!(Power::decode(&[]), Err(DecodeError::UnexpectedEnd));
+    }
+
+    #[test]
+    fn non_admin_orders_as_power_does() {
+        for a in NonAdmin::ALL {
+            for b in NonAdmin::ALL {
+                assert_eq!(a.cmp(&b), Power::from(a).cmp(&Power::from(b)));
+            }
+        }
+    }
+
+    #[test]
+    fn every_power_but_admin_is_a_non_admin() {
+        for power in Power::ALL {
+            match NonAdmin::try_from(power) {
+                Ok(non_admin) => assert_eq!(Power::from(non_admin), power),
+                Err(IsAdmin) => assert_eq!(power, Power::Admin),
+            }
+        }
     }
 }

@@ -988,6 +988,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "keyhive"
+version = "0.1.0"
+dependencies = [
+ "beekem",
+ "dupe",
+ "future_form",
+ "futures",
+ "keyhive_codec",
+ "keyhive_content",
+ "keyhive_core",
+ "keyhive_crypto",
+ "keyline",
+ "keyline_memory",
+ "nonempty",
+ "rand 0.10.5",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-test",
+ "zeroize",
+]
+
+[[package]]
 name = "keyhive_codec"
 version = "0.1.0"
 dependencies = [
@@ -1092,7 +1114,6 @@ name = "keyhive_wasm"
 version = "0.10.1"
 dependencies = [
  "base64-simd",
- "beekem",
  "blake3",
  "console_error_panic_hook",
  "dupe",
@@ -1102,12 +1123,7 @@ dependencies = [
  "futures",
  "getrandom 0.4.4",
  "js-sys",
- "keyhive_codec",
- "keyhive_content",
- "keyhive_core",
- "keyhive_crypto",
- "keyline",
- "keyline_memory",
+ "keyhive",
  "nonempty",
  "rand 0.10.5",
  "thiserror 2.0.21",
@@ -1143,7 +1159,9 @@ name = "keyline_memory"
 version = "0.5.0"
 dependencies = [
  "async-lock",
+ "bolero",
  "divan",
+ "ed25519-dalek",
  "future_form",
  "futures",
  "keyhive_codec",

@@ -55,6 +55,7 @@ The capability graph decides _who_ may read or edit; BeeKEM turns that membershi
 | [BeeKEM](../beekem/README.md)                           | The concurrent TreeKEM variant that supplies group keys                          |
 | [Cipher Suite](./ciphersuite.md)                        | Primitives, domain separation, the synthetic-nonce construction                  |
 | [Threat Model](./threat_model.md)                       | Adversaries, mitigations, and explicit non-goals                                 |
+| [Patterns](./patterns/README.md)                        | How to build common sharing setups, such as published keys, for app developers   |
 | [Glossary](./glossary.md)                               | Vocabulary, with the mapping from design terms to code                           |
 
 Automerge was designed for the local-first use case. This precludes network-based auth protocols like [OPAQUE], which is a network-based authentication (authN) protocol and thus depends on the encapsulation provided by the network to keep the information on the client and server separate. Crucially, local-first apps require [partition tolerance], so the entire application runs at every replica based on their [eventually-consistent][EC] view of the data, and thus we cannot rely on a network boundary like in OPAQUE (in addition to being authZ not authN). Our authorization needs are very simple: signing and verifying data with public key crypto (in our case: [Ed25519]).

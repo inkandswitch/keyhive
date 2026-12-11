@@ -1,6 +1,5 @@
 use crate::js::identifier::JsIdentifier;
-use keyhive_core::principal::document::id::DocumentId;
-use keyhive_crypto::identifier::Identifier;
+use keyhive::{keyhive_crypto::identifier::Identifier, principal::document::id::DocumentId};
 use std::fmt;
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
@@ -8,7 +7,7 @@ use wasm_refgen::wasm_refgen;
 
 #[wasm_bindgen(js_name = DocumentId)]
 #[derive(Debug, Clone, Copy)]
-pub struct JsDocumentId(pub(crate) keyhive_core::principal::document::id::DocumentId);
+pub struct JsDocumentId(pub(crate) keyhive::principal::document::id::DocumentId);
 
 #[wasm_refgen(js_ref = JsDocumentIdRef)]
 #[wasm_bindgen(js_class = DocumentId)]

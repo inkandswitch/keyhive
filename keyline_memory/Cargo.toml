@@ -1,7 +1,7 @@
 [package]
 name = "keyline_memory"
 version = "0.5.0"
-description = "The in-memory reference backend for Keyline"
+description = "In-memory backends for Keyline: a store that caches per subject, and the reference"
 
 authors.workspace = true
 edition.workspace = true
@@ -22,7 +22,11 @@ once_cell = { workspace = true }
 tracing = { workspace = true, features = ["attributes"] }
 
 [dev-dependencies]
+bolero = { workspace = true }
 divan = { workspace = true }
+ed25519-dalek = { workspace = true }
+# An executor for the doc examples.
+futures = { workspace = true, features = ["executor"] }
 # The scenarios run in every configuration, including `--no-default-features`.
 keyline = { workspace = true, features = ["conformance"] }
 
@@ -36,11 +40,16 @@ std = [
   "once_cell/std",
   "tracing/std",
 ]
-# The full conformance suite, including the `bolero` laws.
+# The full conformance suite, including the `bolero` laws, and
+# `failing::FailingKeyline`, a store that fails an insert on demand.
 test_utils = ["keyline/test_utils"]
 
 [[bench]]
 name = "bench_evaluate"
+harness = false
+
+[[bench]]
+name = "bench_workloads"
 harness = false
 
 [lints]

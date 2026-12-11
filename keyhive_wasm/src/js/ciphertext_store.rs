@@ -3,18 +3,20 @@ use std::sync::Arc;
 
 use super::{base64::Base64, change_id::JsChangeId};
 use future_form::{FutureForm, Local};
-use keyhive_codec::error::DecodeError;
-use keyhive_content::{
-    application_secret::GroupSecretOrigin,
-    encrypted::EncryptedContent,
-    store::{memory::MemoryCiphertextStore, CiphertextStore},
+use keyhive::{
+    crypto::digest::Digest,
+    keyhive_codec::error::DecodeError,
+    keyhive_content::{
+        application_secret::GroupSecretOrigin,
+        encrypted::EncryptedContent,
+        store::{memory::MemoryCiphertextStore, CiphertextStore},
+    },
 };
-use keyhive_core::crypto::digest::Digest;
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
 
 #[cfg(feature = "web-sys")]
-use keyhive_codec::traits::Decode;
+use keyhive::keyhive_codec::traits::Decode;
 
 #[wasm_bindgen(js_name = CiphertextStore)]
 #[derive(Debug, Clone)]
