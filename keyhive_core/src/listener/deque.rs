@@ -83,14 +83,14 @@ impl<F: FutureForm, T: ContentRef + Send + Sync> PrekeyListener<F> for Deque<T> 
 #[future_form(Sendable, Local)]
 impl<F: FutureForm, T: ContentRef + Send + Sync> MembershipListener<F, T> for Deque<T> {
     fn on_delegation<'a>(&'a self, data: &'a Arc<Verified<Delegation>>) -> F::Future<'a, ()> {
-        F::from_future(async move { self.push(Event::Delegated(data.signed().dupe())).await })
+        F::from_future(async move { self.push(Event::Delegated(data.dupe())).await })
     }
 
     fn on_revocation<'a>(
         &'a self,
         data: &'a Arc<Verified<Revocation<ContentHeads<T>>>>,
     ) -> F::Future<'a, ()> {
-        F::from_future(async move { self.push(Event::Revoked(data.signed().dupe())).await })
+        F::from_future(async move { self.push(Event::Revoked(data.dupe())).await })
     }
 }
 

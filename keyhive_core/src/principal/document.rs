@@ -34,9 +34,7 @@ use keyhive_crypto::{
     share_key::{ShareKey, ShareSecretKey},
     signer::async_signer::AsyncSigner,
     symmetric_key::SymmetricKey,
-    verified::{
-        Signed, Verified, {self},
-    },
+    verified::{Signed, Verified},
 };
 use keyline::{contract::Keyline, delegation::Delegation, power::Power};
 use nonempty::NonEmpty;
@@ -456,7 +454,7 @@ where
     #[allow(clippy::type_complexity)]
     pub async fn members(
         &self,
-    ) -> Result<Vec<Arc<verified::Signed<Delegation>>>, KeylineStorageError<K::Error>> {
+    ) -> Result<Vec<Arc<Verified<Delegation>>>, KeylineStorageError<K::Error>> {
         self.keyhive.delegations_about(self.id).await
     }
 

@@ -21,7 +21,9 @@ use keyhive_content::{
     reference::ContentRef,
     store::{CiphertextStore, CiphertextStoreExt},
 };
-use keyhive_crypto::{identifier::Identifier, signer::async_signer::AsyncSigner, verified::Signed};
+use keyhive_crypto::{
+    identifier::Identifier, signer::async_signer::AsyncSigner, verified::Verified,
+};
 use keyline::{contract::Keyline, delegation::Delegation, power::Power};
 use rand::CryptoRng;
 use std::{collections::BTreeMap, sync::Arc};
@@ -69,7 +71,7 @@ where
     #[allow(clippy::type_complexity)]
     pub async fn members(
         &self,
-    ) -> Result<Vec<Arc<Signed<Delegation>>>, KeylineStorageError<K::Error>> {
+    ) -> Result<Vec<Arc<Verified<Delegation>>>, KeylineStorageError<K::Error>> {
         self.keyhive.delegations_about(self.id).await
     }
 

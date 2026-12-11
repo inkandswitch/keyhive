@@ -4,9 +4,9 @@ use super::{
     capability::Capability, keyhive::InnerKeyhive, keyline_storage_error::JsKeylineStorageError,
     signed_delegation::JsSignedDelegation,
 };
-use keyhive_core::{certificate::decode_stored, principal::membered::id::MemberedId};
+use dupe::Dupe;
+use keyhive_core::principal::membered::id::MemberedId;
 use keyhive_crypto::identifier::Identifier;
-use keyline::delegation::Delegation;
 use std::collections::BTreeMap;
 
 /// Each direct member of `subject`, at the best power a live delegation
@@ -21,8 +21,8 @@ pub(crate) async fn direct_members(
     let held = keyhive.reachable_members(subject).await?;
     let subject_id = Identifier::from(subject);
     let mut best: BTreeMap<Identifier, Capability> = BTreeMap::new();
-    for signed in keyhive.delegations_about(subject).await? {
-        let (issuer, d): (_, Delegation) = decode_stored(&signed)?;
+    for verified in keyhive.delegations_about(subject).await? {
+        let (issuer, d) = (verified.issuer(), *verified.payload());
         let can = if issuer == subject_id {
             d.power
         } else {
@@ -40,7 +40,7 @@ pub(crate) async fn direct_members(
                     Capability {
                         who,
                         can,
-                        proof: JsSignedDelegation(signed),
+                        proof: JsSignedDelegation(verified.signed().dupe()),
                     },
                 );
             }
