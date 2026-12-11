@@ -139,6 +139,10 @@ pub struct KeyhiveState<
     /// from.
     all_agent_events: Mutex<Option<(EventsStamp, Arc<AllAgentEvents<T>>)>>,
 
+    /// Held while [`Keyhive::all_agent_events`] builds, so callers that
+    /// arrive after a change wait for one build instead of each running one.
+    all_agent_events_build: Mutex<()>,
+
     /// What each CGKA operation's causal past cites. Used for authorizing
     /// CGKA operations that were generated from these certificates. Locked
     /// after a document's lock or `unjoined` when both are held.
@@ -266,6 +270,7 @@ where
             documents: Mutex::new(HashMap::new()),
             unjoined: Mutex::new(HashMap::new()),
             all_agent_events: Mutex::new(None),
+            all_agent_events_build: Mutex::new(()),
             certificate_sets: Mutex::new(CertificateSets::new()),
             pending_events: Mutex::new(Vec::new()),
             ciphertext_store,
@@ -2658,20 +2663,37 @@ where
     ///
     /// Cached: a call that finds the state it reads unchanged since the last
     /// build returns that build, so callers can ask as often as they like.
+    /// Callers that arrive while a build runs wait for it rather than
+    /// starting their own.
     pub async fn all_agent_events(
         &self,
     ) -> Result<Arc<AllAgentEvents<T>>, KeylineStorageError<K::Error>> {
+        if let Some(events) = self
+            .cached_all_agent_events(&self.events_stamp().await?)
+            .await
+        {
+            return Ok(events);
+        }
+        // One build at a time. A caller that waited finds the build it waited
+        // for, unless the state changed again meanwhile.
+        let _building = self.all_agent_events_build.lock().await;
         // Read before building: a change during the build makes the next
         // call's stamp differ, never this one's result stale.
         let stamp = self.events_stamp().await?;
-        if let Some((built, events)) = &*self.all_agent_events.lock().await {
-            if *built == stamp {
-                return Ok(events.dupe());
-            }
+        if let Some(events) = self.cached_all_agent_events(&stamp).await {
+            return Ok(events);
         }
         let events = Arc::new(self.build_all_agent_events().await?);
         *self.all_agent_events.lock().await = Some((stamp, events.dupe()));
         Ok(events)
+    }
+
+    /// The last build of [`Self::all_agent_events`], if it was built at `stamp`.
+    async fn cached_all_agent_events(&self, stamp: &EventsStamp) -> Option<Arc<AllAgentEvents<T>>> {
+        match &*self.all_agent_events.lock().await {
+            Some((built, events)) if built == stamp => Some(events.dupe()),
+            _ => None,
+        }
     }
 
     /// What [`Self::all_agent_events`] reads, in summary: the Keyline
@@ -3609,6 +3631,7 @@ where
             documents: Mutex::new(HashMap::new()),
             unjoined: Mutex::new(HashMap::new()),
             all_agent_events: Mutex::new(None),
+            all_agent_events_build: Mutex::new(()),
             certificate_sets: Mutex::new(CertificateSets::new()),
             pending_events: Mutex::new(
                 archive
@@ -4912,6 +4935,30 @@ mod tests {
         sync().await?;
         assert!(bob.documents.lock().await.contains_key(&doc));
         rebuilt("joining the CGKA group").await;
+        Ok(())
+    }
+
+    /// Callers that arrive after a change, while a build is running, get
+    /// that build rather than each running their own.
+    #[tokio::test]
+    async fn concurrent_callers_after_a_change_share_one_build() -> TestResult {
+        let hive = make_keyhive().await;
+        let before = hive.all_agent_events().await?;
+        hive.expand_prekeys().await?;
+
+        // Hold the build lock so both callers get past the cache check and
+        // queue behind it, then let them through.
+        let building = hive.all_agent_events_build.lock().await;
+        let release = async move {
+            tokio::task::yield_now().await;
+            drop(building);
+        };
+        let (first, second, ()) =
+            futures::join!(hive.all_agent_events(), hive.all_agent_events(), release);
+        let (first, second) = (first?, second?);
+
+        assert!(!Arc::ptr_eq(&before, &first), "the change is rebuilt");
+        assert!(Arc::ptr_eq(&first, &second), "once, for both callers");
         Ok(())
     }
 
