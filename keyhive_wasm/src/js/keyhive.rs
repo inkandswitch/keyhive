@@ -665,6 +665,38 @@ impl JsKeyhive {
         Ok(map)
     }
 
+    /// The same events as `eventsForAgent`, picked out of the cache that the
+    /// core `all_agent_events` keeps. After a change, the first call builds
+    /// every agent's events at once; later calls only pick out `agent`'s
+    /// until the next change. Cheaper than `eventsForAgent` for a replica
+    /// that answers many agents, such as a sync server.
+    /// Throws a `KeylineStorageError` if the store fails.
+    #[wasm_bindgen(js_name = cachedEventsForAgent)]
+    pub async fn cached_events_for_agent(
+        &self,
+        agent: &JsPrincipal,
+    ) -> Result<js_sys::Map, JsValue> {
+        init_span!("JsKeyhive::cached_events_for_agent");
+        let all = self
+            .0
+            .all_agent_events()
+            .await
+            .map_err(JsKeylineStorageError::from)?;
+        let map = js_sys::Map::new();
+        for digest in all.digests_for(agent.inner.id()) {
+            let event = all
+                .events
+                .get(&digest)
+                .expect("every indexed digest has its event");
+            let bytes = StaticEvent::from(event.clone()).encode().into_bytes();
+            map.set(
+                &js_sys::Uint8Array::from(digest.as_slice()).into(),
+                &js_sys::Uint8Array::from(bytes.as_slice()).into(),
+            );
+        }
+        Ok(map)
+    }
+
     /// The hashes of every event `agent` can reach, as an array of hash bytes.
     #[wasm_bindgen(js_name = eventHashesForAgent)]
     pub async fn event_hashes_for_agent(
@@ -990,6 +1022,36 @@ mod tests {
         )
         .await
         .unwrap()
+    }
+
+    mod events {
+        use super::*;
+        use std::collections::BTreeMap;
+
+        fn entries(map: &js_sys::Map) -> BTreeMap<Vec<u8>, Vec<u8>> {
+            let mut out = BTreeMap::new();
+            map.for_each(&mut |value, key| {
+                out.insert(
+                    js_sys::Uint8Array::new(&key).to_vec(),
+                    js_sys::Uint8Array::new(&value).to_vec(),
+                );
+            });
+            out
+        }
+
+        #[wasm_bindgen_test]
+        async fn cached_events_for_agent_are_the_events_for_agent() {
+            let bh = setup().await;
+            bh.generate_doc(vec![], &JsChangeId::new(vec![0]), vec![])
+                .await
+                .expect("a document generates");
+            let me = bh.get_principal(&bh.id().to_identifier()).await;
+
+            let walked = entries(&bh.events_for_agent(&me).await.expect("selects"));
+            let cached = entries(&bh.cached_events_for_agent(&me).await.expect("selects"));
+            assert!(!walked.is_empty(), "there is something to send");
+            assert_eq!(walked, cached);
+        }
     }
 
     mod id {

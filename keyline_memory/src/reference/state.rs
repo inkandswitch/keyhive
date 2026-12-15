@@ -65,7 +65,7 @@ use alloc::{
 use core::fmt;
 use keyhive_crypto::{digest::Digest, identifier::Identifier, verified::Verified};
 use keyline::{
-    certificate::{Certificate, CertificateId, VerifiedCertificate},
+    certificate::{CertificateId, VerifiedCertificate},
     contract::{set_digest, CertificateSet, Version},
     delegation::Delegation,
     power::Power,
@@ -164,30 +164,16 @@ impl<W> State<W> {
         }
     }
 
-    /// The certificate as received, if present. Shares its signed form.
-    pub fn get(&self, cert: &CertificateId) -> Option<Certificate<W>> {
-        match cert {
-            CertificateId::Delegation(h) => self
-                .delegations
-                .get(h)
-                .map(|v| Certificate::Delegation(Arc::clone(v.signed()))),
-            CertificateId::Revocation(k) => self
-                .revocations
-                .get(k)
-                .map(|v| Certificate::Revocation(Arc::clone(v.signed()))),
-        }
-    }
-
     /// A new [`State`] containing the certificates specified in `certs`, taken
     /// from `self`'s set. IDs not in that set are skipped.
     pub fn subset<'a, I: IntoIterator<Item = &'a CertificateId>>(&self, certs: I) -> Self {
         let mut subset = Self::new();
-        subset.insert_all(certs.into_iter().filter_map(|cert| self.verified(cert)));
+        subset.insert_all(certs.into_iter().filter_map(|cert| self.get(cert)));
         subset
     }
 
     /// The certificate as verified, if present. Shares it.
-    pub(crate) fn verified(&self, cert: &CertificateId) -> Option<VerifiedCertificate<W>> {
+    pub fn get(&self, cert: &CertificateId) -> Option<VerifiedCertificate<W>> {
         match cert {
             CertificateId::Delegation(h) => self
                 .delegations
@@ -201,7 +187,7 @@ impl<W> State<W> {
     }
 
     /// Every certificate, in [`CertificateId`] order.
-    pub fn certificates(&self) -> Vec<Certificate<W>> {
+    pub fn certificates(&self) -> Vec<VerifiedCertificate<W>> {
         self.in_order(self.ids().collect())
     }
 
@@ -304,7 +290,7 @@ impl<W> State<W> {
 
     /// The closure of `subject`, in [`CertificateId`] order.
     #[instrument(level = "trace", skip(self), fields(%subject))]
-    pub fn closure(&self, subject: Identifier) -> Vec<Certificate<W>> {
+    pub fn closure(&self, subject: Identifier) -> Vec<VerifiedCertificate<W>> {
         let evaluation = self.evaluation();
         let nodes = evaluation
             .reaches
@@ -403,7 +389,7 @@ impl<W> State<W> {
     }
 
     /// The certificates with these identities, sorted and deduplicated.
-    fn in_order(&self, mut ids: Vec<CertificateId>) -> Vec<Certificate<W>> {
+    fn in_order(&self, mut ids: Vec<CertificateId>) -> Vec<VerifiedCertificate<W>> {
         ids.sort_unstable();
         ids.dedup();
         ids.iter().filter_map(|id| self.get(id)).collect()

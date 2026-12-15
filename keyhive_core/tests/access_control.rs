@@ -2,7 +2,7 @@
 
 use keyhive_core::{
     content::heads::ContentHeads,
-    event::{static_event::StaticEvent, Event},
+    event::static_event::StaticEvent,
     principal::document::AddMemberError,
     test_utils::{TestContext, TestError, TestResult as Result},
 };
@@ -705,9 +705,9 @@ async fn a_revocation_by_someone_without_reach_is_inert() -> Result<()> {
         .sign_certificate(&Revocation::<ContentHeads<[u8; 32]>>::new(bobs.digest()))
         .await?;
     alice
-        .receive_static_event(StaticEvent::from(Event::from(Certificate::Revocation(
+        .receive_static_event(StaticEvent::from(Certificate::Revocation(
             forged.signed().clone(),
-        ))))
+        )))
         .await?;
 
     assert_eq!(

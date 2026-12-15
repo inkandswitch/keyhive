@@ -54,7 +54,12 @@ use keyhive_crypto::{
     symmetric_key::SymmetricKey,
     verified::{self, SignError, Verified},
 };
-use keyline::{certificate::Certificate, contract::Keyline, delegation::Delegation, power::Power};
+use keyline::{
+    certificate::{Certificate, VerifiedCertificate},
+    contract::Keyline,
+    delegation::Delegation,
+    power::Power,
+};
 use nonempty::NonEmpty;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -307,7 +312,7 @@ where
     pub async fn delegations_about(
         &self,
         subject: impl Into<Identifier>,
-    ) -> Result<Vec<Arc<verified::Signed<Delegation>>>, KeylineStorageError<K::Error>> {
+    ) -> Result<Vec<Arc<Verified<Delegation>>>, KeylineStorageError<K::Error>> {
         self.core.delegations_about(subject).await
     }
 
@@ -492,7 +497,7 @@ where
     pub async fn certificates_for_agent(
         &self,
         who: Identifier,
-    ) -> Result<Vec<Certificate<ContentHeads<T>>>, KeylineStorageError<K::Error>> {
+    ) -> Result<Vec<VerifiedCertificate<ContentHeads<T>>>, KeylineStorageError<K::Error>> {
         self.core.certificates_for_agent(who).await
     }
 

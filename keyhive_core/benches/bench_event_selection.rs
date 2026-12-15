@@ -29,10 +29,13 @@ fn per_agent_calls(bencher: Bencher, n_peers: usize) {
     });
 }
 
+/// Nothing changed since the last call: answered from the cache.
 #[divan::bench(args = [5, 10, 20, 30, 100])]
-fn all_agents_single_call(bencher: Bencher, n_peers: usize) {
+fn all_agents_unchanged(bencher: Bencher, n_peers: usize) {
     let rt = Runtime::new().unwrap();
     let scenario = rt.block_on(setup_scenario(n_peers, 0));
+    rt.block_on(scenario.keyhive.all_agent_events())
+        .expect("selects events");
 
     bencher.bench_local(|| {
         rt.block_on(async {
@@ -45,4 +48,28 @@ fn all_agents_single_call(bencher: Bencher, n_peers: usize) {
             );
         });
     });
+}
+
+/// One prekey op arrived since the last call: rebuilt.
+#[divan::bench(args = [5, 10, 20, 30, 100])]
+fn all_agents_after_a_change(bencher: Bencher, n_peers: usize) {
+    let rt = Runtime::new().unwrap();
+    let scenario = rt.block_on(setup_scenario(n_peers, 0));
+
+    bencher
+        .with_inputs(|| {
+            rt.block_on(scenario.keyhive.expand_prekeys())
+                .expect("expands prekeys")
+        })
+        .bench_local_values(|_| {
+            rt.block_on(async {
+                std::hint::black_box(
+                    scenario
+                        .keyhive
+                        .all_agent_events()
+                        .await
+                        .expect("selects events"),
+                );
+            });
+        });
 }

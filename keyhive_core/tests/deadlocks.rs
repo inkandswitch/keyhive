@@ -1,8 +1,6 @@
 use ed25519_dalek::SigningKey;
 use keyhive_core::{
-    content::heads::ContentHeads,
-    event::{static_event::StaticEvent, Event},
-    test_utils::TestContext,
+    content::heads::ContentHeads, event::static_event::StaticEvent, test_utils::TestContext,
 };
 use keyhive_crypto::{identifier::Identifier, verified::Verified};
 use keyline::{
@@ -40,7 +38,7 @@ async fn a_revocation_issued_by_an_outsider_does_not_deadlock_the_receiver() -> 
     let rev: Verified<Revocation<ContentHeads<[u8; 32]>>> =
         Verified::sign_sync(&Revocation::new(dlg.digest()), &outsider_key)?;
 
-    let event = |cert: Certificate<ContentHeads<[u8; 32]>>| StaticEvent::from(Event::from(cert));
+    let event = StaticEvent::<[u8; 32]>::from;
     alice
         .receive_static_event(event(Certificate::Delegation(dlg.signed().clone())))
         .await?;
