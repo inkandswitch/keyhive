@@ -683,10 +683,10 @@ impl JsKeyhive {
             .await
             .map_err(JsKeylineStorageError::from)?;
         let map = js_sys::Map::new();
-        for digest in all.digests_for(agent.inner.id()) {
+        for digest in all.reachable(agent.inner.id()).iter() {
             let event = all
                 .events
-                .get(&digest)
+                .get(digest)
                 .expect("every indexed digest has its event");
             let bytes = StaticEvent::from(event.clone()).encode().into_bytes();
             map.set(

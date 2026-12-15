@@ -2968,7 +2968,7 @@ where
             membership_sources.insert(view.subject, digests);
         }
 
-        Ok(AllAgentEvents {
+        let mut all = AllAgentEvents {
             events,
             membership_sources,
             explanations: explained
@@ -2980,7 +2980,10 @@ where
             membership_index,
             prekey_index: all_prekey.index,
             cgka_index: all_cgka.index,
-        })
+            reachable: HashMap::new(),
+        };
+        all.index_reachable();
+        Ok(all)
     }
 
     #[instrument(skip_all)]

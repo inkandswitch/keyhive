@@ -8,7 +8,7 @@ use keyhive_core::{
     },
 };
 use keyline::power::Power::{self, Edit, Read};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 /// The event type the harness's keyhives emit.
 type Ev = Event<[u8; 32]>;
@@ -350,6 +350,42 @@ async fn stats_counts_key_agreement_only_once_the_operations_arrive() -> Result<
         "which arrive with the rest of the events"
     );
     assert_eq!(bob.stats().await.docs, 1, "and make the document known");
+    Ok(())
+}
+
+#[tokio::test]
+async fn shared_digests_are_what_both_agents_reach() -> Result<()> {
+    let mut ctx = TestContext::new().await;
+    let alice = ctx.individual("alice").await?;
+    let bob = ctx.individual("bob").await?;
+    let carol = ctx.individual("carol").await?;
+    let shared_doc = ctx.doc(&alice, "shared_doc").await?;
+    let bobs_doc = ctx.doc(&alice, "bobs_doc").await?;
+    let carols_doc = ctx.doc(&alice, "carols_doc").await?;
+    for (member, doc) in [
+        (bob.id(), shared_doc),
+        (carol.id(), shared_doc),
+        (bob.id(), bobs_doc),
+        (carol.id(), carols_doc),
+    ] {
+        alice.add_member(member, doc, Read).await?;
+    }
+    ctx.sync_all_unsent().await?;
+
+    let all = alice.all_agent_events().await?;
+    let (b, c) = (bob.id().into(), carol.id().into());
+    let (bobs, carols) = (all.digests_for(b), all.digests_for(c));
+    assert!(
+        !bobs.is_subset(&carols) && !carols.is_subset(&bobs),
+        "each reaches something the other does not"
+    );
+    let both: HashSet<_> = bobs.intersection(&carols).copied().collect();
+    assert!(!both.is_empty(), "they share the shared doc");
+
+    for (x, y) in [(b, c), (c, b)] {
+        let shared: HashSet<_> = all.shared_digests(x, y).into_iter().collect();
+        assert_eq!(shared, both);
+    }
     Ok(())
 }
 
