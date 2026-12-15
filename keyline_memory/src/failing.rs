@@ -82,7 +82,10 @@ impl<F: FutureForm, W: Encode + Decode> Keyline<F> for FailingKeyline<W> {
         F::from_future(async move { Ok(lift(Keyline::<F>::contains(&self.inner, cert).await)) })
     }
 
-    fn get(&self, cert: CertificateId) -> Query<'_, F, Option<VerifiedCertificate<W>>, InjectedFailure> {
+    fn get(
+        &self,
+        cert: CertificateId,
+    ) -> Query<'_, F, Option<VerifiedCertificate<W>>, InjectedFailure> {
         F::from_future(async move { Ok(lift(Keyline::<F>::get(&self.inner, cert).await)) })
     }
 
@@ -177,7 +180,10 @@ impl<F: FutureForm, W: Encode + Decode> Keyline<F> for FailingKeyline<W> {
         })
     }
 
-    fn closure(&self, subject: Identifier) -> Query<'_, F, Vec<VerifiedCertificate<W>>, InjectedFailure> {
+    fn closure(
+        &self,
+        subject: Identifier,
+    ) -> Query<'_, F, Vec<VerifiedCertificate<W>>, InjectedFailure> {
         F::from_future(async move { Ok(lift(Keyline::<F>::closure(&self.inner, subject).await)) })
     }
 
