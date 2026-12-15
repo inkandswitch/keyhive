@@ -18,6 +18,7 @@ use super::{
     archive::JsArchive,
     causal::causal_decrypt,
     causal_decryption::JsCausalDecryption,
+    cgka_sync_error::JsCgkaSyncError,
     change_id::{JsChangeId, JsChangeIdRef},
     ciphertext_store::JsCiphertextStore,
     contact_card::JsContactCard,
@@ -38,6 +39,8 @@ use super::{
     membered_id::{JsMemberedId, JsMemberedIdRef},
     power::JsPower,
     principal::JsPrincipal,
+    published_error::JsPublishedError,
+    published_key::JsPublishedKey,
     revoke_member_error::JsRevokeMemberError,
     share_key::JsShareKey,
     signed_bytes::JsSignedBytes,
@@ -57,6 +60,7 @@ use keyhive::{
     keyhive::{EncryptContentError, ReceiveStaticEventError},
     keyhive_codec::traits::{Decode, Encode},
     keyhive_crypto::identifier::Identifier,
+    keyline::power::NonAdmin,
     keyline_memory::MemoryKeyline,
     principal::{
         active::archive::encode_key_pairs, document::DecryptError, individual::ReceivePrekeyOpError,
@@ -481,6 +485,19 @@ impl JsKeyhive {
             .collect())
     }
 
+    /// Join `doc`'s CGKA group, so this keyhive can write to it: for a member
+    /// that no writer has added, such as the holder of a key from
+    /// `issuePublishedKey` at `Edit`. Returns whether it joined: `false` if it
+    /// already is a member, an add of it is waiting to be applied, or it lacks
+    /// `Read`. Sync afterwards, so other members learn of it.
+    ///
+    /// It reads content written after the next update by another member.
+    #[wasm_bindgen(js_name = addSelfTo)]
+    pub async fn add_self_to(&self, doc_id: &JsDocumentId) -> Result<bool, JsCgkaSyncError> {
+        init_span!("JsKeyhive::add_self_to");
+        Ok(self.0.add_self_to(doc_id.0).await?)
+    }
+
     /// Force a PCS key rotation and return the new leaf secret, encoded as a
     /// one-entry export (the format `importPrekeySecrets` accepts).
     /// The returned bytes are secret key material: do not log or persist unencrypted.
@@ -520,6 +537,60 @@ impl JsKeyhive {
         init_span!("JsKeyhive::expand_prekeys");
         let op = self.0.expand_prekeys().await?;
         Ok(JsShareKey(op.payload().share_key))
+    }
+
+    /// A key that gives `access` over `membered_id` to whoever imports it.
+    /// Every holder has the key's signing key and can act as its identity.
+    /// Throws for `Admin`: whoever once held it could revoke anyone from the
+    /// document for good, even after the key is withdrawn.
+    #[wasm_bindgen(js_name = issuePublishedKey)]
+    pub async fn issue_published_key(
+        &self,
+        membered_id: &JsMemberedId,
+        access: &JsPower,
+    ) -> Result<JsPublishedKey, JsPublishedError> {
+        init_span!("JsKeyhive::issue_published_key");
+        let access = NonAdmin::try_from(access.0)?;
+        Ok(JsPublishedKey(
+            self.0.issue_published_key(membered_id.0, access).await?,
+        ))
+    }
+
+    /// Make `membered_id` readable by anyone who has the returned key. Adds
+    /// one member, the reader, however many people read.
+    #[wasm_bindgen]
+    pub async fn publish(
+        &self,
+        membered_id: &JsMemberedId,
+    ) -> Result<JsPublishedKey, JsPublishedError> {
+        init_span!("JsKeyhive::publish");
+        Ok(JsPublishedKey(self.0.publish(membered_id.0).await?))
+    }
+
+    /// Withdraw a published key by revoking its `id` on `membered_id`, which
+    /// ends every holder's access with it.
+    #[wasm_bindgen]
+    pub async fn unpublish(
+        &self,
+        membered_id: &JsMemberedId,
+        id: &JsIndividualId,
+    ) -> Result<(), JsPublishedError> {
+        init_span!("JsKeyhive::unpublish");
+        Ok(self.0.unpublish(membered_id.0, id.0).await?)
+    }
+
+    /// Import a published key: its identity delegates its power to this
+    /// replica's identity, and `tryDecrypt` can read as the key's reader.
+    /// Returns the power delegated. Sync as usual afterwards. The
+    /// reader's secrets are not in the archive: keep the key, and import it
+    /// again after `Archive.tryToKeyhive`.
+    #[wasm_bindgen(js_name = importPublishedKey)]
+    pub async fn import_published_key(
+        &self,
+        key: &JsPublishedKey,
+    ) -> Result<JsPower, JsPublishedError> {
+        init_span!("JsKeyhive::import_published_key");
+        Ok(JsPower(self.0.import_published_key(&key.0).await?))
     }
 
     #[wasm_bindgen(js_name = contactCard)]
@@ -755,6 +826,17 @@ impl JsKeyhive {
         Ok(Membership::individuals(self.0.core(), revoked).await)
     }
 
+    /// Whether this keyhive can read `doc`: its own identity has `Read` on it,
+    /// or the reader of a published key it has imported does. Gate what the
+    /// app shows on this, not on `accessForDoc` of its own identity: a holder
+    /// of a published key has only `Relay` as itself. A keyhive that cannot
+    /// read still relays: it stores and forwards what it cannot decrypt.
+    #[wasm_bindgen(js_name = canRead)]
+    pub async fn can_read(&self, doc_id: &JsDocumentId) -> Result<bool, JsKeylineStorageError> {
+        init_span!("JsKeyhive::can_read");
+        Ok(self.0.can_read(doc_id.0).await?)
+    }
+
     #[wasm_bindgen(js_name = accessForDoc)]
     pub async fn access_for_doc(
         &self,
@@ -988,6 +1070,67 @@ mod tests {
                 .find(|c| c.who == carol_id)
                 .expect("carol is a member");
             assert_eq!(carols.can, Power::Read);
+        }
+    }
+
+    mod published {
+        use super::*;
+        use std::error::Error;
+
+        async fn send(from: &JsKeyhive, to: &JsKeyhive) {
+            let events = from
+                .0
+                .static_events_for_agent(to.0.id())
+                .await
+                .expect("the memory store does not fail");
+            to.0.ingest_unsorted_static_events(events.into_values().collect())
+                .await;
+        }
+
+        /// A follower imports a published key from its bytes, syncs as
+        /// itself, and reads through `tryDecrypt` as the key's reader.
+        #[wasm_bindgen_test]
+        #[allow(unused)]
+        async fn a_follower_reads_through_try_decrypt() -> Result<(), Box<dyn Error>> {
+            let (alice, bob) = (setup().await, setup().await);
+            let doc = alice
+                .generate_doc(vec![], &JsChangeId::new(vec![0]), vec![])
+                .await?;
+            let key = alice.publish(&JsMemberedId::document(&doc)).await?;
+            let content = vec![1, 2, 3];
+            let encrypted = alice
+                .try_encrypt(&doc, &JsChangeId::new(vec![1]), vec![], &content)
+                .await?;
+
+            let bytes = key.to_bytes().to_vec();
+            assert_eq!(&bytes[..4], b"KHU\x00");
+            bob.import_published_key(&JsPublishedKey::from_bytes(&bytes)?)
+                .await?;
+            send(&bob, &alice).await;
+            send(&alice, &bob).await;
+
+            let bob_id = bob.id().to_identifier();
+            assert_eq!(
+                bob.access_for_doc(&bob_id, &doc).await?.map(|p| p.level()),
+                Some(JsPower::relay().level())
+            );
+            assert_eq!(
+                bob.try_decrypt(&doc, &encrypted.encrypted_content())
+                    .await?,
+                content
+            );
+
+            alice
+                .unpublish(&JsMemberedId::document(&doc), &key.id())
+                .await?;
+            assert_eq!(
+                alice
+                    .access_for_doc(&bob_id, &doc)
+                    .await?
+                    .map(|p| p.level()),
+                None
+            );
+            Ok(())
         }
     }
 

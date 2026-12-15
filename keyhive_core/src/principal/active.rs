@@ -33,9 +33,13 @@ use keyhive_crypto::{
     verified::{SignError, Verified},
 };
 use rand::CryptoRng;
-use std::{collections::BTreeMap, fmt, marker::PhantomData, sync::Arc};
+use std::{collections::BTreeMap, fmt, marker::PhantomData, num::NonZeroUsize, sync::Arc};
 use thiserror::Error;
 use zeroize::Zeroizing;
+
+/// How many prekeys a new individual publishes, unless it asks for another
+/// number.
+pub const DEFAULT_PREKEYS: NonZeroUsize = NonZeroUsize::new(7).expect("7 is nonzero");
 
 /// This replica's own individual, which can sign and encrypt.
 pub struct Active<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> {
@@ -71,6 +75,16 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
         listener: L,
         csprng: &mut R,
     ) -> Result<Self, SignError> {
+        Self::generate_with_prekeys(signer, listener, csprng, DEFAULT_PREKEYS).await
+    }
+
+    /// [`Self::generate`], with `prekeys` prekeys rather than the default.
+    pub(crate) async fn generate_with_prekeys<R: CryptoRng>(
+        signer: S,
+        listener: L,
+        csprng: &mut R,
+        prekeys: NonZeroUsize,
+    ) -> Result<Self, SignError> {
         let init_sk = ShareSecretKey::generate(csprng);
         let init_pk = init_sk.share_key();
         let init_op =
@@ -80,7 +94,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
         let id = IndividualId::from(init_op.issuer());
         let mut prekey_state = PrekeyState::new(init_op);
         let mut prekey_pairs = BTreeMap::from_iter([(init_pk, init_sk)]);
-        for _ in 0..6 {
+        for _ in 1..prekeys.get() {
             let sk = ShareSecretKey::generate(csprng);
             prekey_pairs.insert(sk.share_key(), sk);
         }
@@ -277,10 +291,7 @@ impl<F: FutureForm, S: AsyncSigner<F>, T: ContentRef, L: PrekeyListener<F>> Acti
         &self,
         bytes: &[u8],
     ) -> Result<(), ImportPrekeySecretsError> {
-        let imported = BTreeMap::<ShareKey, ShareSecretKey>::decode(bytes)?;
-        if let Some((pk, _)) = imported.iter().find(|(pk, sk)| sk.share_key() != **pk) {
-            return Err(ImportPrekeySecretsError::NotItsSecret(*pk));
-        }
+        let imported = decode_prekey_secrets(bytes)?;
         self.key_pairs.lock().await.extend(imported);
         Ok(())
     }
@@ -402,6 +413,18 @@ pub enum ImportPrekeySecretsError {
     /// The secret paired with this key does not produce it.
     #[error("the secret paired with share key {0} does not produce it")]
     NotItsSecret(ShareKey),
+}
+
+/// The key pairs in an export from [`Active::export_prekey_secrets`], each
+/// checked to produce its key.
+pub fn decode_prekey_secrets(
+    bytes: &[u8],
+) -> Result<BTreeMap<ShareKey, ShareSecretKey>, ImportPrekeySecretsError> {
+    let key_pairs = BTreeMap::<ShareKey, ShareSecretKey>::decode(bytes)?;
+    if let Some((pk, _)) = key_pairs.iter().find(|(pk, sk)| sk.share_key() != **pk) {
+        return Err(ImportPrekeySecretsError::NotItsSecret(*pk));
+    }
+    Ok(key_pairs)
 }
 
 #[cfg(test)]

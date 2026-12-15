@@ -1,0 +1,15 @@
+rain
+// The last two events are refused on purpose, so `rain-diagram check` warns about them.
+title Withdrawing a published key
+principals: Doc, Anyone, You, Reader, Fetcher, Holder
+(Doc)-[admin(Doc)]->(You)              : you create the Doc
+(Anyone)-[admin(Anyone)]->(You)        : you create Anyone
+(You)-[read(Doc)]->(Anyone)            : you share the Doc with Anyone
+reader: (You)-[read(Anyone)]->(Reader) : publish
+(Reader)-[relay(Anyone)]->(Fetcher)    : publish
+(Fetcher)-[relay(Anyone)]->(Holder)    : a holder imports the key
+(Reader)=[[read]]=>(Doc)               : holders read as the reader
+(Holder)=[[relay]]=>(Doc)              : and fetch as themselves
+(You)-<revoke>-x[reader]               : unpublish revokes the reader
+(Reader)=[[read]]=>(Doc)               : refused: the reader no longer reads
+(Holder)=[[relay]]=>(Doc)              : refused: the holder's Relay ran through the reader

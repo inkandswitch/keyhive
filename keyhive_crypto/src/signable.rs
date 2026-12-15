@@ -25,9 +25,9 @@ pub struct Kind(u8);
 
 impl Kind {
     /// Letters no kind takes, because they start containers that are not
-    /// signed frames: `A` an archive (`KHA`) and `E` encrypted content
-    /// (`KHE`).
-    pub const RESERVED: [u8; 2] = *b"AE";
+    /// signed frames: `A` an archive (`KHA`), `E` encrypted content (`KHE`)
+    /// and `U` a published key (`KHU`).
+    pub const RESERVED: [u8; 3] = *b"AEU";
 
     /// A Keyline delegation.
     pub const DELEGATION: Kind = Kind(b'D');

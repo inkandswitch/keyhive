@@ -1,0 +1,11 @@
+certflow
+title Publishing Anyone
+principals: Doc, Anyone, You, Reader, Fetcher, Holder
+(Doc)-[admin(Doc)]->(You)            : you create the Doc
+(Anyone)-[admin(Anyone)]->(You)      : you create Anyone
+(You)-[read(Anyone)]->(Reader)       : publish: the reader's prekey secret goes in the key
+(Reader)-[relay(Anyone)]->(Fetcher)  : publish: the reader's signing key is dropped after this
+(Fetcher)-[relay(Anyone)]->(Holder)  : import: signed with the fetcher's key from the key
+(You)-[read(Doc)]->(Anyone)          : you share the Doc with Anyone
+(Reader)=[[read]]=>(Doc)             : holders decrypt as the reader
+(Holder)=[[relay]]=>(Doc)            : and fetch as themselves

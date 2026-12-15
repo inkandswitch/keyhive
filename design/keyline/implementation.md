@@ -154,7 +154,7 @@ frame              "KH" ‖ kind:u8 ‖ version:u8 ‖ issuer:32 ‖ payload_len
 signed and hashed  the frame without its signature
 ```
 
-The kind is the type's permanent number in one registry for the whole workspace, `keyhive_crypto::signable::Kind`; a retired number is never reused. Kinds are ASCII letters by convention, so a frame reads `KHD…` in a hexdump; any byte may be used once the letters run out. `A` and `E` are reserved (`Kind::RESERVED`, and the second table below), because an archive starts with `KHA` and encrypted content with `KHE`. No common file format starts with `KH` at offset 0. The version is the version of the type's encoding, a byte starting at `0x00`.
+The kind is the type's permanent number in one registry for the whole workspace, `keyhive_crypto::signable::Kind`; a retired number is never reused. Kinds are ASCII letters by convention, so a frame reads `KHD…` in a hexdump; any byte may be used once the letters run out. `A`, `E` and `U` are reserved (`Kind::RESERVED`, and the second table below), because an archive starts with `KHA`, encrypted content with `KHE` and a published key with `KHU`. No common file format starts with `KH` at offset 0. The version is the version of the type's encoding, a byte starting at `0x00`.
 
 | Type              | Kind         | Used for                                                            |
 |-------------------|--------------|---------------------------------------------------------------------|
@@ -173,6 +173,7 @@ These letters are reserved: no kind takes them, because each starts a container 
 |---|---|---|
 | `Archive` | `A` (`0x41`) | a replica's state, to restore it (`keyhive_core`): `"KHA" ‖ version ‖ active ‖ individuals ‖ docs ‖ cgka_ops ‖ certificates ‖ pending_events` |
 | `EncryptedContent` | `E` (`0x45`) | an encrypted block (`keyhive_content`): `"KHE" ‖ version ‖ content_ref ‖ pred_refs ‖ group_secret_hash ‖ …` |
+| `PublishedKey` | `U` (`0x55`) | access to a document or group, handed out as a key (`keyhive`): `"KHU" ‖ version ‖ …` |
 
 A type with a kind implements `keyhive_crypto::signable::Kinded` (`KIND`, `VERSION`). `Signable` is `Kinded + Encode + Decode`, with a blanket impl: what can be signed and verified. `CertificateSet` is `Kinded` but has no codec, so it cannot be signed. The two kinds of certificate are separated by their kinds, which is also why their digests can share one key type without a tag. The free function `signable::message::<T>` builds the bytes a signature covers, and `Digest::of` hashes exactly those bytes, so a signature and a digest always cover the same input; being a free function, no implementation can override it. Because the tag, kind, version, issuer and length are part of the frame, everything stored except the signature is signed: a frame whose kind, version, issuer or length was changed does not verify. The signed bytes are one contiguous span from the frame's first byte, so a digest is BLAKE3 over that span. Each type declares its kind next to its definition, and `keyline/tests/invariants.rs` checks that they are distinct. Separation from a protocol that signs unprefixed bytes, such as `keyhive_core`'s serde payloads today, still relies on that protocol's formats.
 

@@ -4,7 +4,7 @@ use future_form::Local;
 use futures::future::LocalBoxFuture;
 use keyhive::keyhive_crypto::{
     bytes::Bytes,
-    signer::{async_signer::AsyncSigner, SigningError},
+    signer::{async_signer::AsyncSigner, memory::MemorySigner, SigningError},
     verifiable::Verifiable,
     verified::Verified,
 };
@@ -148,6 +148,13 @@ impl JsSigner {
     #[wasm_bindgen(js_name = clone)]
     pub fn js_clone(&self) -> Self {
         Self(self.0.clone())
+    }
+}
+
+/// An in-memory signer, as published identities use.
+impl From<MemorySigner> for JsSigner {
+    fn from(signer: MemorySigner) -> Self {
+        JsSigner(JsSignerOptions::Memory(signer.0))
     }
 }
 

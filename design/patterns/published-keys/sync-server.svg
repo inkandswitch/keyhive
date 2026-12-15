@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="rain-diagram certflow" viewBox="0 0 671 1248" width="671" height="1248" font-family="system-ui, sans-serif" font-size="13"><style>
+.rain-diagram text { fill: #1d1c1a; }
+.rain-diagram .title { font-size: 16px; font-weight: 600; }
+.rain-diagram .notes text { fill: #6b6760; }
+/* Caveats sit under their label, haloed so lines behind stay readable */
+.rain-diagram text.caveat { fill: #6b6760; font-size: 11px; font-style: italic; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+.rain-diagram .head, .rain-diagram .node { fill: #fff; stroke-width: 2; }
+.rain-diagram .lifeline { stroke-width: 1.5; }
+.rain-diagram .event line, .rain-diagram .event .wire { fill: none; stroke-width: 1.5; }
+.rain-diagram .chevron { fill: none; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.rain-diagram .event line.double { stroke-width: 5; }
+.rain-diagram .event line.double-inner { stroke: #fff; stroke-width: 2; }
+.rain-diagram .pill { fill: #fff; }
+.rain-diagram .tint { fill-opacity: 0.14; stroke-width: 1.75; }
+.rain-diagram .inner { fill: none; stroke-width: 1.25; }
+.rain-diagram .handle, .rain-diagram .root { fill: #fff; stroke-width: 1.75; }
+.rain-diagram .powerline { fill: none; stroke-width: 1.5; stroke-dasharray: 5 4; }
+/* Authority flows: dashes march from source to consumer (two whole dash
+   periods per loop, so it's seamless) */
+.rain-diagram .powerline { animation: rain-flow 1.4s linear infinite; }
+@keyframes rain-flow { to { stroke-dashoffset: -18; } }
+.rain-diagram .powerline.void, .rain-diagram .powerline.revoked { animation: none; }
+@media (prefers-reduced-motion: reduce) { .rain-diagram .powerline { animation: none; } }
+.rain-diagram .revocation, .rain-diagram .cross { fill: none; stroke: #d33; stroke-width: 1.75; }
+.rain-diagram .diamond { fill: #fde8e8; stroke: #d33; stroke-width: 1.75; }
+.rain-diagram .revoke text { fill: #b3261e; font-size: 12px; }
+.rain-diagram .region-box { fill-opacity: 0.06; stroke-opacity: 0.6; stroke-width: 1.5; pointer-events: none; }
+.rain-diagram .region text.region-caption { fill: #fff; font-size: 11px; font-weight: 600; }
+.rain-diagram .now-line { stroke: #9a958c; stroke-width: 1.5; stroke-dasharray: 1 5; stroke-linecap: round; }
+/* Invisible hit areas, so rows and the now line are easy to grab */
+.rain-diagram .hit { fill: transparent; }
+.rain-diagram .now-handle text { font-size: 16px; }
+.rain-diagram .future { opacity: 0.18; }
+.rain-diagram .revoked, .rain-diagram .void { opacity: 0.4; }
+.rain-diagram .revoked .tint { stroke-dasharray: 3 2; }
+.rain-diagram .unauthorized .tint { stroke: #d33; stroke-dasharray: 2 2; }
+.rain-diagram .revoke.unauthorized .revocation, .rain-diagram .revoke.unauthorized .diamond { stroke-dasharray: 4 3; opacity: 0.55; }
+/* Dark: follows the system unless a host page adds a `light` or `dark` class
+   to the root element (the preview's theme toggle does). No angle brackets
+   in here: inline SVG styles are parsed as markup, not raw text */
+@media (prefers-color-scheme: dark) {
+  .rain-diagram:not(.light) text { fill: #ecebe8; }
+  .rain-diagram:not(.light) .notes text { fill: #9a958c; }
+  .rain-diagram:not(.light) text.caveat { fill: #9a958c; stroke: #1f1e1c; }
+  .rain-diagram:not(.light) :is(.head, .node, .pill, .handle, .root) { fill: #1f1e1c; }
+  .rain-diagram:not(.light) .event line.double-inner { stroke: #1f1e1c; }
+  .rain-diagram:not(.light) .diamond { fill: #3a1f1f; }
+  .rain-diagram:not(.light) .revoke text { fill: #f2867c; }
+}
+.rain-diagram.dark text { fill: #ecebe8; }
+.rain-diagram.dark .notes text { fill: #9a958c; }
+.rain-diagram.dark text.caveat { fill: #9a958c; stroke: #1f1e1c; }
+.rain-diagram.dark :is(.head, .node, .pill, .handle, .root) { fill: #1f1e1c; }
+.rain-diagram.dark .event line.double-inner { stroke: #1f1e1c; }
+.rain-diagram.dark .diamond { fill: #3a1f1f; }
+.rain-diagram.dark .revoke text { fill: #f2867c; }
+</style><text class="title" x="24" y="28">You give your sync server Relay on Anyone</text><g class="powerlines"><path class="powerline valid" data-to="0" d="M354.2,116.0 Q391.6,168.1 349.1,216.2" stroke="#3d7dd8"/><path class="powerline valid" data-from="0" data-to="1" d="M327.6,238.2 Q253.1,232.0 215.9,296.7" stroke="#3d7dd8"/><path class="powerline valid" data-to="2" d="M91.4,359.8 Q106.2,416.2 163.4,404.7" stroke="#e8892b"/><path class="powerline valid" data-from="2" data-to="3" d="M220.8,406.5 Q345.4,446.9 439.7,356.0" stroke="#e8892b"/><path class="powerline valid" data-from="2" data-to="4" d="M198.8,426.7 Q243.7,513.4 341.3,514.6" stroke="#e8892b"/><path class="powerline valid" data-from="4" data-to="5" d="M360.8,536.6 Q305.7,673.1 400.2,786.1" stroke="#e8892b"/><path class="powerline valid" data-from="5" data-to="6" d="M402.9,808.1 Q341.8,935.2 425.3,1049.0" stroke="#e8892b"/></g><g class="event delegate valid" data-event="0" data-cert="doc-you"><path class="wire" d="M354.2,116.0 L349.1,216.2 M347.0,238.2 L332.1,346.8" stroke="#3d7dd8"/><path class="chevron" d="M328.4,337.2 L332.1,346.8 L338.3,338.6" stroke="#3d7dd8"/><rect class="pill" x="308.7" y="216.2" width="79.6" height="22" rx="4"/><rect class="tint" x="308.7" y="216.2" width="79.6" height="22" rx="4" fill="#3d7dd8" stroke="#3d7dd8"/><text x="348.5" y="227.2" text-anchor="middle" dominant-baseline="central">👑 Admin</text><title>doc-you: Doc grants You admin over Doc</title></g><g class="event delegate valid" data-event="1" data-cert="you-anyone"><path class="wire" d="M301.4,362.8 L216.2,318.7 M158.9,316.5 L95.9,331.9" stroke="#3d7dd8"/><path class="chevron" d="M103.5,324.9 L95.9,331.9 L105.9,334.6" stroke="#3d7dd8"/><rect class="pill" x="158.9" y="296.7" width="72.0" height="22" rx="4"/><rect class="tint" x="158.9" y="296.7" width="72.0" height="22" rx="4" fill="#3d7dd8" stroke="#3d7dd8"/><text x="194.9" y="307.7" text-anchor="middle" dominant-baseline="central">👀 Read</text><title>you-anyone: You grants Anyone read over Doc</title></g><g class="event delegate valid" data-event="2" data-cert="anyone-you"><path class="wire" d="M91.4,359.8 L163.4,404.7 M220.8,405.1 L299.0,384.3" stroke="#e8892b"/><path class="chevron" d="M291.6,391.4 L299.0,384.3 L289.0,381.8" stroke="#e8892b"/><rect class="pill" x="141.2" y="404.7" width="79.6" height="22" rx="4"/><rect class="tint" x="141.2" y="404.7" width="79.6" height="22" rx="4" fill="#e8892b" stroke="#e8892b"/><text x="181.0" y="415.7" text-anchor="middle" dominant-baseline="central">👑 Admin</text><title>anyone-you: Anyone grants You admin over Anyone</title></g><g class="event delegate valid" data-event="3" data-cert="you-server"><path class="wire" d="M357.5,370.8 L439.7,354.7 M506.8,336.3 L579.9,308.7" stroke="#e8892b"/><path class="chevron" d="M573.3,316.6 L579.9,308.7 L569.8,307.2" stroke="#e8892b"/><rect class="pill" x="439.7" y="336.3" width="75.9" height="22" rx="4"/><rect class="tint" x="439.7" y="336.3" width="75.9" height="22" rx="4" fill="#e8892b" stroke="#e8892b"/><text x="477.6" y="347.3" text-anchor="middle" dominant-baseline="central">📡 Relay</text><title>you-server: You grants Server relay over Anyone</title></g><g class="event delegate valid" data-event="4" data-cert="you-reader"><path class="wire" d="M334.1,405.9 L356.8,514.6 M360.9,536.6 L376.0,628.9" stroke="#e8892b"/><path class="chevron" d="M369.6,620.9 L376.0,628.9 L379.5,619.2" stroke="#e8892b"/><rect class="pill" x="323.1" y="514.6" width="72.0" height="22" rx="4"/><rect class="tint" x="323.1" y="514.6" width="72.0" height="22" rx="4" fill="#e8892b" stroke="#e8892b"/><text x="359.1" y="525.6" text-anchor="middle" dominant-baseline="central">👀 Read</text><title>you-reader: You grants Reader read over Anyone</title></g><g class="event delegate valid" data-event="5" data-cert="reader-fetcher"><path class="wire" d="M387.0,698.7 L400.2,786.1 M403.3,808.1 L413.6,891.2" stroke="#e8892b"/><path class="chevron" d="M407.5,882.9 L413.6,891.2 L417.5,881.6" stroke="#e8892b"/><rect class="pill" x="364.0" y="786.1" width="75.9" height="22" rx="4"/><rect class="tint" x="364.0" y="786.1" width="75.9" height="22" rx="4" fill="#e8892b" stroke="#e8892b"/><text x="401.9" y="797.1" text-anchor="middle" dominant-baseline="central">📡 Relay</text><title>reader-fetcher: Reader grants Fetcher relay over Anyone</title></g><g class="event delegate valid" data-event="6" data-cert="fetcher-holder"><path class="wire" d="M420.6,966.4 L425.7,1049.0 M427.0,1071.0 L432.5,1157.0" stroke="#e8892b"/><path class="chevron" d="M427.0,1148.3 L432.5,1157.0 L436.9,1147.7" stroke="#e8892b"/><rect class="pill" x="388.4" y="1049.0" width="75.9" height="22" rx="4"/><rect class="tint" x="388.4" y="1049.0" width="75.9" height="22" rx="4" fill="#e8892b" stroke="#e8892b"/><text x="426.3" y="1060.0" text-anchor="middle" dominant-baseline="central">📡 Relay</text><title>fetcher-holder: Fetcher grants Holder relay over Anyone</title></g><g class="principals"><g class="principal" data-principal="doc"><circle class="node" cx="355.7" cy="86.0" r="30.0" stroke="#3d7dd8"/><text x="355.7" y="86.0" text-anchor="middle" dominant-baseline="central">Doc</text></g><g class="principal" data-principal="anyone"><circle class="node" cx="60.5" cy="340.5" r="36.5" stroke="#e8892b"/><text x="60.5" y="340.5" text-anchor="middle" dominant-baseline="central">Anyone</text></g><g class="principal" data-principal="you"><circle class="node" cx="328.0" cy="376.5" r="30.0" stroke="#3f9b5a"/><text x="328.0" y="376.5" text-anchor="middle" dominant-baseline="central">You</text></g><g class="principal" data-principal="server"><circle class="node" cx="611.9" cy="296.7" r="34.2" stroke="#8a5cc9"/><text x="611.9" y="296.7" text-anchor="middle" dominant-baseline="central">Server</text></g><g class="principal" data-principal="reader"><circle class="node" cx="381.7" cy="663.8" r="35.3" stroke="#c2553a"/><text x="381.7" y="663.8" text-anchor="middle" dominant-baseline="central">Reader</text></g><g class="principal" data-principal="fetcher"><circle class="node" cx="418.3" cy="928.7" r="37.8" stroke="#2a9d96"/><text x="418.3" y="928.7" text-anchor="middle" dominant-baseline="central">Fetcher</text></g><g class="principal" data-principal="holder"><circle class="node" cx="434.7" cy="1190.6" r="33.6" stroke="#c94f8a"/><text x="434.7" y="1190.6" text-anchor="middle" dominant-baseline="central">Holder</text></g></g></svg>

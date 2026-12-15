@@ -1,13 +1,13 @@
 //! The core's API on the façade: each method calls
-//! [`keyhive_core::keyhive::Keyhive`]'s method of the same name.
+//! [`keyhive_core::keyhive::Keyhive`]'s method of the same name. The ones
+//! reader secrets change (decrypting, listing documents) are in
+//! [`crate::published`].
 
 use crate::Keyhive;
 use beekem::{keys::LeafKeyPair, operation::CgkaOperation, pcs_key::PcsKey};
 use future_form::FutureForm;
 use keyhive_codec::traits::{Decode, Encode};
 use keyhive_content::{
-    encrypted::EncryptedContent,
-    envelope::Envelope,
     reference::ContentRef,
     store::{CausalDecryptionError, CausalDecryptionState, CiphertextStore, CiphertextStoreExt},
 };
@@ -21,15 +21,15 @@ use keyhive_core::{
     error::not_found::NotFound,
     event::{static_event::StaticEvent, Event},
     keyhive::{
-        CausalDecryptError, CgkaSyncError, EncryptContentError, GenerateGroupError,
-        ReceiveCertificateError, ReceiveCgkaOpError, ReceiveStaticEventError,
+        CgkaSyncError, EncryptContentError, GenerateGroupError, ReceiveCertificateError,
+        ReceiveCgkaOpError, ReceiveStaticEventError,
     },
     listener::membership::MembershipListener,
     principal::{
         active::ImportPrekeySecretsError,
         document::{
-            id::DocumentId, AddMemberError, DecryptError, Document, EncryptError,
-            EncryptedContentWithUpdate, GenerateDocError,
+            id::DocumentId, AddMemberError, Document, EncryptError, EncryptedContentWithUpdate,
+            GenerateDocError,
         },
         group::{id::GroupId, Group, RevokeMemberError},
         individual::{
@@ -554,61 +554,5 @@ where
         archive: Archive<T>,
     ) -> Result<Vec<Arc<StaticEvent<T>>>, ReceiveStaticEventError<K::Error>> {
         self.core.ingest_archive(archive).await
-    }
-
-    /// Decrypt `encrypted` out of `doc`.
-    pub async fn try_decrypt_content(
-        &self,
-        doc: DocumentId,
-        encrypted: &EncryptedContent<P, T>,
-    ) -> Result<Envelope<T, Vec<u8>>, DecryptError> {
-        self.core.try_decrypt_content(doc, encrypted).await
-    }
-
-    /// [`Self::try_decrypt_content`], also returning the application secret
-    /// the content was encrypted under, as causal decryption starts from.
-    pub async fn try_decrypt_content_keyed(
-        &self,
-        doc: DocumentId,
-        encrypted: &EncryptedContent<P, T>,
-    ) -> Result<(Envelope<T, Vec<u8>>, SymmetricKey), DecryptError> {
-        self.core.try_decrypt_content_keyed(doc, encrypted).await
-    }
-
-    /// Decrypt `encrypted` out of `doc`, then walk back through the ancestors
-    /// it lists, and theirs in turn.
-    pub async fn try_causal_decrypt_content(
-        &self,
-        doc: DocumentId,
-        encrypted: &EncryptedContent<P, T>,
-    ) -> Result<CausalDecryptionState<T, P>, CausalDecryptError<F, T, P, C>>
-    where
-        P: Encode + Clone,
-    {
-        self.core.try_causal_decrypt_content(doc, encrypted).await
-    }
-
-    /// Every document this replica's identity reaches, and its access to each.
-    pub async fn reachable_docs(
-        &self,
-    ) -> Result<BTreeMap<DocumentId, Power>, KeylineStorageError<K::Error>> {
-        self.core.reachable_docs().await
-    }
-
-    /// [`Self::reachable_docs`], with each document's handle.
-    #[allow(clippy::type_complexity)]
-    pub async fn reachable_doc_handles(
-        &self,
-    ) -> Result<
-        BTreeMap<
-            DocumentId,
-            (
-                Document<keyhive_core::keyhive::Keyhive<F, S, T, P, C, L, R, K>>,
-                Power,
-            ),
-        >,
-        KeylineStorageError<K::Error>,
-    > {
-        self.core.reachable_doc_handles().await
     }
 }

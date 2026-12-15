@@ -11,6 +11,7 @@ use dupe::Dupe;
 use ed25519_dalek::Signer;
 use future_form::{future_form, FutureForm, Local, Sendable};
 use tracing::instrument;
+use zeroize::Zeroizing;
 
 /// An in-memory signer.
 ///
@@ -52,6 +53,23 @@ impl MemorySigner {
     /// ```
     pub fn generate<R: rand::CryptoRng>(csprng: &mut R) -> Self {
         Self(ed25519_dalek::SigningKey::generate(csprng))
+    }
+
+    /// The signer for the Ed25519 signing key `bytes`.
+    ///
+    /// ```
+    /// # use rand::{rand_core::UnwrapErr, rngs::SysRng};
+    /// # use keyhive_crypto::signer::memory::MemorySigner;
+    /// let signer = MemorySigner::generate(&mut UnwrapErr(SysRng));
+    /// assert_eq!(MemorySigner::from_bytes(&signer.to_bytes()), signer);
+    /// ```
+    pub fn from_bytes(bytes: &[u8; 32]) -> Self {
+        Self(ed25519_dalek::SigningKey::from_bytes(bytes))
+    }
+
+    /// The Ed25519 signing key's bytes, wiped when dropped.
+    pub fn to_bytes(&self) -> Zeroizing<[u8; 32]> {
+        Zeroizing::new(self.0.to_bytes())
     }
 
     /// Sign a byte slice synchronously.

@@ -319,3 +319,53 @@ async fn adoption_from_a_removed_relay_conveys_no_more_than_relay() -> Result<()
     );
     Ok(())
 }
+
+/// A relay holds no key of its own, but given a member's prekey secrets it
+/// reads as that member, from a copy of the CGKA state it relays.
+#[tokio::test]
+async fn a_relay_reads_as_a_member_whose_secrets_it_holds() -> Result<()> {
+    let mut ctx = TestContext::new().await;
+    let alice = ctx.individual("alice").await?;
+    let reader = ctx.individual("reader").await?;
+    let relay = ctx.individual("relay").await?;
+    let design_doc = ctx.doc(&alice, "design_doc").await?;
+    alice.add_member(reader.id(), design_doc, Read).await?;
+    alice.add_member(relay.id(), design_doc, Relay).await?;
+    let ct = ctx.encrypt(&alice, design_doc, b"for the reader").await?;
+    ctx.sync_all_unsent().await?;
+
+    assert!(
+        relay.try_decrypt_content(design_doc, &ct).await.is_err(),
+        "a relay cannot read as itself"
+    );
+    let secrets = keyhive_core::principal::active::decode_prekey_secrets(
+        &reader.export_prekey_secrets().await,
+    )
+    .expect("a valid export");
+    assert_eq!(
+        relay
+            .try_decrypt_content_as(design_doc, &ct, reader.id(), &secrets)
+            .await?
+            .plaintext,
+        b"for the reader".to_vec()
+    );
+    assert!(
+        relay
+            .try_decrypt_content_as(design_doc, &ct, reader.id(), &Default::default())
+            .await
+            .is_err(),
+        "without the member's secrets, nothing opens"
+    );
+    assert_eq!(
+        relay
+            .cgka_ops_for_doc(&design_doc)
+            .await
+            .map(|ops| ops.len()),
+        alice
+            .cgka_ops_for_doc(&design_doc)
+            .await
+            .map(|ops| ops.len()),
+        "reading as the reader leaves the relay's CGKA graph as it was"
+    );
+    Ok(())
+}
