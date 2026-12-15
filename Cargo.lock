@@ -1044,7 +1044,7 @@ dependencies = [
 
 [[package]]
 name = "keyhive_core"
-version = "0.14.1"
+version = "0.15.0"
 dependencies = [
  "arbitrary",
  "async-lock",
@@ -1086,7 +1086,7 @@ dependencies = [
 
 [[package]]
 name = "keyhive_crypto"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "arbitrary",
  "blake3",
@@ -1111,7 +1111,7 @@ dependencies = [
 
 [[package]]
 name = "keyhive_wasm"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "base64-simd",
  "blake3",
@@ -1138,7 +1138,7 @@ dependencies = [
 
 [[package]]
 name = "keyline"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "arbitrary",
  "bijoux",
@@ -1156,7 +1156,7 @@ dependencies = [
 
 [[package]]
 name = "keyline_memory"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "async-lock",
  "bolero",
