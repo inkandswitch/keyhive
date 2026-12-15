@@ -1,6 +1,6 @@
 [package]
 name = "keyhive_crypto"
-version = "0.7.0"
+version = "0.7.1"
 description = "Shared cryptographic primitives for Keyhive"
 
 authors.workspace = true
