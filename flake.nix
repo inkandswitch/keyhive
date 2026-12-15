@@ -280,9 +280,9 @@
             # feature, which is what kept `keyline` off Wasm until the
             # workspace turned off `chacha20poly1305`'s default features.
             cargo check -p beekem -p keyhive_codec -p keyhive_content -p keyhive_crypto -p keyline -p keyline_memory --no-default-features --target wasm32-unknown-unknown
-            # Unit tests, and every conformance scenario against MemoryKeyline,
-            # on the no_std crate code: the harness is std, the crates never
-            # link it.
+            # Unit tests, and every conformance scenario against MemoryKeyline and
+            # ReferenceKeyline, on the no_std crate code: the harness is std,
+            # the crates never link it.
             cargo test -p keyline -p keyline_memory --no-default-features
           '';
 
@@ -316,8 +316,8 @@
           # also reads BOLERO_RANDOM_TEST_TIME_MS); hosted CI runs this quick
           # sweep per PR and a thorough one nightly (see test-bolero.yml).
           # Harnesses live in `keyline` (codec round-trip and canonicality) and
-          # `keyline_memory` (the conformance laws, which check `MemoryKeyline`
-          # against two independent oracles). The `bolero` profile is optimized
+          # `keyline_memory` (the conformance laws, which check `MemoryKeyline` and
+          # `ReferenceKeyline` against two independent oracles). The `bolero` profile is optimized
           # with debug assertions and overflow checks on.
           ci-bolero = mkCheck "ci-bolero" ''
             export BOLERO_RANDOM_ITERATIONS="''${BOLERO_RANDOM_ITERATIONS:-1000}"
