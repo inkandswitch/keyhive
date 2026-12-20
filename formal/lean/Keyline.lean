@@ -15,3 +15,9 @@ import Keyline.Proof.Widen
 import Keyline.Proof.Threshold.Level
 import Keyline.Proof.Threshold.Stratum1
 import Keyline.Proof.Threshold.Stratum2
+import Keyline.Proof.Seniority
+import Keyline.Proof.RouteCheck
+import Keyline.Proof.SeniorityExamples
+import Keyline.Proof.Total
+import Keyline.Proof.Rooting
+import Keyline.Proof.OrderIndependence
