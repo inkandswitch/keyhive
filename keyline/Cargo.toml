@@ -25,6 +25,10 @@ thiserror = { workspace = true }
 tracing = { workspace = true, features = ["attributes"] }
 
 [[test]]
+name = "lean_oracle"
+required-features = ["test_utils"]
+
+[[test]]
 name = "signing"
 required-features = ["test_utils"]
 
