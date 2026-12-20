@@ -322,11 +322,11 @@ macro_rules! keyline_conformance {
             audience_revocation_without_admin_reach_is_total,
             admin_reach_covers_a_transited_node,
             non_admin_revocation_is_confined_to_own_node,
-            ex_admin_reach_is_frozen,
-            mutual_revocations_both_take_effect,
-            root_role_admin_can_revoke_the_root_edge,
+            ex_admin_reach_is_frozen_below_admin,
+            peer_admins_cannot_revoke_each_other,
+            root_edge_answers_only_to_its_endpoints,
             edit_rooted_root_edge_is_irrevocable,
-            root_role_duel_kills_creation_memberships_even_when_edit_rooted,
+            root_role_admins_cannot_duel,
             senior_role_admin_revokes_inside_junior_role,
             supply_is_daisy_chained,
             covered_edges_are_clamped_not_just_gated,
@@ -347,6 +347,9 @@ macro_rules! keyline_conformance {
             signed_certificates_agree_with_fixtures,
             closure_holds_what_a_document_needs,
             delegations_to_lists_dead_delegations_too,
+            senior_removes_an_appointee_of_an_appointee,
+            a_route_around_the_revoker_shields_the_appointment,
+            devices_answer_to_the_recovery_key,
         );
         $crate::__keyline_conformance_laws!($backend);
     };
