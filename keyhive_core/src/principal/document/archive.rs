@@ -184,14 +184,19 @@ mod tests {
     /// encodings and however many there are.
     #[test]
     fn the_encoded_length_is_exact() {
+        // Sets are drawn as lists and collected: bolero's `HashSet` generator
+        // rejects a draw whenever two elements collide, which for
+        // `Option<u32>` is most draws.
         bolero::check!()
             .with_type::<(
-                HashSet<Option<u32>>,
-                HashSet<Option<u32>>,
+                Vec<Option<u32>>,
+                Vec<Option<u32>>,
                 Vec<(Option<u32>, [u8; 32])>,
             )>()
             .for_each(|(heads, state, keys)| {
-                assert_length_is_exact(&archive_of(heads, state, keys));
+                let heads = heads.iter().copied().collect();
+                let state = state.iter().copied().collect();
+                assert_length_is_exact(&archive_of(&heads, &state, keys));
             });
     }
 
