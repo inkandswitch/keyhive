@@ -6,4 +6,9 @@ import Keyline.Scenarios
 import Keyline.Proof.Order
 import Keyline.Proof.Iterate
 import Keyline.Proof.Level
+import Keyline.Proof.Escalation
+import Keyline.Proof.Permanence
 import Keyline.Proof.Evaluate
+import Keyline.Proof.DenyOnly
+import Keyline.Proof.Universe
+import Keyline.Proof.Widen
