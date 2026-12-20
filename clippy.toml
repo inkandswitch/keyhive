@@ -1,7 +1,12 @@
 # Every BLAKE3 key derivation takes its context from
 # `keyhive_crypto::context::Context`, so no two derivations share a context
 # and every context is reviewed in one place.
+#
+# Every `bolero` harness over an `Arbitrary` type draws through
+# `keyhive_codec::laws::arbitrary`: `with_arbitrary` draws nothing for a type
+# whose size hint has no upper bound, and the harness passes anyway.
 disallowed-methods = [
   { path = "blake3::Hasher::new_derive_key", reason = "take a context from keyhive_crypto::context::Context" },
   { path = "blake3::derive_key", reason = "take a context from keyhive_crypto::context::Context" },
+  { path = "bolero::TestTarget::with_arbitrary", reason = "draws nothing for unbounded size hints; use .with_generator(keyhive_codec::laws::arbitrary::<T>())" },
 ]

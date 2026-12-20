@@ -52,6 +52,7 @@ jobs:
             ci-browser,
             ci-no-std,
             ci-deny,
+            ci-lean,
             ci-msrv,
             ci-e2e,
           ]

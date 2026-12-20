@@ -119,7 +119,7 @@ pub fn evaluate<W>(set: &CertSet<W>) -> Evaluation {
             let o = own_ctx(c);
             for &l in level.iter().filter(|l| le(**l, can)) {
                 for &x in &ctx {
-                    if excl(x, iss) || excl(o, iss) || excl(x, aud) {
+                    if excl(x, aud) {
                         continue;
                     }
                     for &s in &node {

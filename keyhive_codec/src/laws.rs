@@ -8,20 +8,59 @@
 
 use crate::traits::{Decode, Encode, StreamDecode};
 use alloc::vec::Vec;
-use arbitrary::Arbitrary;
+use arbitrary::{Arbitrary, Unstructured};
+use bolero::generator::bolero_generator::{driver::Options, gen_arbitrary, ValueGenerator};
 use core::fmt::Debug;
+
+/// Draws a `T` for a `bolero` harness. Use this, not `with_arbitrary`:
+/// `.with_generator(arbitrary::<T>())`.
+///
+/// `bolero`'s `with_arbitrary::<T>()` draws no input at all when
+/// [`Arbitrary::size_hint`] gives `T` no upper bound, and the harness passes
+/// without running a case. That is every `Vec`, everything holding one, and
+/// every type that keeps the default hint. [`Bounded`] caps the hint at the
+/// driver's default input length, which no draw can exceed anyway.
+pub fn arbitrary<T>() -> impl ValueGenerator<Output = T>
+where
+    T: for<'a> Arbitrary<'a> + 'static,
+{
+    gen_arbitrary::<Bounded<T>>().map_gen(|bounded| bounded.0)
+}
+
+/// A `T` whose size hint is bounded by the driver's default input length,
+/// so that `bolero` draws it. See [`arbitrary`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bounded<T>(pub T);
+
+impl<'a, T: Arbitrary<'a>> Arbitrary<'a> for Bounded<T> {
+    fn arbitrary(u: &mut Unstructured<'a>) -> arbitrary::Result<Self> {
+        T::arbitrary(u).map(Bounded)
+    }
+
+    fn arbitrary_take_rest(u: Unstructured<'a>) -> arbitrary::Result<Self> {
+        T::arbitrary_take_rest(u).map(Bounded)
+    }
+
+    fn size_hint(depth: usize) -> (usize, Option<usize>) {
+        let (lower, upper) = T::size_hint(depth);
+        let cap = Options::DEFAULT_MAX_LEN.max(lower);
+        (lower, Some(upper.map_or(cap, |upper| upper.min(cap))))
+    }
+}
 
 /// _Round trip:_ `decode(encode(x)) == x`.
 pub fn round_trip<T>()
 where
     T: for<'a> Arbitrary<'a> + Debug + Decode + Encode + PartialEq + 'static,
 {
-    bolero::check!().with_arbitrary::<T>().for_each(|value| {
-        assert_eq!(
-            &T::decode(value.encode().as_bytes()).expect("round trip"),
-            value
-        );
-    });
+    bolero::check!()
+        .with_generator(arbitrary::<T>())
+        .for_each(|value| {
+            assert_eq!(
+                &T::decode(value.encode().as_bytes()).expect("round trip"),
+                value
+            );
+        });
 }
 
 /// _Canonicality_ near valid encodings: mutate the encoding of an arbitrary
@@ -36,7 +75,7 @@ where
     T: for<'a> Arbitrary<'a> + Debug + Decode + Encode + 'static,
 {
     bolero::check!()
-        .with_arbitrary::<(T, Mutation, Vec<Mutation>)>()
+        .with_generator(arbitrary::<(T, Mutation, Vec<Mutation>)>())
         .for_each(|(value, first, rest)| {
             let mut bytes = value.encode().into_bytes();
             for m in core::iter::once(first).chain(rest) {
@@ -56,7 +95,7 @@ where
     T: for<'a> Arbitrary<'a> + Debug + Encode + PartialEq + StreamDecode + 'static,
 {
     bolero::check!()
-        .with_arbitrary::<(T, Vec<u8>, Option<Mutation>)>()
+        .with_generator(arbitrary::<(T, Vec<u8>, Option<Mutation>)>())
         .for_each(|(value, rest, mutation)| {
             let mut bytes = value.encode().into_bytes();
             bytes.extend_from_slice(rest);

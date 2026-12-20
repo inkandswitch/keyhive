@@ -1,6 +1,10 @@
 [default.extend-words]
 # Deliberate spelling, used throughout the BeeKEM API surface
 encrypter = "encrypter"
+# The Rust-to-proof-assistant translator (https://github.com/cryspen/hax)
+hax = "hax"
+# Lean's `ConstantInfo.thmInfo`: a theorem's declaration
+thm = "thm"
 
 [default.extend-identifiers]
 r_ba = "r_ba"

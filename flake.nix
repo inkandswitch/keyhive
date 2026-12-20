@@ -47,6 +47,11 @@
           config.allowUnfree = true;
         };
 
+        # Lean 4 for the Keyline model in `formal/lean/`. From unstable for a
+        # recent compiler; `formal/lean/lean-toolchain` pins the same version
+        # so elan users get an identical toolchain.
+        lean4 = unstable.lean4;
+
         # Single sources of truth for versions that must agree across files.
         # Each is read from the manifest that owns it so the flake cannot drift.
         workspaceManifest = builtins.fromTOML (builtins.readFile ./Cargo.toml);
@@ -286,6 +291,21 @@
             cargo test -p keyline -p keyline_memory --no-default-features
           '';
 
+          # The Lean model of Keyline: build it with warnings as errors (which
+          # runs the scenario checks), audit every theorem's axioms, then check
+          # the compiled model against the crate's oracles on generated sets.
+          ci-lean = pkgs.writeShellApplication {
+            name = "keyhive-ci-lean";
+            runtimeInputs = ci-env ++ [ lean4 pkgs.stdenv.cc ];
+            text = ''
+              set -x
+              export BOLERO_RANDOM_ITERATIONS="''${BOLERO_RANDOM_ITERATIONS:-1000}"
+              (cd formal/lean && lake build --wfail && lake env lean AxiomAudit.lean)
+              KEYLINE_LEAN_ORACLE="$PWD/formal/lean/.lake/build/bin/keyline-oracle" \
+                cargo test -p keyline --features test_utils --test lean_oracle -- --ignored
+            '';
+          };
+
           ci-deny = mkCheck "ci-deny" ''
             cargo deny check
           '';
@@ -515,6 +535,9 @@
           "test:ts:web:report:latest" = cmd "Open the latest Playwright report"
             "${playwright} show-report";
 
+          "lean:check" = cmd "Check the Lean model of Keyline and run it against the Rust oracles"
+            ''exec ${ci-checks.ci-lean}/bin/keyhive-ci-lean "$@"'';
+
           "lint:wasm-mut" = cmd "Lint for &mut on wasm_bindgen boundaries"
             ''${pkgs.bash}/bin/bash "$WORKSPACE_ROOT/scripts/lint-wasm-mut.sh" --workspace-root "$WORKSPACE_ROOT"'';
 
@@ -589,6 +612,7 @@
               pkgs.esbuild
               pkgs.http-server
               pkgs.irust
+              lean4
               pkgs.nodejs
               pkgs.playwright-driver
               pkgs.playwright-driver.browsers

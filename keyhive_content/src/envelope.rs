@@ -226,7 +226,10 @@ mod tests {
     #[test]
     fn an_envelope_encodes_the_same_into_a_wiped_buffer() {
         bolero::check!()
-            .with_arbitrary::<(Vec<([u8; 32], [u8; 32])>, Vec<u8>)>()
+            .with_generator(keyhive_codec::laws::arbitrary::<(
+                Vec<([u8; 32], [u8; 32])>,
+                Vec<u8>,
+            )>())
             .for_each(|(ancestors, payload)| {
                 let envelope = arbitrary_envelope(ancestors, payload);
                 let wiped = envelope.encode_zeroizing();
@@ -238,7 +241,10 @@ mod tests {
     #[test]
     fn envelopes_round_trip() {
         bolero::check!()
-            .with_arbitrary::<(Vec<([u8; 32], [u8; 32])>, Vec<u8>)>()
+            .with_generator(keyhive_codec::laws::arbitrary::<(
+                Vec<([u8; 32], [u8; 32])>,
+                Vec<u8>,
+            )>())
             .for_each(|(ancestors, payload)| {
                 let original = arbitrary_envelope(ancestors, payload);
                 let bytes = original.encode();
@@ -254,7 +260,12 @@ mod tests {
         use keyhive_codec::laws::Mutation;
 
         bolero::check!()
-            .with_arbitrary::<(Vec<([u8; 32], [u8; 32])>, Vec<u8>, Mutation, Vec<Mutation>)>()
+            .with_generator(keyhive_codec::laws::arbitrary::<(
+                Vec<([u8; 32], [u8; 32])>,
+                Vec<u8>,
+                Mutation,
+                Vec<Mutation>,
+            )>())
             .for_each(|(ancestors, payload, first, rest)| {
                 let mut bytes = arbitrary_envelope(ancestors, payload).encode().into_bytes();
                 for m in core::iter::once(first).chain(rest) {
@@ -330,7 +341,7 @@ mod tests {
     #[test]
     fn a_write_opens_to_its_payload_and_ancestors() {
         bolero::check!()
-            .with_arbitrary::<(Vec<u8>, Vec<u8>, u8)>()
+            .with_generator(keyhive_codec::laws::arbitrary::<(Vec<u8>, Vec<u8>, u8)>())
             .for_each(|(ancestor_refs, payload, last)| {
                 let doc_id = Identifier::from(&SigningKey::from_bytes(&[2; 32]));
                 let ancestors: Vec<_> = ancestor_refs

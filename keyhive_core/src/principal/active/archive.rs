@@ -165,7 +165,7 @@ mod tests {
     #[test]
     fn key_pairs_encode_the_same_into_a_wiped_buffer() {
         bolero::check!()
-            .with_arbitrary::<Vec<[u8; 32]>>()
+            .with_generator(keyhive_codec::laws::arbitrary::<Vec<[u8; 32]>>())
             .for_each(|secrets| {
                 let key_pairs: BTreeMap<_, _> = secrets
                     .iter()

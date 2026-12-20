@@ -27,6 +27,8 @@
 // (the `test_utils` feature, which implies `std`). The scenarios need only the
 // `conformance` feature, so a backend can run them without `std`.
 #[cfg(all(feature = "arbitrary", any(test, feature = "test_utils")))]
+pub mod coverage;
+#[cfg(all(feature = "arbitrary", any(test, feature = "test_utils")))]
 pub mod gen;
 #[cfg(all(feature = "arbitrary", any(test, feature = "test_utils")))]
 pub mod laws;

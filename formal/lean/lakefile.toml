@@ -1,0 +1,11 @@
+name = "keyline"
+version = "0.1.0"
+defaultTargets = ["Keyline", "keyline-oracle"]
+
+[[lean_lib]]
+name = "Keyline"
+precompileModules = true
+
+[[lean_exe]]
+name = "keyline-oracle"
+root = "Main"

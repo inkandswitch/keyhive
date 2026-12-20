@@ -372,7 +372,7 @@ mod tests {
     #[cfg(feature = "arbitrary")]
     fn codec_laws() {
         bolero::check!()
-            .with_arbitrary::<Revocation<Watermark>>()
+            .with_generator(keyhive_codec::laws::arbitrary::<Revocation<Watermark>>())
             .for_each(|r| {
                 let encoded = r.encode();
                 let decoded = Revocation::decode(encoded.as_bytes()).expect("round trip");

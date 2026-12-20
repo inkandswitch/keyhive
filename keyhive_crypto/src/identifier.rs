@@ -276,7 +276,7 @@ mod tests {
     #[cfg(feature = "arbitrary")]
     fn round_trips_through_verifying_key() {
         bolero::check!()
-            .with_arbitrary::<Identifier>()
+            .with_generator(keyhive_codec::laws::arbitrary::<Identifier>())
             .for_each(|id| {
                 assert_eq!(Identifier::try_from(id.verifying_key()), Ok(*id));
                 assert_eq!(Identifier::decode(id.as_bytes()), Ok(*id));

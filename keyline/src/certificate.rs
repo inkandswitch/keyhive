@@ -425,7 +425,7 @@ mod tests {
     #[cfg(feature = "arbitrary")]
     fn codec_laws() {
         bolero::check!()
-            .with_arbitrary::<Certificate<Watermark>>()
+            .with_generator(keyhive_codec::laws::arbitrary::<Certificate<Watermark>>())
             .for_each(|c| {
                 let encoded = c.encode();
                 assert_eq!(
