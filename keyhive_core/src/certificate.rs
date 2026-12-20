@@ -370,7 +370,7 @@ mod tests {
             .build()
             .expect("a runtime starts");
         bolero::check!()
-            .with_arbitrary::<(CertSet<u64>, u8, u8, u8)>()
+            .with_generator(keyhive_codec::laws::arbitrary::<(CertSet<u64>, u8, u8, u8)>())
             .for_each(|(set, pick, doc, who)| {
                 let delegations: Vec<Issued<Delegation>> = set.delegations().copied().collect();
                 let Some(&through) = delegations.get(usize::from(*pick) % delegations.len().max(1))
@@ -653,7 +653,7 @@ mod tests {
             .build()
             .expect("a runtime starts");
         bolero::check!()
-            .with_arbitrary::<CertSet<u64>>()
+            .with_generator(keyhive_codec::laws::arbitrary::<CertSet<u64>>())
             .for_each(|set| {
                 let verified: BTreeMap<CertificateId, VerifiedCertificate<u64>> = set
                     .certs

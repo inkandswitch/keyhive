@@ -216,7 +216,7 @@ mod tests {
             + PartialEq,
     {
         bolero::check!()
-            .with_arbitrary::<(T, Vec<u8>)>()
+            .with_generator(crate::laws::arbitrary::<(T, Vec<u8>)>())
             .for_each(|(value, rest)| {
                 let mut bytes = value.encode().into_bytes();
                 assert_eq!(T::decode(&bytes).as_ref(), Ok(value), "round trip");
@@ -226,7 +226,7 @@ mod tests {
                 assert_eq!(after, rest.as_slice(), "the rest is untouched");
             });
         bolero::check!()
-            .with_arbitrary::<Vec<u8>>()
+            .with_generator(crate::laws::arbitrary::<Vec<u8>>())
             .for_each(|bytes| {
                 if let Ok((value, rest)) = T::decode_next(bytes) {
                     let mut again = value.encode().into_bytes();

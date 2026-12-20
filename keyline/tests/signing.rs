@@ -387,7 +387,11 @@ fn works_for_revocations() {
 #[test]
 fn sign_verify_round_trip_property() {
     bolero::check!()
-        .with_arbitrary::<(Delegation, Revocation<Vec<u8>>, [u8; 32])>()
+        .with_generator(keyhive_codec::laws::arbitrary::<(
+            Delegation,
+            Revocation<Vec<u8>>,
+            [u8; 32],
+        )>())
         .for_each(|(d, r, seed)| {
             let key = SigningKey::from(*seed);
             let verified = Verified::sign_sync(d, &key).expect("any valid key signs");

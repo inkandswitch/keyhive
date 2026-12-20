@@ -230,7 +230,7 @@ mod tests {
     #[cfg(feature = "arbitrary")]
     fn codec_laws() {
         bolero::check!()
-            .with_arbitrary::<Delegation>()
+            .with_generator(keyhive_codec::laws::arbitrary::<Delegation>())
             .for_each(|d| {
                 let encoded = d.encode();
                 let decoded = Delegation::decode(encoded.as_bytes()).expect("round trip");

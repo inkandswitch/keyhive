@@ -116,7 +116,7 @@ mod tests {
     #[test]
     fn a_signature_over_bytes_verifies_as_no_other_kind() {
         bolero::check!()
-            .with_arbitrary::<Vec<u8>>()
+            .with_generator(keyhive_codec::laws::arbitrary::<Vec<u8>>())
             .for_each(|payload| {
                 let key = SigningKey::from_bytes(&[2; 32]);
                 let signed = Verified::sign_sync(&Bytes::from(payload.clone()), &key)

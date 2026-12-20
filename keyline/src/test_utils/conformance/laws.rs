@@ -64,7 +64,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<CertSet<C::Watermark>>()
+        .with_generator(keyhive_codec::laws::arbitrary::<CertSet<C::Watermark>>())
         .for_each(|set| {
             let set = set.without_revocations();
             let expected = naive::reaches(&set);
@@ -91,7 +91,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<CertSet<C::Watermark>>()
+        .with_generator(keyhive_codec::laws::arbitrary::<CertSet<C::Watermark>>())
         .for_each(|set| {
             let expected = naive::evaluate(set);
             let k: Harness<C> = build(set.certs.iter().cloned());
@@ -131,7 +131,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<CertSet<C::Watermark>>()
+        .with_generator(keyhive_codec::laws::arbitrary::<CertSet<C::Watermark>>())
         .for_each(|set| {
             let expected = threshold::evaluate(set);
             let k: Harness<C> = build(set.certs.iter().cloned());
@@ -160,7 +160,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<CertSet<C::Watermark>>()
+        .with_generator(keyhive_codec::laws::arbitrary::<CertSet<C::Watermark>>())
         .for_each(|set| {
             let k: Harness<C> = build(set.certs.iter().cloned());
             for r in set.revocations() {
@@ -181,7 +181,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<CertSet<C::Watermark>>()
+        .with_generator(keyhive_codec::laws::arbitrary::<CertSet<C::Watermark>>())
         .for_each(|set| {
             let with: Harness<C> = build(set.certs.iter().cloned());
             let without: Harness<C> = build(set.without_watermarks().certs);
@@ -196,7 +196,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<(CertSet<C::Watermark>, u64)>()
+        .with_generator(keyhive_codec::laws::arbitrary::<(CertSet<C::Watermark>, u64)>())
         .for_each(|(set, seed)| {
             let a: Harness<C> = build(set.certs.iter().cloned());
             for b in [
@@ -215,7 +215,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<CertSet<C::Watermark>>()
+        .with_generator(keyhive_codec::laws::arbitrary::<CertSet<C::Watermark>>())
         .for_each(|set| {
             let mut k: Harness<C> = build(set.certs.iter().cloned());
             let before = (k.digest(), observe(&k, set));
@@ -232,7 +232,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<CertSet<C::Watermark>>()
+        .with_generator(keyhive_codec::laws::arbitrary::<CertSet<C::Watermark>>())
         .for_each(|set| {
             let with: Harness<C> = build(set.certs.iter().cloned());
             let after = observe(&with, set);
@@ -270,7 +270,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<(CertSet<C::Watermark>, u64)>()
+        .with_generator(keyhive_codec::laws::arbitrary::<(CertSet<C::Watermark>, u64)>())
         .for_each(|(set, seed)| {
             let a: Harness<C> = build(set.certs.iter().cloned());
             let b: Harness<C> = build(set.shuffled(*seed).certs);
@@ -307,7 +307,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<CertSet<C::Watermark>>()
+        .with_generator(keyhive_codec::laws::arbitrary::<CertSet<C::Watermark>>())
         .for_each(|set| {
             let k: Harness<C> = build(set.certs.iter().cloned());
             for s in ids() {
@@ -352,7 +352,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<CertSet<C::Watermark>>()
+        .with_generator(keyhive_codec::laws::arbitrary::<CertSet<C::Watermark>>())
         .for_each(|set| {
             let k: Harness<C> = build(set.certs.iter().cloned());
             for d in set.delegations() {
@@ -386,7 +386,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<CertSet<C::Watermark>>()
+        .with_generator(keyhive_codec::laws::arbitrary::<CertSet<C::Watermark>>())
         .for_each(|set| {
             let expected = naive::reaches(&set.without_revocations());
             let k: Harness<C> = build(set.certs.iter().cloned());
@@ -410,7 +410,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<CertSet<C::Watermark>>()
+        .with_generator(keyhive_codec::laws::arbitrary::<CertSet<C::Watermark>>())
         .for_each(|set| {
             let all: Harness<C> = build(set.certs.iter().cloned());
             for i in 0..set.certs.len() {
@@ -434,7 +434,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<CertSet<C::Watermark>>()
+        .with_generator(keyhive_codec::laws::arbitrary::<CertSet<C::Watermark>>())
         .for_each(|set| {
             let k: Harness<C> = build(set.certs.iter().cloned());
             let ids_in_set: BTreeSet<_> = set
@@ -485,7 +485,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<CertSet<C::Watermark>>()
+        .with_generator(keyhive_codec::laws::arbitrary::<CertSet<C::Watermark>>())
         .for_each(|set| {
             let all: Harness<C> = build(set.certs.iter().cloned());
             let by_id: BTreeMap<_, _> = set
@@ -542,7 +542,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<(CertSet<C::Watermark>, u64)>()
+        .with_generator(keyhive_codec::laws::arbitrary::<(CertSet<C::Watermark>, u64)>())
         .for_each(|(set, mask)| {
             let all: Harness<C> = build(set.certs.iter().cloned());
             let kept = set
@@ -581,7 +581,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<(CertSet<C::Watermark>, u8)>()
+        .with_generator(keyhive_codec::laws::arbitrary::<(CertSet<C::Watermark>, u8)>())
         .for_each(|(set, split)| {
             let singles: Harness<C> = build(set.certs.iter().cloned());
             let expected = (singles.digest(), observe(&singles, set));
@@ -628,7 +628,7 @@ where
     C::Watermark: TestWatermark,
 {
     bolero::check!()
-        .with_arbitrary::<CertSet<C::Watermark>>()
+        .with_generator(keyhive_codec::laws::arbitrary::<CertSet<C::Watermark>>())
         .for_each(|set| {
             let fresh: Harness<C> = build(set.certs.iter().cloned());
             let expected = observe(&fresh, set);
@@ -663,7 +663,7 @@ mod tests {
     #[test]
     fn oracles_agree() {
         bolero::check!()
-            .with_arbitrary::<CertSet<Vec<u8>>>()
+            .with_generator(keyhive_codec::laws::arbitrary::<CertSet<Vec<u8>>>())
             .for_each(|set| {
                 let value = naive::evaluate(set);
                 let threshold = threshold::evaluate(set);

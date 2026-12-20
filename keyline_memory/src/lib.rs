@@ -478,7 +478,7 @@ mod tests {
         #[test]
         fn after_every_insert() {
             bolero::check!()
-                .with_arbitrary::<CertSet<Watermark>>()
+                .with_generator(keyhive_codec::laws::arbitrary::<CertSet<Watermark>>())
                 .for_each(|set| {
                     let mut fast = Harness::<Fast>::default();
                     let mut reference = Harness::<Reference>::default();

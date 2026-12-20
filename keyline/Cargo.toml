@@ -53,7 +53,7 @@ arbitrary = ["dep:arbitrary", "keyhive_crypto/arbitrary", "std"]
 conformance = ["dep:sha2", "ed25519-dalek/hazmat", "keyhive_crypto/unchecked"]
 # Everything the full test suite needs: the scenarios plus the generator, the
 # oracles, and the `bolero` laws.
-test_utils = ["arbitrary", "conformance", "dep:bolero"]
+test_utils = ["arbitrary", "conformance", "dep:bolero", "keyhive_codec/laws"]
 
 [lints]
 workspace = true

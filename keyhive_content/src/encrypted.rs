@@ -776,7 +776,11 @@ mod tests {
     #[test]
     fn small_content_round_trips_through_its_bytes() {
         bolero::check!()
-            .with_arbitrary::<(Vec<u8>, [u8; 32], [u8; 32])>()
+            .with_generator(keyhive_codec::laws::arbitrary::<(
+                Vec<u8>,
+                [u8; 32],
+                [u8; 32],
+            )>())
             .for_each(|(plaintext, content_ref, doc_seed)| {
                 let doc = Identifier::from(&SigningKey::from_bytes(doc_seed));
                 let content: Content = EncryptedContent::encrypt(

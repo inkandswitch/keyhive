@@ -38,5 +38,5 @@ pub mod error;
 pub mod prefixed;
 pub mod traits;
 
-#[cfg(feature = "laws")]
+#[cfg(any(test, feature = "laws"))]
 pub mod laws;

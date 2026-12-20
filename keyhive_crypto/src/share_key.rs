@@ -402,7 +402,11 @@ mod tests {
     #[test]
     fn both_sides_of_an_exchange_derive_the_same_key() {
         bolero::check!()
-            .with_arbitrary::<(ShareSecretKey, ShareSecretKey, ShareSecretKey)>()
+            .with_generator(keyhive_codec::laws::arbitrary::<(
+                ShareSecretKey,
+                ShareSecretKey,
+                ShareSecretKey,
+            )>())
             .for_each(|(a, b, c)| {
                 let ctx = Context::CGKA_NODE_SECRET_KEY;
                 let key = a.derive_symmetric_key(&b.share_key(), ctx);
