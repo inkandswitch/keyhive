@@ -3,3 +3,7 @@ import Keyline.Certificate
 import Keyline.Value
 import Keyline.Threshold
 import Keyline.Scenarios
+import Keyline.Proof.Order
+import Keyline.Proof.Iterate
+import Keyline.Proof.Level
+import Keyline.Proof.Evaluate
