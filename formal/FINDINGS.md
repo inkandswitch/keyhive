@@ -1,0 +1,126 @@
+# Findings
+
+What the formal models have shown about the design and the code, beyond the models themselves. Each finding says what was found, how it was established, and what changed.
+
+| #  | Finding                                                               | Kind           | Status                                          |
+|----|-----------------------------------------------------------------------|----------------|-------------------------------------------------|
+| K1 | Three premises of the threshold form's edge rule are redundant        | Simplification | Applied                                         |
+| K2 | The value form and the threshold form are one program                 | Confirmation   | Proven                                          |
+| K3 | The threshold form lacks `effective_power(x, x) = Admin` outside its universe | Gap | Fixed |
+| K4 | Seventeen bolero harnesses across six crates checked nothing         | Test harness   | Fixed                                           |
+| K5 | `evaluation-notes.md` miscounted the threshold statement's anti-joins | Documentation  | Fixed                                           |
+| K6 | The design's central claims hold on every set                         | Confirmation   | Proven                                          |
+| K7 | The generator rarely built the shapes behind the design's claims      | Test harness   | Fixed                                           |
+| K8 | Seniority needs no rule                                               | Confirmation   | Proven                                          |
+
+## Keyline
+
+### K1. Three premises of the threshold edge rule are redundant
+
+The edge rule of the threshold form in [`implementation.md`](../design/keyline/implementation.md) § The Same Program in Threshold Form carried `ctx(X)`, `not excl(X, Iss)` and `not excl(O, Iss)`. None of them changes the least model:
+
+- every `live(X, …)` fact lives in a context, because the seed requires `ctx(X)` and the first feed carries it through;
+- every `live(X, …, N)` fact ends at a node `X` does not exclude, because the seed and `not excl(X, Aud)` are the only ways to conclude one.
+
+So the feed `live(X, L, Sub, Iss)` already rules out an excluded issuer in `X`, and the hop `live(O, L, Sub, Iss)` already rules it out in `O`. `not excl(X, Aud)` is not redundant: it is the check the invariant rests on, and without it the live pass derives facts at excluded nodes (a third-party-covered delegation becomes live in its own context).
+
+_Evidence._
+
+- Lean: `Live.isCtx` and `Live.stop` (`lean/Keyline/Proof/Threshold/Stratum2.lean`) prove the invariant. The equivalence with the value form (K2) goes through with the rule in its shorter form.
+- An independent review proved, in a scratch file, that the relation defined without the three premises equals the one defined with them.
+- An independent review of the Datalog found no counterexample, and a brute-force evaluator over 4000 random graphs found no `live` fact that changes. It also confirmed the rule stays range-restricted (safe) in an engine like Soufflé.
+- An independent review of `oracle::threshold` found the two issuer checks only pruned early: its `live` lookups already imply them.
+- With the checks removed from `oracle::threshold`, `oracles_agree` and the backend conformance laws pass.
+
+_Changed._
+
+- The rule in `implementation.md` drops the three premises, with a note that a backend may still test `excl(·, Iss)` early to prune a join.
+- `oracle::threshold` checks exclusion only at the audience.
+- `lean/Keyline/Threshold.lean` transcribes the shorter rule.
+
+Dropping the early prune makes `oracle::threshold` about 1.5× slower on one law (1.9s against 1.3s at 100 iterations). It is an oracle, so it now reads as the document does rather than as fast as it could.
+
+### K2. The value form and the threshold form are one program
+
+`implementation.md` gives the evaluation twice: with levels as values and caps as a second fixed point, and as a stratified Datalog program of thresholds and contexts with no cap fixed point at all. The conformance law `oracles_agree` checked that they agree on sampled sets. They agree on every set:
+
+- `effective_iff`: the threshold form's `Effective S s x l` holds exactly when the value form's `(evaluate S).power s x = some l`;
+- `isLive_iff`: the threshold form's `IsLive S c` holds exactly when the value form's live set contains `c`.
+
+The hard part is stratum 2. The threshold form takes an edge's cap from a hop in the edge's own context, a mutual recursion across every context. The value form computes caps as a least fixed point rising from `Relay`. The proof inducts over the value form's own iterates, first the live pass and then the cap ascent, to give every edge its hop. No disagreement turned up.
+
+_Evidence._ `lean/Keyline/Proof/Threshold/`, kernel-checked, standard axioms only.
+
+### K3. The threshold form lacks `effective_power(x, x) = Admin` outside its universe
+
+`effective_power(x, x)` is `Some(Admin)` for every `x` (`keyline/src/contract.rs`). The threshold program's seed, `live(X, L, S, S) :- …, node(S), …`, covers only the nodes the set's universe holds, so `effective(x, x, Admin)` is not derived for any other `x`. The value form special-cases a node's power over itself and has no gap.
+
+_Found by_ an audit of the Lean transcription against its sources.
+
+_Changed._ `Effective` in `lean/Keyline/Threshold.lean` gives every node `Admin` over itself.
+
+The Rust oracles need no change. Neither answers `effective_power`: both return finite maps over their universe (the identifier pool, every endpoint and every revoker), on which no law reads a node's power over itself, and `queries_are_consistent` checks that power on the backends directly.
+
+### K4. Seventeen bolero harnesses across six crates checked nothing
+
+bolero 0.13.7's `with_arbitrary::<T>()` draws no input at all when `T::size_hint` has no upper bound, and the harness passes without running a case. That is every `Vec`, everything holding one, and every type that keeps `arbitrary`'s default hint, such as `Identifier` and `Delegation`. A probe confirmed the rule on seven types: every unbounded one drew 0 of 50 cases, every bounded one 50 of 50, and calling `T::arbitrary` directly succeeded on all of them.
+
+_Found by_ the differential test against the Lean model, whose case counter read zero. A one-off instrumentation of all 41 `bolero` harnesses in the workspace then counted the cases each one drew. Sixteen drew none:
+
+- `keyhive_codec`: the generic laws `canonical_near` and `stream`, so for every type they are run on, in five crates; `round_trip` for every type without a bounded hint; and the stream laws in `traits.rs`;
+- `keyhive_content`: four envelope tests and one encrypted-content test;
+- `keyhive_crypto`: signatures over `Bytes`, and `Identifier`'s round trip through a verifying key;
+- `keyhive_core`: the active archive's key-pair encoding;
+- `keyline`: the codec laws of `Delegation`, `Revocation` and `Certificate`, and the signing round trip in `tests/signing.rs`;
+- and, before `CertSet` was given a bounded hint, every conformance law.
+
+A seventeenth, `keyhive_core`'s document-archive length test, was starved rather than empty: bolero's `HashSet` generator rejects a draw whenever two elements collide, which for `Option<u32>` is most draws, so it ran about one case in twenty-five.
+
+_Changed._ Every harness over an `Arbitrary` type draws through `keyhive_codec::laws::arbitrary`, whose `Bounded` wrapper caps the hint at the driver's default input length, and `clippy.toml` bans `with_arbitrary`. The archive test draws lists and collects them into sets. All 41 harnesses now draw every case they are given, and the whole workspace passes with them live, at CI's 1000 iterations. `lean_oracle.rs` and `generator_coverage` also fail outright if bolero generates no sets.
+
+### K5. `evaluation-notes.md` miscounted the threshold statement's anti-joins
+
+[`evaluation-notes.md`](../design/keyline/evaluation-notes.md) § An SQL Sketch described the stratum-2 statement as "three anti-joins". The rule had four negations, and has two since K1: against `covered_total`, and against `excl` at the audience. Fixed.
+
+### K6. The design's central claims hold on every set
+
+Kernel-checked about the value form, and through K2 about the threshold form:
+
+| Claim                                                | Theorems                                                     |
+|------------------------------------------------------|--------------------------------------------------------------|
+| Every fixed point is reached, and is least           | `level_fixed`, `level_least`, `live_fixed`, `caps_fixed`     |
+| No escalation                                        | `no_escalation`, `reaches_rooted`                            |
+| A merge never shrinks the positive graph             | `reaches_mono`                                               |
+| Revocations are permanent                            | `covered_permanent`                                          |
+| Revocation is deny-only                              | `deny_only`, `deny_only_live`                                |
+| No answer depends on the universe                    | `evaluate_widen`, `evaluate_widen_live`                      |
+| Revocation by either party is total                  | `issuer_revocation_is_total`, `audience_revocation_is_total` |
+| An Edit-rooted root edge answers only to its parties | `edit_rooted_root_edge_is_live`                              |
+| Order independence (the CRDT property)               | `order_independent`                                          |
+
+### K7. The generator rarely built the shapes behind the design's claims
+
+The sets every law and the Lean differential test check come from one generator (`keyline/src/test_utils/conformance/gen.rs`). Measured over 2000 sets by `generator_coverage`, a duel between two admins occurred in 1.2% of them and a delegation revoked by two third parties in 5%, and no shape was planted for seniority (a role admin against the supply into its role) or for rotation away from an ex-admin. These are the kinds of claim past design bugs broke.
+
+_Changed._ Four shapes, each a randomized neighbourhood of a scenario with every revocation included at random: a duel, seniority, rotation, and joint cover. A set carries one shape and half the time a second. Duels now occur in 11% of sets, joint cover in 15%, a revocation that matters only through a frozen reach in 30%, and three nested roles in 46%. `generator_coverage` (`keyline/src/test_utils/conformance/coverage.rs`) fails if any measured structure falls below 2%. The laws, the oracles and the Lean model agree on the new sets.
+
+### K8. Seniority needs no rule
+
+The README (§ The Effect is Scoped; the Validity is Not) claims "You cannot revoke the branch you stand on: an edge _above_ your admin reach never routes through it, so your revocation of it is inert." `revocation_off_route_is_inert` (`lean/Keyline/Proof/Seniority.lean`) proves it as written, for any revoker other than the edge's audience: if no node in `k`'s admin reach lies on a route from `h`'s subject to its issuer through the live edges, `h` aside, then adding `k`'s revocation of `h` changes no live set and no power, on any set. A route is a derivation, and `Through x a b` is one from `a` to `b` that passes through `x`. Revocation by the issuer needs no exception: an issuer off every route is one whose `h` was never grounded.
+
+The proof turns on one fact: a route for `h` never needs `h` (`AtLeast.avoid`). A derivation that uses `h` contains a smaller derivation of the same goal. So the role `h` supplies, which stands over the subject only through `h`, never sits on a route for `h`.
+
+Both hypotheses are decidable. `offRouteCheck` (`lean/Keyline/Proof/RouteCheck.lean`) decides the route form exactly (`offRoute_iff_check`), with one `level` pass over a graph whose every node has a marked copy: a derivation reaches the marked copy of its end exactly when some route passes the node. `revocation_from_below_is_inert` is a coarser corollary, asking that no node of the reach stand over the subject at all, and `aboveCheck` decides it.
+
+`lean/Keyline/Proof/SeniorityExamples.lean` checks both on the README's examples. Both hold of a role admin revoking the supply into its own role, and of an ex-admin revoking a rotated successor role. Both fail of a senior revoking a junior member, where the revocation takes effect. In the middle of a rotation, before the old supply is revoked, only the route form holds: the old role still stands over the document, but lies on no route to the new supply's issuer, and the ex-admin's revocation is inert.
+
+_Evidence._ Both theorems are kernel-checked; no inert revocation was found that the README's wording would not also call inert.
+
+## Not Yet Formalized
+
+> [!NOTE]
+> The models cover Keyline's evaluation and nothing else yet.
+
+- _Rotation, in general._ The seniority examples cover one rotation. The general claim, that a fresh successor escapes an ex-admin when the rotated role held at most Edit, needs a lemma about what admin reach can contain, on top of `revocation_off_route_is_inert`.
+- _The link to the Rust._ The crate is tied to the model by differential testing on sampled sets, not by proof. A refinement proof of a small kernel (Aeneas or hax) would close that for the code it covers.
+- _Everything outside evaluation._ Keyline's store, encoding and signatures, and the rest of Keyhive.
