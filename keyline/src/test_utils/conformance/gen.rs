@@ -6,11 +6,16 @@
 //! edge for each subject (at Admin or Edit), and wire the rest at random.
 //! Revocations mostly name delegations already in the set, and occasionally
 //! one that is absent; a few delegations are re-issued past a revocation, and
-//! some re-issues are revoked again. Most sets also get one of four shapes
+//! some re-issues are revoked again. Most sets also get one of eight shapes
 //! that random wiring rarely produces: a clamped delegation, two covered
 //! delegations on each other's avoiding derivation, a three-deep role chain
-//! (sometimes with a revocation through its composed reach), or a clamped
-//! delegation whose subject is a role.
+//! (sometimes with a revocation through its composed reach), a clamped
+//! delegation whose subject is a role, a duel between two admins of one
+//! role, a role admin against the supply into its role and a senior against
+//! a junior member, a role rotated away from an ex-admin, and one delegation
+//! that two roles' admins may each revoke. The later shapes include each of
+//! their revocations at random, so the laws see both sides of every claim.
+//! `coverage` measures how often each structure occurs.
 
 use crate::{
     delegation::Delegation,
@@ -171,9 +176,17 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
             certs.push(d.into());
         }
 
-        // At most one planted shape per set keeps sets small: evaluation cost
-        // grows faster than set size, and the laws evaluate many times per set.
-        let shape = u.int_in_range(0..=4)?;
+        // One planted shape, and half the time a second. Two shapes may share
+        // nodes, so they also interact; more than two would make sets large,
+        // and evaluation cost grows faster than set size while the laws
+        // evaluate many times per set.
+        let first = u.int_in_range(0..=8)?;
+        let second = if u.arbitrary()? {
+            u.int_in_range(0..=8)?
+        } else {
+            0
+        };
+        let planted = |n: u8| first == n || second == n;
 
         // Shape 1, clamping: a role `m` supplied into `s`; `k` administers
         // `m`; `e` is a member of `m` and also holds an independent, weaker
@@ -183,7 +196,7 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
         // role route is strictly better than the independent one, the supply
         // is below Admin (else `s` is in `k`'s reach and the delegation is
         // dead), and the delegation asks for at least the role level.
-        if shape == 1 {
+        if planted(1) {
             let s_n = u.int_in_range(1..=subjects)?;
             let s = id(s_n);
             let [m, k, e, f] = distinct(u, &clear_of(s_n))?;
@@ -213,7 +226,7 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
         // delegates to the other (and `f` to `g`), each revoked by its issuer's
         // role. Each delegation lies on the other's avoiding derivation, so a
         // cap computed as a greatest fixed point lets them certify each other.
-        if shape == 2 {
+        if planted(2) {
             let s_n = u.int_in_range(1..=subjects)?;
             let s = id(s_n);
             let [m1, e, m2, f, g] = distinct(u, &clear_of(s_n))?;
@@ -241,7 +254,7 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
         // `r1`, `r3` of `r2`, and `p` of `r3`, at random levels. Half the
         // time every hop is Admin, so `s` is in `p`'s reach only through three
         // compositions, and `p` revokes `s`'s root edge.
-        if shape == 3 {
+        if planted(3) {
             let s_n = u.int_in_range(1..=subjects)?;
             let s = id(s_n);
             let [r1, r2, r3, p] = distinct(u, &clear_of(s_n))?;
@@ -273,7 +286,7 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
         // direct membership in `g`, delegates to `f` over `g`, and `k` revokes
         // that. `f`'s level over `g`, and so over `s`, is clamped to the direct
         // membership, in a subject that is not the one queried at the root.
-        if shape == 4 {
+        if planted(4) {
             let s_n = u.int_in_range(1..=subjects)?;
             let s = id(s_n);
             let [g, m, k, e, f] = distinct(u, &clear_of(s_n))?;
@@ -287,6 +300,131 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
                 grant.into(),
                 revocation(k, grant.digest()).into(),
             ]);
+        }
+
+        // Shape 5, a duel: `b` and `c` are Admin members of the root role `o`,
+        // and each may revoke the other's membership. Both revocations stand,
+        // and the role is left to whoever else it has.
+        if planted(5) {
+            let s_n = u.int_in_range(1..=subjects)?;
+            let s = id(s_n);
+            let [o, b, c, x] = distinct(u, &clear_of(s_n))?;
+            let rooting = if u.arbitrary()? {
+                Power::Admin
+            } else {
+                Power::Edit
+            };
+            let (b_member, c_member) = (
+                delegation(o, b, o, Power::Admin),
+                delegation(o, c, o, Power::Admin),
+            );
+            certs.extend::<[Statement<W>; 4]>([
+                delegation(s, o, s, rooting).into(),
+                b_member.into(),
+                c_member.into(),
+                delegation(b, x, o, pick_power(u)?).into(),
+            ]);
+            if u.ratio(3, 4)? {
+                certs.push(revocation(b, c_member.digest()).into());
+            }
+            if u.ratio(3, 4)? {
+                certs.push(revocation(c, b_member.digest()).into());
+            }
+        }
+
+        // Shape 6, seniority: `b` administers the root role `o` and supplies
+        // role `m` into `s`; `c` administers `m` and adds `a`. `c` may revoke
+        // the supply into its own role, which is inert: the supply routes
+        // above `c`. Half the time `o` also administers `m`, so `b` reaches
+        // inside it and may revoke `a`'s membership.
+        if planted(6) {
+            let s_n = u.int_in_range(1..=subjects)?;
+            let s = id(s_n);
+            let [o, b, m, c, a] = distinct(u, &clear_of(s_n))?;
+            let supply_level = if u.arbitrary()? {
+                Power::Edit
+            } else {
+                Power::Read
+            };
+            let supply = delegation(b, m, s, supply_level);
+            let a_member = delegation(c, a, m, Power::Admin);
+            certs.extend::<[Statement<W>; 5]>([
+                delegation(s, o, s, Power::Admin).into(),
+                delegation(o, b, o, Power::Admin).into(),
+                supply.into(),
+                delegation(m, c, m, Power::Admin).into(),
+                a_member.into(),
+            ]);
+            if u.arbitrary()? {
+                certs.push(delegation(c, o, m, Power::Admin).into());
+            }
+            if u.arbitrary()? {
+                certs.push(revocation(c, supply.digest()).into());
+            }
+            if u.arbitrary()? {
+                certs.push(revocation(b, a_member.digest()).into());
+            }
+        }
+
+        // Shape 7, rotation: role `m` is supplied into `s` at Edit, `k` once
+        // administered it and may revoke `a`'s membership. `b` rotates: a
+        // successor role `m2` with a fresh supply and `a` re-added, and the old
+        // supply perhaps revoked. `k`'s revocations of the successor's edges
+        // are inert, because `m2` was never in its reach.
+        if planted(7) {
+            let s_n = u.int_in_range(1..=subjects)?;
+            let s = id(s_n);
+            let [o, b, m, k, a, m2] = distinct(u, &clear_of(s_n))?;
+            let supply = delegation(b, m, s, Power::Edit);
+            let a_member = delegation(m, a, m, Power::Admin);
+            let new_supply = delegation(b, m2, s, Power::Edit);
+            let successor = delegation(b, a, m2, Power::Admin);
+            certs.extend::<[Statement<W>; 8]>([
+                delegation(s, o, s, Power::Admin).into(),
+                delegation(o, b, o, Power::Admin).into(),
+                supply.into(),
+                delegation(m, k, m, Power::Admin).into(),
+                a_member.into(),
+                delegation(m2, b, m2, Power::Admin).into(),
+                new_supply.into(),
+                successor.into(),
+            ]);
+            if u.arbitrary()? {
+                certs.push(revocation(k, a_member.digest()).into());
+            }
+            if u.arbitrary()? {
+                certs.push(revocation(b, supply.digest()).into());
+            }
+            if u.arbitrary()? {
+                certs.push(revocation(k, successor.digest()).into());
+            }
+            if u.arbitrary()? {
+                certs.push(revocation(k, new_supply.digest()).into());
+            }
+        }
+
+        // Shape 8, joint cover: roles `m1` (administered by `k1`) and `m2`
+        // (by `k2`) are both supplied into `s` at Edit, `e` is an Admin member
+        // of both, and `e` delegates to `f`. Either admin's revocation alone
+        // leaves the other route; both together kill the delegation.
+        if planted(8) {
+            let s_n = u.int_in_range(1..=subjects)?;
+            let s = id(s_n);
+            let [m1, k1, m2, k2, e, f] = distinct(u, &clear_of(s_n))?;
+            let h = delegation(e, f, s, Power::Admin);
+            certs.extend::<[Statement<W>; 8]>([
+                delegation(s, m1, s, Power::Edit).into(),
+                delegation(m1, k1, m1, Power::Admin).into(),
+                delegation(k1, e, m1, Power::Admin).into(),
+                delegation(s, m2, s, Power::Edit).into(),
+                delegation(m2, k2, m2, Power::Admin).into(),
+                delegation(k2, e, m2, Power::Admin).into(),
+                h.into(),
+                revocation(k1, h.digest()).into(),
+            ]);
+            if u.ratio(2, 3)? {
+                certs.push(revocation(k2, h.digest()).into());
+            }
         }
 
         // Occasionally, a revocation of a delegation that is not in the set.
