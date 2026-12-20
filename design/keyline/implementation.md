@@ -388,10 +388,10 @@ own_ctx(C, empty)  :- delegation(C, _, _, _, _), not covered(C, _).
 
 % stratum 2 — live pass in every context; negation only over strata 0–1b
 live(X, L, S, S)   :- ctx(X), node(S), level(L), not excl(X, S).
-live(X, L, S, Aud) :- delegation(C, Iss, Aud, Sub, Pow), le(L, Pow), ctx(X),
+live(X, L, S, Aud) :- delegation(C, Iss, Aud, Sub, Pow), le(L, Pow),
                       live(X, L, S, Sub), live(X, L, Sub, Iss),          % feeds, in the query's context
                       own_ctx(C, O),      live(O, L, Sub, Iss),          % the hop, in its own context, rooted at its own subject
-                      not covered_total(C), not excl(X, Iss), not excl(O, Iss), not excl(X, Aud).
+                      not covered_total(C), not excl(X, Aud).
 
 % stratum 3 — read off the maximum threshold
 effective(S, N, L) :- live(empty, L, S, N), not shadowed(S, N, L).
@@ -404,7 +404,7 @@ How it corresponds to the value form:
 
 - `reaches(L, S, Aud) :- … reaches(L, S, Sub), reaches(L, Sub, Iss)` is rules 2 and 3 in one: with `Sub = S` the first premise is the axiom and the rule is "edge about `S`"; with `Sub ≠ S` it is membership composition.
 - `live(O, L, Sub, Iss)` in the hop's own context, rooted at `Sub`, is `route(subject, issuer, h)` and `cap(h)` at once: existence at some `L` is liveness, the largest such `L` is the cap. Rooting it at `Sub` rather than at the querying `S` is the daisy-chain rule.
-- `not excl(X, Aud)` is the value form's `¬covered(h, audience)`: an excluded node is never reached in its context.
+- `not excl(X, Aud)` is the value form's `¬covered(h, audience)`: an excluded node is never reached in its context. It is the only exclusion check the edge rule needs. With the seed's guard it keeps every `live(X, …)` fact in a context, rooted and ending at nodes `X` does not exclude, so the feeds and the hop already rule out an excluded issuer, and `ctx(X)` holds of every `X` a feed binds. A backend may still test `excl(X, Iss)` or `excl(O, Iss)` early to prune a join; it changes no answer.
 - Thresholds are monotone: "issuer holds `≥ L` avoiding `covered(h)`" is a positive fact, and every stratum-2 rule is positive in `live`, so the whole stratum is a least fixed point, like the value form's caps rising from `Relay`. Both are grounded at a subject: a cap can never raise the level at its own issuer, and a cycle of covered edges cannot lift itself.
 
 One property of this program matters for every backend: the membership rule has _two_ premises in the relation being defined. That is non-linear recursion, and SQL's `WITH RECURSIVE` (SQLite, PostgreSQL) admits exactly one reference to the relation under construction, so the fixpoint cannot be a single recursive CTE. It is one plain statement per round plus a loop that stops when a round adds nothing. Stratification and the negation are the easy part (chained CTEs, anti-joins); the loop is the only non-declarative ingredient. This is why the `Keyline` trait is synchronous and `ReferenceKeyline` has a driver loop, and why a Datalog engine (`ascent`, Soufflé, DBSP) hosts the program natively where SQL needs a stored procedure.
