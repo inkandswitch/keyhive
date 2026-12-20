@@ -12,3 +12,6 @@ import Keyline.Proof.Evaluate
 import Keyline.Proof.DenyOnly
 import Keyline.Proof.Universe
 import Keyline.Proof.Widen
+import Keyline.Proof.Threshold.Level
+import Keyline.Proof.Threshold.Stratum1
+import Keyline.Proof.Threshold.Stratum2
