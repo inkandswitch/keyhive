@@ -40,7 +40,11 @@
 //! ```text
 //! stratum 1   reaches   = search(all subjects, exclude ∅, every edge, cap = power)
 //!             admin_reach(k) = { n : k reaches n at Admin } ∪ {k}
-//!             covered(h) = ⋃ admin_reach(k) for every k revoking h
+//!             appointed = Admin edges not revoked by their issuer or audience
+//!             senior(k, h) = issuer(h) has no Admin over subject(h) on the
+//!                            appointments avoiding k
+//!             covered(h) = ⋃ admin_reach(k) for every k revoking h, where k is
+//!                          issuer(h), audience(h), or power(h) < Admin, or senior(k, h)
 //!
 //! stratum 2   live      = least fixed point:  h joins when issuer(h) is reachable
 //!                         from subject(h) over live edges avoiding covered(h),
@@ -528,6 +532,7 @@ impl<W> State<W> {
             }
         }
 
+        let seniority = self.seniority();
         self.revocations_of
             .iter()
             .filter_map(|(h, revocations)| {
@@ -536,6 +541,7 @@ impl<W> State<W> {
                 let nodes: Set<Identifier> = revocations
                     .iter()
                     .map(|r| r.issuer())
+                    .filter(|k| !seniority.shields(target, *k))
                     .flat_map(|k| {
                         core::iter::once(k).chain(reach.get(&k).into_iter().flatten().copied())
                     })
@@ -546,6 +552,60 @@ impl<W> State<W> {
                     .then(|| (Arc::clone(target), nodes))
             })
             .collect()
+    }
+
+    /// For each key that revoked an Admin delegation it neither issued nor
+    /// received, who holds Admin over those delegations' subjects with that
+    /// key taken out of the appointments: the Admin delegations that neither
+    /// their issuer nor their audience revoked.
+    ///
+    /// A third party revokes an Admin delegation only from above: when the
+    /// issuer's Admin does not survive without it (see [`Seniority`]). The
+    /// appointments ignore every third-party revocation, so this is one
+    /// contextless search per such key, before stratum 2.
+    fn seniority(&self) -> Seniority {
+        let by_endpoint =
+            |v: &Verified<Delegation>, k: Identifier| k == v.issuer() || k == v.payload().audience;
+        let mut roots: Map<Identifier, Set<Identifier>> = Map::new();
+        for (h, rs) in &self.revocations_of {
+            let Some(v) = self.delegations.get(h) else {
+                continue;
+            };
+            if v.payload().power != Power::Admin {
+                continue;
+            }
+            for k in rs.iter().map(|r| r.issuer()) {
+                if !by_endpoint(v, k) {
+                    roots.entry(k).or_default().insert(v.payload().subject);
+                }
+            }
+        }
+        if roots.is_empty() {
+            return Seniority(Map::new());
+        }
+        let appointed: Set<Digest<Delegation>> = self
+            .delegations
+            .iter()
+            .filter(|(h, v)| {
+                v.payload().power == Power::Admin
+                    && self
+                        .revocations_of
+                        .get(*h)
+                        .is_none_or(|rs| !rs.iter().any(|r| by_endpoint(v, r.issuer())))
+            })
+            .map(|(h, _)| *h)
+            .collect();
+        Seniority(
+            roots
+                .into_iter()
+                .map(|(k, subjects)| {
+                    let exclude: Set<Identifier> = core::iter::once(k).collect();
+                    let governs =
+                        self.search(subjects, &Params::live(Some(&exclude), &appointed, None));
+                    (k, governs)
+                })
+                .collect(),
+        )
     }
 
     /// Stratum 2, existence: the least fixed point of the live set.
@@ -848,6 +908,31 @@ impl<W> fmt::Debug for State<W> {
             .field("version", &self.version)
             .field("evaluated", &self.evaluation.get().is_some())
             .finish_non_exhaustive()
+    }
+}
+
+/// Who may revoke an Admin delegation they neither issued nor received.
+///
+/// Such a revocation takes effect only from above: when the issuer's Admin
+/// over the subject runs through the revoker on every route. Peers, and
+/// anyone in a separate branch, cannot remove each other's appointments.
+/// Holds, per such revoker, `subject -> node -> level` over the appointments
+/// with the revoker excluded.
+struct Seniority(Map<Identifier, Map<Identifier, Map<Identifier, Power>>>);
+
+impl Seniority {
+    /// Whether `k`'s revocation of `v` covers nothing.
+    fn shields(&self, v: &Verified<Delegation>, k: Identifier) -> bool {
+        let d = v.payload();
+        d.power == Power::Admin
+            && k != v.issuer()
+            && k != d.audience
+            && self
+                .0
+                .get(&k)
+                .and_then(|by_subject| by_subject.get(&d.subject))
+                .and_then(|m| m.get(&v.issuer()))
+                == Some(&Power::Admin)
     }
 }
 

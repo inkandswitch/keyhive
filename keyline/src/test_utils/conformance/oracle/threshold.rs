@@ -79,18 +79,55 @@ pub fn evaluate<W>(set: &CertSet<W>) -> Evaluation {
 
     // stratum 1b
     let admin_reach = |k: Identifier, n: Identifier| reaches.contains(&(Power::Admin, n, k));
-    let mut covered_total: BTreeSet<Digest<Delegation>> = BTreeSet::new();
+    let covered_total: BTreeSet<Digest<Delegation>> = revocation
+        .iter()
+        .filter(|&&(i, c)| {
+            delegation
+                .iter()
+                .any(|&(dc, di, da, _, _)| dc == c && (i == di || i == da))
+        })
+        .map(|&(_, c)| c)
+        .collect();
+
+    // governs_without(k, s, n): n holds Admin over s on Admin certificates
+    // that neither their issuer nor their audience revoked, never touching k.
+    let governs_without = |k: Identifier| {
+        let mut governs: BTreeSet<(Identifier, Identifier)> =
+            node.iter().filter(|s| **s != k).map(|s| (*s, *s)).collect();
+        loop {
+            let mut new = Vec::new();
+            for &(c, iss, aud, sub, can) in &delegation {
+                if can != Power::Admin || covered_total.contains(&c) || aud == k {
+                    continue;
+                }
+                for &s in &node {
+                    if governs.contains(&(s, sub))
+                        && governs.contains(&(sub, iss))
+                        && !governs.contains(&(s, aud))
+                    {
+                        new.push((s, aud));
+                    }
+                }
+            }
+            if new.is_empty() {
+                return governs;
+            }
+            governs.extend(new);
+        }
+    };
+
+    // A third party covers an Admin certificate only from above: when the
+    // issuer's Admin over the subject does not survive without it.
     let mut covered: BTreeSet<(Digest<Delegation>, Identifier)> = BTreeSet::new();
     for &(i, c) in &revocation {
-        for &(dc, di, da, _, _) in &delegation {
-            if dc != c {
+        for &(dc, di, da, sub, can) in &delegation {
+            if dc != c || i == di || i == da {
                 continue;
             }
-            if i == di || i == da {
-                covered_total.insert(c);
-            } else {
-                covered.extend(node.iter().filter(|n| admin_reach(i, **n)).map(|n| (c, *n)));
+            if can == Power::Admin && governs_without(i).contains(&(sub, di)) {
+                continue;
             }
+            covered.extend(node.iter().filter(|n| admin_reach(i, **n)).map(|n| (c, *n)));
         }
     }
 

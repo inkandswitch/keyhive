@@ -135,8 +135,32 @@ pub fn evaluate<W>(set: &CertSet<W>) -> Evaluation {
         s.insert(k);
         s
     };
+    // A third party k may revoke an Admin edge only from above: when its
+    // issuer holds no Admin over its subject once k is taken out of the
+    // appointments, the Admin edges that neither their issuer nor their
+    // audience revoked.
+    let by_endpoint = |h: &Digest<Delegation>, d: &Issued<Delegation>| {
+        f.revocations
+            .iter()
+            .any(|(k, revoke)| revoke == h && (*k == d.issuer || *k == d.audience))
+    };
+    let appointed = |h: &Digest<Delegation>| {
+        let d = &f.dels[h];
+        d.power == Power::Admin && !by_endpoint(h, d)
+    };
+    let mut without: BTreeMap<Identifier, Levels> = BTreeMap::new();
     let mut covered: BTreeMap<Digest<Delegation>, BTreeSet<Identifier>> = BTreeMap::new();
     for (issuer, revoke) in &f.revocations {
+        if let Some(d) = f.dels.get(revoke) {
+            if d.power == Power::Admin && *issuer != d.issuer && *issuer != d.audience {
+                let governs = without.entry(*issuer).or_insert_with(|| {
+                    level(&f, &BTreeSet::from([*issuer]), &appointed, &|_, d| d.power)
+                });
+                if governs.get(&(d.subject, d.issuer)) == Some(&Power::Admin) {
+                    continue;
+                }
+            }
+        }
         covered
             .entry(*revoke)
             .or_default()
