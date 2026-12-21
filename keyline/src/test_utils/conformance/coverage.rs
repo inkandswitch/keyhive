@@ -91,6 +91,11 @@ pub enum Feature {
     /// a removal from a tier above.
     AdminFromAbove,
 
+    /// A third party's revocation of an Admin delegation that changes
+    /// nothing, although the delegation's subject is in the revoker's admin
+    /// reach: peer immunity.
+    PeerImmune,
+
     /// Standing at Relay.
     RelayStanding,
 
@@ -103,7 +108,7 @@ pub enum Feature {
 
 impl Feature {
     /// Every feature, in report order.
-    pub const ALL: [Feature; 23] = [
+    pub const ALL: [Feature; 24] = [
         Feature::IssuerRevocation,
         Feature::AudienceRevocation,
         Feature::ThirdPartyRevocation,
@@ -124,6 +129,7 @@ impl Feature {
         Feature::JointCover,
         Feature::Duel,
         Feature::AdminFromAbove,
+        Feature::PeerImmune,
         Feature::RelayStanding,
         Feature::NestedTwo,
         Feature::NestedThree,
@@ -158,6 +164,7 @@ impl Feature {
             Feature::JointCover => 5,
             Feature::Duel => 5,
             Feature::AdminFromAbove => 15,
+            Feature::PeerImmune => 20,
             Feature::RelayStanding => 10,
             Feature::NestedTwo => 40,
             Feature::NestedThree => 20,
@@ -270,6 +277,14 @@ pub fn features<W: Clone + Encode + Decode>(set: &CertSet<W>) -> BTreeSet<Featur
         let without = naive::evaluate(&set.without(i));
         if without.levels == live.levels && without.live == live.live {
             out.insert(Feature::InertRevocation);
+            if dels.get(&r.revoke).is_some_and(|d| {
+                d.power == Power::Admin
+                    && r.issuer != d.issuer
+                    && r.issuer != d.audience
+                    && positive.levels.get(&(d.subject, r.issuer)) == Some(&Power::Admin)
+            }) {
+                out.insert(Feature::PeerImmune);
+            }
             continue;
         }
         if admin_over(&positive, r.issuer) != admin_over(&live, r.issuer) {

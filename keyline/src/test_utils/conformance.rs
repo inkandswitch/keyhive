@@ -451,4 +451,24 @@ mod tests {
             }
         }
     }
+
+    /// Every scenario is named in its Lean copy, which is kept in step with
+    /// `scenarios.rs` by hand. The storage scenarios are named too, in the
+    /// section that keeps their evaluation parts.
+    #[test]
+    fn lean_copy_names_every_scenario() {
+        let lean = include_str!("../../../formal/lean/Keyline/Scenarios.lean");
+        let names = include_str!("conformance/scenarios.rs")
+            .lines()
+            .filter_map(|line| line.strip_prefix("pub fn "))
+            .filter_map(|rest| rest.split(['<', '(']).next())
+            .filter(|name| *name != "standard");
+        for name in names {
+            assert!(
+                lean.contains(&alloc::format!("## {name} "))
+                    || lean.contains(&alloc::format!("`{name}`")),
+                "{name} has no copy in formal/lean/Keyline/Scenarios.lean"
+            );
+        }
+    }
 }

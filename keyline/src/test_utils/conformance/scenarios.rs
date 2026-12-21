@@ -1,5 +1,11 @@
-//! Named scenarios from `design/keyline/{README,edge-cases}.md`, each a
-//! function generic over the backend. Every backend must pass every one.
+//! Named scenarios from `design/keyline/{README,edge-cases}.md` and
+//! `design/patterns/`, each a function generic over the backend. Every
+//! backend must pass every one.
+//!
+//! `formal/lean/Keyline/Scenarios.lean` copies each scenario's evaluation by
+//! hand, checked when the Lean model builds. Change both together:
+//! `lean_copy_names_every_scenario` fails on a scenario the copy does not name,
+//! and `keyline_memory/tests/lean_conformance.rs` runs these against the model.
 //!
 //! The cast: `DOC` is a document; `OWNERS` and `MEMBERS` are roles; `MODS` is a
 //! role in the clamping example; the rest are people.

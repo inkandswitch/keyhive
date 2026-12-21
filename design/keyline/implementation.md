@@ -548,7 +548,7 @@ _Generator._ `test_utils::conformance::gen::CertSet` draws from a pool of eight 
 
 - a root edge per subject (one to three), at Admin or Edit;
 - up to ten free-form delegations over any node in the pool, so some land on roles and some are ungrounded;
-- in most sets one planted shape, and half the time a second, from eight that random wiring rarely produces:
+- in most sets one planted shape, and half the time a second, from nine that random wiring rarely produces:
   1. _Clamping:_ a role supplied into a subject, an admin of it, a member of it with an independent delegation over the subject, that member's delegation to a third party, and the admin's revocation of it.
   2. _Chained clamps:_ two clamps, each covered edge on the other's avoiding derivation.
   3. _Role chain:_ three roles deep, half the time all at Admin with a revocation that relies on reach composed through all three.
@@ -557,6 +557,7 @@ _Generator._ `test_utils::conformance::gen::CertSet` draws from a pool of eight 
   6. _Tiers:_ a role's founder revoking the supply into its role, which is inert, and a senior admin revoking a junior Admin member, which takes effect only when another senior appointed it.
   7. _Rotation:_ a role rotated away from an ex-admin, whose revocations of the successor's edges are inert.
   8. _Joint cover:_ a delegation that two roles' admins can each revoke, which dies only when both do.
+  9. _Ranked group:_ two tiers under a [forwarder](../patterns/forwarder.md), the lower one joined by its founding edge or by a senior's hookup, and half the time nested at Admin under the upper one instead, where one junior's revocation of another takes effect.
 
   The later shapes include each of their revocations at random, so the laws see both sides of every claim;
 - occasionally a revocation of a delegation that is not in the set;

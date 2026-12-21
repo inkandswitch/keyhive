@@ -42,7 +42,7 @@ flowchart TD
 | `Keyline/Certificate.lean` | Delegations, revocations, certificate sets                                                                                  |
 | `Keyline/Value.lean`       | The value form: `level`, `reaches`, and `evaluate` (live set, caps, levels)                                                 |
 | `Keyline/Threshold.lean`   | The threshold form, rule for rule. Each recursive relation is an `inductive`, which is exactly the least model of its rules |
-| `Keyline/Scenarios.lean`   | The evaluation scenarios from `keyline/src/test_utils/conformance/scenarios.rs`, checked at build time                      |
+| `Keyline/Scenarios.lean`   | The evaluation scenarios from `keyline/src/test_utils/conformance/scenarios.rs`, checked at build time. A copy kept in step by hand: change both together |
 | `Keyline/Proof/Order.lean`      | Levels as heights: `meet` and `join` are `min` and `max`, so level facts reduce to arithmetic                     |
 | `Keyline/Proof/Iterate.lean`    | Kleene iteration: invariants survive `iterate`, and a bounded rising measure makes the fuel suffice                 |
 | `Keyline/Proof/Level.lean`      | `level` is the least fixed point of rules 1–3, and monotone in its edges, caps and exclusions                       |

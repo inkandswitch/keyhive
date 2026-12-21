@@ -11,6 +11,12 @@ listings) have no counterpart here, because the model has no store.
 A scenario that inserts certificates between assertions is a sequence of
 sets, each the last plus what was inserted. The cast's numbers are the
 Rust's, so a failure here names the same keys as a failure there.
+
+This file is a copy, kept in step with `scenarios.rs` by hand: change both
+together. The crate's `lean_copy_names_every_scenario` test fails on a
+scenario this file does not name, and `keyline_memory/tests/lean_conformance.rs`
+runs the Rust scenarios against the compiled model, so a copy that drifts from
+the Rust is caught from both sides.
 -/
 
 namespace Keyline.Scenarios
