@@ -11,10 +11,11 @@
 //! delegations on each other's avoiding derivation, a three-deep role chain
 //! (sometimes with a revocation through its composed reach), a clamped
 //! delegation whose subject is a role, a duel between two admins of one
-//! role, a role admin against the supply into its role and a senior against
-//! a junior Admin member, a role rotated away from an ex-admin, and one delegation
-//! that two roles' admins may each revoke. The later shapes include each of
-//! their revocations at random, so the laws see both sides of every claim.
+//! role, tiers (a role's founder against the supply into its role, and a
+//! senior against a junior Admin member), a role rotated away from an
+//! ex-admin, and one delegation that two roles' admins may each revoke. The
+//! later shapes include each of their revocations at random, so the laws see
+//! both sides of every claim.
 //! `coverage` measures how often each structure occurs.
 
 use crate::{

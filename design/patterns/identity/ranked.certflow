@@ -1,0 +1,11 @@
+certflow
+title Ranked: Dave is the forwarder, Keys the senior tier, Devices the junior
+principals: Doc, Alice, Dave, Keys, Devices, Recovery, Phone, Laptop
+(Doc)-[admin(Doc)]->(Alice)            : Alice creates Doc
+(Dave)-[admin(Dave)]->(Keys)           : Dave's founding key appoints Keys
+(Dave)-[admin(Dave)]->(Devices)        : and Devices, then is discarded
+(Keys)-[admin(Keys)]->(Recovery)       : the recovery key founds Keys
+(Devices)-[admin(Devices)]->(Keys)     : Devices' founding key appoints only Keys
+(Recovery)-[admin(Devices)]->(Phone)   : the recovery key enrols the phone
+(Recovery)-[admin(Devices)]->(Laptop)  : and the laptop
+(Alice)-[admin(Doc)]->(Dave)           : Alice shares Doc with Dave

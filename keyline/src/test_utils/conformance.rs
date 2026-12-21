@@ -311,10 +311,22 @@ pub fn power<C: Backend>(k: &Harness<C>, subject: u8, audience: u8) -> Option<Po
 /// names. The argument is a [`Backend`]. The scenario
 /// `retain_distinguishes_certificates_not_authority` also needs
 /// `Watermark: Clone + Default`, and the laws need [`TestWatermark`].
+///
+/// `keyline_conformance!(scenarios: Backend, #[attr]...)` writes the
+/// scenarios alone, each carrying the given attributes, for a backend too
+/// slow for the laws:
+///
+/// ```ignore
+/// keyline::keyline_conformance!(scenarios: MyBackend, #[ignore = "needs a server"]);
+/// ```
 #[macro_export]
 macro_rules! keyline_conformance {
     ($backend:ty) => {
-        $crate::keyline_conformance!(@each $backend, scenarios:
+        $crate::keyline_conformance!(scenarios: $backend);
+        $crate::__keyline_conformance_laws!($backend);
+    };
+    (scenarios: $backend:ty $(, #[$attr:meta])* $(,)?) => {
+        $crate::keyline_conformance!(@each $backend, [$(#[$attr])*], scenarios:
             empty_graph,
             attenuation_and_widest_path,
             ungrounded_edges_are_dead,
@@ -354,16 +366,26 @@ macro_rules! keyline_conformance {
             senior_role_removes_any_junior_role_member,
             devices_answer_to_the_recovery_key,
             devices_of_one_identity_are_peers,
+            forwarder_passes_later_grants_to_every_member,
+            ranked_group_seniors_remove_juniors,
+            ranked_group_parents_are_peers_in_a_shared_tier,
+            admin_membership_in_a_senior_tier_lets_juniors_duel,
+            a_new_tier_hookup_answers_to_its_signer,
+            a_tier_nests_below_admin_without_a_forwarder,
+            identity_devices_answer_to_the_recovery_key,
         );
-        $crate::__keyline_conformance_laws!($backend);
     };
-    (@each $backend:ty, $module:ident: $($name:ident),* $(,)?) => {
+    (@each $backend:ty, $attrs:tt, $module:ident: $($name:ident),* $(,)?) => {
         $(
-            #[test]
-            fn $name() {
-                $crate::test_utils::conformance::$module::$name::<$backend>();
-            }
+            $crate::keyline_conformance!(@one $backend, $attrs, $module, $name);
         )*
+    };
+    (@one $backend:ty, [$(#[$attr:meta])*], $module:ident, $name:ident) => {
+        #[test]
+        $(#[$attr])*
+        fn $name() {
+            $crate::test_utils::conformance::$module::$name::<$backend>();
+        }
     };
 }
 
@@ -374,7 +396,7 @@ macro_rules! keyline_conformance {
 #[macro_export]
 macro_rules! __keyline_conformance_laws {
     ($backend:ty) => {
-        $crate::keyline_conformance!(@each $backend, laws:
+        $crate::keyline_conformance!(@each $backend, [], laws:
             matches_naive_oracle_without_revocations,
             matches_naive_oracle_with_revocations,
             matches_threshold_oracle,

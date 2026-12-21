@@ -25,6 +25,7 @@ answer, then `end`:
 live <i>                           the i-th `d` line is live
 cap <i> <tag>                      its cap
 level <s> <x> <tag>                every entry of the live levels
+reach <s> <x> <tag>                every entry of the positive graph
 ```
 -/
 
@@ -76,7 +77,8 @@ def answer (p : Pending) : List String :=
       [s!"live {i}"] ++ ((e.conveyed d).map fun c => s!"cap {i} {c.tag}").toList
     else []
   let levels := e.levels.entries.map fun (s, x, l) => s!"level {s} {x} {l.tag}"
-  live ++ levels ++ ["end"]
+  let reach := (reaches p.certSet).entries.map fun (s, x, l) => s!"reach {s} {x} {l.tag}"
+  live ++ levels ++ reach ++ ["end"]
 
 partial def loop (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) (p : Pending) : IO Unit := do
   let line ← stdin.getLine

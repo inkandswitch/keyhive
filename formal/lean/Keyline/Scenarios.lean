@@ -39,6 +39,14 @@ def juniorMods : Node := 25
 def dave : Node := 26
 def davePhone : Node := 27
 def daveLaptop : Node := 28
+def hal : Node := 29
+def team : Node := 30
+def doc3 : Node := 31
+def subMods : Node := 32
+def seniorModsB : Node := 33
+def keys : Node := 34
+def devices : Node := 35
+def recoveryKey : Node := 36
 
 def d (issuer audience subject : Node) (power : Power) : Delegation :=
   { issuer, audience, subject, power }
@@ -454,13 +462,15 @@ def hierDan := d alice dan seniorMods .admin
 def hierCarol := d alice carol juniorMods .admin
 def hierEve := d alice eve juniorMods .admin
 def hierGus := d eve gus juniorMods .admin
+def hierSupply := d juniorMods seniorMods juniorMods .admin
 def hier0 := build
-  [ d doc juniorMods doc .admin, d juniorMods seniorMods juniorMods .admin,
-    d seniorMods alice seniorMods .admin, hierBob, hierDan, hierCarol, hierEve, hierGus ]
--- Peers in either tier cannot remove each other, and a junior cannot remove
--- a senior.
+  [ d doc juniorMods doc .admin, hierSupply, d seniorMods alice seniorMods .admin,
+    hierCarol, hierEve, hierGus, hierBob, hierDan ]
+-- Peers in either tier cannot remove each other, and a junior can remove
+-- neither a senior nor the senior role.
 def hier1 := hier0.add []
-  [ r bob hierDan, r dan hierBob, r carol hierEve, r eve hierCarol, r carol hierBob ]
+  [ r bob hierDan, r dan hierBob, r carol hierEve, r eve hierCarol, r carol hierBob,
+    r eve hierSupply ]
 #guard [bob, dan, carol, eve, gus].all fun k => power hier1 doc k == some .admin
 -- A senior removes a junior, whichever senior or junior appointed them.
 def hier2 := hier1.add [] [r bob hierCarol, r bob hierGus]
@@ -468,6 +478,12 @@ def hier2 := hier1.add [] [r bob hierCarol, r bob hierGus]
 #guard power hier2 doc gus == none
 #guard power hier2 doc eve == some .admin
 #guard power hier2 juniorMods dan == some .admin
+-- A senior appointed after every junior outranks them all the same.
+def hierHal := d dan hal seniorMods .admin
+def hierLate := hier2.add [hierHal] [r eve hierHal]
+#guard power hierLate doc hal == some .admin
+def hierLateOut := hierLate.add [] [r hal hierEve]
+#guard power hierLateOut doc eve == none
 -- A founding member of the junior role stands beside the senior role, not
 -- below it: neither they nor their appointees answer to a senior.
 def hierFrank := d juniorMods frank juniorMods .admin
@@ -676,6 +692,181 @@ def bobReader := d bob alice members .read
 def listing := standard.add [bobReader] [r carol aliceMember]
 #guard !live listing aliceMember
 #guard live listing bobReader
+end
+
+/-! ## The patterns: forwarder, ranked group, identity
+
+Each check builds its own set: `revokedBy ds rs` is `ds` with every
+`(revoker, target)` revocation in `rs`, and `allRevokedBy ds k` is `ds` with
+`k`'s revocation of each of them. `standingOf` evaluates once per set. -/
+
+def revokedBy (ds : List Delegation) (rs : List (Node × Delegation)) : CertSet :=
+  build ds (rs.map fun (k, h) => r k h)
+def allRevokedBy (ds : List Delegation) (k : Node) : CertSet :=
+  revokedBy ds (ds.map (k, ·))
+def standingOf (S : CertSet) (x : Node) (subjects : List Node) : List (Option Power) :=
+  let e := evaluate S
+  subjects.map fun s => e.power s x
+
+/-! ## forwarder_passes_later_grants_to_every_member -/
+
+section
+def fwdGrant := d carol team doc .admin
+def fwdDan := d bob dan team .admin
+def fwd0 := [d doc carol doc .admin, d team alice team .admin, d team bob team .admin, fwdGrant,
+  fwdDan]
+def fwd1 := fwd0 ++ [d otherDoc carol otherDoc .admin, d carol team otherDoc .edit]
+def fwdSubjects := [doc, otherDoc, team]
+#guard [alice, bob, dan].all fun k =>
+  standingOf (build fwd0) k [doc, otherDoc] == [some .admin, none]
+#guard [alice, bob, dan].all fun k => power (build fwd1) otherDoc k == some .edit
+#guard [bob, dan].all fun k =>
+  standingOf (allRevokedBy fwd1 alice) k fwdSubjects == standingOf (build fwd1) k fwdSubjects
+#guard [alice, bob].all fun k =>
+  standingOf (allRevokedBy fwd1 dan) k fwdSubjects == standingOf (build fwd1) k fwdSubjects
+#guard power (revokedBy fwd1 [(bob, fwdDan)]) team dan == none
+#guard [alice, bob, dan].all fun k =>
+  standingOf (revokedBy fwd1 [(carol, fwdGrant)]) k [doc, otherDoc] == [none, some .edit]
+end
+
+/-! ## ranked_group_seniors_remove_juniors -/
+
+section
+def rgBob := d alice bob seniorMods .admin
+def rgCarol := d bob carol seniorMods .admin
+def rgDan := d alice dan juniorMods .admin
+def rgEve := d carol eve juniorMods .admin
+def rgShare := d bob frank doc .edit
+def rg := [d team seniorMods team .admin, d team juniorMods team .admin,
+  d seniorMods alice seniorMods .admin, d juniorMods seniorMods juniorMods .admin, rgBob, rgDan,
+  rgCarol, rgEve, d doc team doc .admin, rgShare]
+def rgSubjects := [doc, team, seniorMods, juniorMods]
+#guard [alice, bob, carol, dan, eve].all fun k =>
+  standingOf (build rg) k [doc, juniorMods] == [some .admin, some .admin]
+#guard [dan, eve].all fun k => power (build rg) seniorMods k == none
+#guard power (revokedBy rg [(carol, rgEve)]) doc eve == none
+#guard [alice, bob, carol].all fun k => power (revokedBy rg [(k, rgDan)]) juniorMods dan == none
+#guard [(bob, rgBob), (carol, rgCarol), (dan, rgDan), (eve, rgEve)].all fun (x, h) =>
+  standingOf (revokedBy rg [(alice, h)]) x rgSubjects == [none, none, none, none]
+#guard [(dan, [alice, bob, carol, eve]), (eve, [alice, bob, carol, dan])].all fun (j, others) =>
+  let after := allRevokedBy rg j
+  others.all fun x => standingOf after x rgSubjects == standingOf (build rg) x rgSubjects
+#guard !live (revokedBy rg [(dan, rgShare)]) rgShare
+end
+
+/-! ## ranked_group_parents_are_peers_in_a_shared_tier -/
+
+section
+def dagDan := d alice dan juniorMods .admin
+def dagEve := d bob eve juniorMods .admin
+def dag := [d team seniorMods team .admin, d team seniorModsB team .admin,
+  d team juniorMods team .admin, d seniorMods alice seniorMods .admin,
+  d seniorModsB bob seniorModsB .admin, d juniorMods seniorMods juniorMods .admin,
+  d juniorMods seniorModsB juniorMods .admin, dagDan, dagEve, d doc team doc .admin]
+#guard [alice, bob, dan, eve].all fun k => power (build dag) doc k == some .admin
+#guard power (revokedBy dag [(alice, dagDan)]) doc dan == none
+#guard power (revokedBy dag [(bob, dagEve)]) doc eve == none
+#guard power (revokedBy dag [(alice, dagEve)]) doc eve == some .admin
+#guard power (revokedBy dag [(bob, dagDan)]) doc dan == some .admin
+end
+
+/-! ## admin_membership_in_a_senior_tier_lets_juniors_duel -/
+
+section
+def cyDan := d alice dan juniorMods .admin
+def cyEve := d carol eve juniorMods .admin
+def cyRest := [d seniorMods alice seniorMods .admin, d alice bob seniorMods .admin, cyDan,
+  d bob carol seniorMods .admin, cyEve, d doc seniorMods doc .admin,
+  d seniorMods juniorMods seniorMods .admin]
+def cySubjects := [doc, seniorMods, juniorMods]
+def cyAlice := [d juniorMods alice juniorMods .admin, d alice seniorMods juniorMods .admin] ++ cyRest
+#guard [dan, eve].all fun k =>
+  standingOf (build cyAlice) k [doc, seniorMods] == [some .admin, some .admin]
+#guard [dan, eve].all fun j =>
+  let after := allRevokedBy cyAlice j
+  [bob, carol].all fun x => standingOf after x cySubjects == standingOf (build cyAlice) x cySubjects
+#guard power (revokedBy cyAlice [(carol, cyDan)]) juniorMods dan == some .admin
+#guard power (revokedBy cyAlice [(dan, cyEve)]) doc eve == none
+def cySeniors := d juniorMods seniorMods juniorMods .admin :: cyRest
+#guard power (revokedBy cySeniors [(carol, cyDan)]) juniorMods dan == none
+#guard power (revokedBy cySeniors [(dan, cyEve)]) doc eve == none
+#guard power (revokedBy cySeniors [(eve, cyDan)]) doc dan == none
+end
+
+/-! ## a_new_tier_hookup_answers_to_its_signer -/
+
+section
+def hkBob := d alice bob seniorMods .admin
+def hkDan := d alice dan juniorMods .admin
+def hkFrank := d dan frank subMods .admin
+def hkGus := d eve gus subMods .admin
+def hkGroup := [d team seniorMods team .admin, d team juniorMods team .admin,
+  d seniorMods alice seniorMods .admin, d juniorMods seniorMods juniorMods .admin, hkBob, hkDan,
+  d alice eve juniorMods .admin, d doc team doc .admin, d otherDoc team otherDoc .admin,
+  d subMods juniorMods subMods .admin, hkFrank, hkGus]
+def hkSubjects := [doc, otherDoc, team, subMods]
+#guard standingOf (build hkGroup) frank [subMods, doc] == [some .admin, none]
+def byAlice := d alice subMods team .admin
+def hkA := hkGroup ++ [byAlice]
+#guard [frank, gus].all fun k =>
+  standingOf (build hkA) k (hkSubjects ++ [juniorMods, seniorMods]) ==
+    [some .admin, some .admin, some .admin, some .admin, none, none]
+#guard [(frank, gus), (gus, frank)].all fun (k, o) =>
+  standingOf (allRevokedBy hkA k) o hkSubjects == standingOf (build hkA) o hkSubjects
+#guard power (revokedBy hkA [(eve, hkFrank)]) doc frank == none
+#guard power (revokedBy hkA [(eve, byAlice)]) doc gus == some .admin
+#guard power (revokedBy hkA [(bob, byAlice)]) doc gus == none
+#guard power (revokedBy hkA [(alice, hkDan)]) doc gus == some .admin
+#guard power (build (hkA ++ [d doc3 carol doc3 .admin, d carol team doc3 .admin])) doc3 frank ==
+  some .admin
+def byBob := d bob subMods team .admin
+#guard power (revokedBy (hkGroup ++ [byBob]) [(eve, byBob)]) doc gus == some .admin
+#guard power (revokedBy (hkGroup ++ [byBob]) [(alice, hkBob)]) doc gus == none
+def byDan := d dan subMods team .admin
+#guard power (revokedBy (hkGroup ++ [byDan]) [(eve, byDan)]) doc gus == none
+#guard power (revokedBy (hkGroup ++ [byDan]) [(alice, hkDan)]) doc gus == none
+def hkBoth := hkGroup ++ [byBob, byDan]
+#guard [hkBob, hkDan].all fun h => power (revokedBy hkBoth [(alice, h)]) doc gus == some .admin
+#guard power (revokedBy hkBoth [(alice, hkBob), (alice, hkDan)]) doc gus == none
+end
+
+/-! ## a_tier_nests_below_admin_without_a_forwarder -/
+
+section
+def nsGus := d eve gus subMods .admin
+def nsGroup := [d team seniorMods team .admin, d team juniorMods team .admin,
+  d seniorMods alice seniorMods .admin, d juniorMods seniorMods juniorMods .admin,
+  d alice dan juniorMods .admin, d alice eve juniorMods .admin, d doc team doc .admin,
+  d subMods juniorMods subMods .admin, d dan frank subMods .admin, nsGus]
+def nsSubjects := [doc, team, juniorMods, subMods]
+def nsEdit := nsGroup ++ [d dan subMods juniorMods .edit]
+#guard standingOf (build nsEdit) frank [doc, juniorMods] == [some .edit, some .edit]
+#guard standingOf (allRevokedBy nsEdit frank) gus nsSubjects ==
+  standingOf (build nsEdit) gus nsSubjects
+def nsAdmin := nsGroup ++ [d dan subMods juniorMods .admin]
+#guard standingOf (build nsAdmin) frank [doc, juniorMods] == [some .admin, some .admin]
+#guard power (revokedBy nsAdmin [(frank, nsGus)]) doc gus == none
+end
+
+/-! ## identity_devices_answer_to_the_recovery_key -/
+
+section
+def idPhone := d recoveryKey davePhone devices .admin
+def idLaptop := d recoveryKey daveLaptop devices .admin
+def idGrant := d alice dave doc .admin
+def ident := [d doc alice doc .admin, d dave keys dave .admin, d dave devices dave .admin,
+  d keys recoveryKey keys .admin, d devices keys devices .admin, idPhone, idLaptop, idGrant]
+def idSubjects := [doc, dave, keys, devices]
+#guard [davePhone, daveLaptop, recoveryKey].all fun k => power (build ident) doc k == some .admin
+#guard [davePhone, daveLaptop].all fun k => power (build ident) keys k == none
+#guard [(davePhone, [daveLaptop, recoveryKey, alice]), (daveLaptop, [davePhone, recoveryKey, alice])].all
+  fun (dv, others) =>
+    let after := allRevokedBy ident dv
+    others.all fun x => standingOf after x idSubjects == standingOf (build ident) x idSubjects
+#guard standingOf (revokedBy ident [(recoveryKey, idPhone)]) davePhone [doc] == [none]
+#guard power (revokedBy ident [(recoveryKey, idPhone)]) doc daveLaptop == some .admin
+#guard [davePhone, daveLaptop, recoveryKey].all fun k =>
+  power (revokedBy ident [(alice, idGrant)]) doc k == none
 end
 
 end Keyline.Scenarios

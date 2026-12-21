@@ -548,14 +548,24 @@ _Generator._ `test_utils::conformance::gen::CertSet` draws from a pool of eight 
 
 - a root edge per subject (one to three), at Admin or Edit;
 - up to ten free-form delegations over any node in the pool, so some land on roles and some are ungrounded;
-- at most one planted shape that random wiring rarely produces: the clamping shape (a role supplied into a subject, an admin of it, a member of it with an independent delegation over the subject, that member's delegation to a third party, and the admin's revocation of it); two clamps chained so that each covered edge lies on the other's avoiding derivation; a role chain three deep, half the time all at Admin with a revocation that relies on reach composed through all three roles; or the clamping shape inside a role supplied into the subject;
+- in most sets one planted shape, and half the time a second, from eight that random wiring rarely produces:
+  1. _Clamping:_ a role supplied into a subject, an admin of it, a member of it with an independent delegation over the subject, that member's delegation to a third party, and the admin's revocation of it.
+  2. _Chained clamps:_ two clamps, each covered edge on the other's avoiding derivation.
+  3. _Role chain:_ three roles deep, half the time all at Admin with a revocation that relies on reach composed through all three.
+  4. _Clamping inside a role:_ shape 1, inside a role supplied into the subject.
+  5. _Duel:_ two Admin members of the root role, each revoking the other's membership, which [peer immunity](README.md#peer-immunity) makes inert.
+  6. _Tiers:_ a role's founder revoking the supply into its role, which is inert, and a senior admin revoking a junior Admin member, which takes effect only when another senior appointed it.
+  7. _Rotation:_ a role rotated away from an ex-admin, whose revocations of the successor's edges are inert.
+  8. _Joint cover:_ a delegation that two roles' admins can each revoke, which dies only when both do.
+
+  The later shapes include each of their revocations at random, so the laws see both sides of every claim;
 - occasionally a revocation of a delegation that is not in the set;
 - up to four revocations naming delegations already present, a third of them by the target's issuer and a third by its audience, each carrying zero to two retention watermarks;
 - up to two re-issues past a revocation, and sometimes a revocation of a re-issue.
 
 Random 32-byte keys would give nothing but ungrounded edges.
 
-_Oracles._ Two transcriptions of the program, sharing no code with each other or with any backend. `oracle::naive` runs the value form above as Jacobi iteration over tuple maps, with caps as a second fixed point. `oracle::threshold` runs the threshold form rule for rule, with one context per covered certificate and no cap fixed point. Both keep only `(issuer, revoke)` from each revocation, so neither can read a watermark. A backend must agree with both, and a law with no backend (`oracles_agree`) checks that the two forms in this document say the same thing. Both share their inputs with every backend (`Delegation::digest`, `Power`'s order, the generator), so bugs there are the unit tests' job; a known-answer test pins one delegation's encoding and digest. With the chained-clamp shape in the generator, a backend whose caps are a greatest fixed point fails the threshold law within CI's iteration budget. A third transcription, the Lean model in [`formal/lean`](../../formal/lean/README.md), is checked against `oracle::naive` on the same generated sets (`keyline/tests/lean_oracle.rs`, run by `ci-lean`), which ties what is proven about the model to the crate. The model also proves the two forms in this document equal on every set (`effective_iff`, `isLive_iff`), which `oracles_agree` samples.
+_Oracles._ Two transcriptions of the program, sharing no code with each other or with any backend. `oracle::naive` runs the value form above as Jacobi iteration over tuple maps, with caps as a second fixed point. `oracle::threshold` runs the threshold form rule for rule, with one context per covered certificate and no cap fixed point. Both keep only `(issuer, revoke)` from each revocation, so neither can read a watermark. A backend must agree with both, and a law with no backend (`oracles_agree`) checks that the two forms in this document say the same thing. Both share their inputs with every backend (`Delegation::digest`, `Power`'s order, the generator), so bugs there are the unit tests' job; a known-answer test pins one delegation's encoding and digest. With the chained-clamp shape in the generator, a backend whose caps are a greatest fixed point fails the threshold law within CI's iteration budget. A third transcription, the Lean model in [`formal/lean`](../../formal/lean/README.md), is checked against `oracle::naive` on the same generated sets (`keyline/tests/lean_oracle.rs`), and answers every evaluation query of the scenarios as a backend (`keyline_memory/tests/lean_conformance.rs`), both run by `ci-lean`. That ties what is proven about the model to the crate. The model also proves the two forms in this document equal on every set (`effective_iff`, `isLive_iff`), which `oracles_agree` samples.
 
 _Laws_ (`bolero`, over generated sets):
 
@@ -590,6 +600,7 @@ _Scenarios._ Named cases derived from the [edge-cases] findings, the model docum
 - supplying a role into a document gives power over the supply edge and none over the roster, and a role's admin cannot revoke the supply into it, because the audience is not on a route;
 - coverage is the union over every revocation of a delegation;
 - the patterns hold as described: pinning, a caretaker, and the Steward (rotating the officers leaves former officers nothing);
+- the [forwarder](../patterns/forwarder.md), [ranked group](../patterns/ranked-group.md) and [identity](../patterns/identity.md) patterns hold as described: grants to a forwarder reach every member, later ones included, and no member removes another; in a ranked group seniors remove juniors and no junior removes anyone, ranks may form a DAG, a new tier's hookup answers to its signer, and nesting Admin tiers directly lets juniors duel while nesting below Admin does not;
 - a covered edge conveys only what its issuer holds on the avoiding derivation (the `Mods` example), and two covered edges on each other's avoiding derivation cannot lift each other's level;
 - the gift-cert attack from the [evaluation notes](evaluation-notes.md#gift-cert-scenario): an unconsented delegation into an attacker's ladder, which removing the attacker takes out of the document, which a same-key re-add revives and a fresh key does not (though supplying the ladder again under any key regrounds the attacker through it), and which the victim severs by revoking it as audience;
 - a second valid signature over a certificate already present is the same certificate;

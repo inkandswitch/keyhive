@@ -1,0 +1,8 @@
+certflow
+title One tier: the recovery key enrols Dave's devices
+principals: Doc, Alice, Dave, Recovery, Phone, Laptop
+(Doc)-[admin(Doc)]->(Alice)         : Alice creates Doc
+(Dave)-[admin(Dave)]->(Recovery)    : Dave's founding key appoints the recovery key, then is discarded
+(Recovery)-[admin(Dave)]->(Phone)   : the recovery key enrols the phone
+(Recovery)-[admin(Dave)]->(Laptop)  : and the laptop
+(Alice)-[admin(Doc)]->(Dave)        : Alice shares Doc with Dave

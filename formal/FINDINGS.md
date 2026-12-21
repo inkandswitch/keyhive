@@ -99,6 +99,7 @@ Kernel-checked about the value form, and through K2 about the threshold form:
 | An Edit-rooted root edge answers only to its parties | `edit_rooted_root_edge_is_live`                              |
 | Order independence (the CRDT property)               | `order_independent`                                          |
 | Peer immunity: admins of one node cannot remove each other | `self_issued_admin_answers_only_to_its_parties`        |
+| Rotating a role escapes its removed admins, if the role held at most Edit over its subjects | `rotation_escapes_frozen_reach`, `Cut.within` |
 
 ### K7. The generator rarely built the shapes behind the design's claims
 
@@ -145,15 +146,26 @@ _Consequences._
 - _A revoked Admin delegation revives if a route around the revoker appears later_ (`a_route_around_the_revoker_revives_the_appointment`). Coverage never retracts; the new route avoids it.
 - _Ex-admins keep revocation power over Admin delegations in the tiers below_ until the role is rotated (`ex_admin_reach_is_frozen`).
 
-_Changed._ `oracle::naive`, `oracle::threshold` and `ReferenceKeyline` exempt the subject. The conformance scenarios match the Lean ones above, and the generator's seniority shape plants both a senior's effective revocation of a junior Admin member and an inert one against a founder's appointee; `generator_coverage` measures the first as `AdminFromAbove`. The differential test passes on 1000 sets.
+_Changed._ `oracle::naive`, `oracle::threshold` and `ReferenceKeyline` exempt the subject. The conformance scenarios match the Lean ones above, and run with the model answering every evaluation query (`keyline_memory/tests/lean_conformance.rs`). The generator's seniority shape plants both a senior's effective revocation of a junior Admin member and an inert one against a founder's appointee; `generator_coverage` measures the first as `AdminFromAbove`. The differential test passes on 1000 sets.
 
 The design states the rule in both of `implementation.md`'s programs and in the README's § Peer Immunity, and gives the tier and identity arrangements as patterns (`patterns.md` § Tiers of Admins, § Identities and Devices).
+
+### K10. Rotation escapes an ex-admin, provided the role held at most Edit
+
+The README (§ The Ex-Admin Sharp Edge) claims that rotating a role escapes an ex-admin for good, "provided the rotated role held at most Edit over every subject it was supplied into". `lean/Keyline/Proof/Rotation.lean` proves it in three parts:
+
+- _The cut._ If every Admin route to `k` runs through the role `m`, then `k`'s admin reach is `k` itself and `m`'s (`Cut.within`). An ex-admin's reach is frozen, not lost, so this is what bounds it. The hypothesis is one `level` pass: with `m` excluded, `k` stands at Admin over nothing but itself (`cutCheck`, decided by `cut_of_check`).
+- _The escape._ Then `k`'s revocation of a delegation whose routes avoid `k` and `m`'s reach, an exempt subject aside, changes no live set and no power (`rotation_escapes_frozen_reach`). A successor role, supplied by a route that avoids the old one, qualifies.
+- _The proviso._ A subject the role held at most Edit over is outside the ex-admin's reach (`below_admin_stays_out_of_reach`). One the role held Admin over is in the reach of everyone who held Admin over the role (`admin_subject_is_in_reach`), and reach only grows (`reaches_mono`), so no rotation takes it out.
+
+`SeniorityExamples.lean` decides the cut on the rotation scenario, and checks a variant where the old role held Admin over the document. There the ex-admin can revoke the successor's Edit supply. Peer immunity narrows what the proviso costs: a successor supplied at Admin escapes, since the document is the supply's exempt subject, and so do its memberships. What stays revocable is every delegation about the document below Admin, such as a member sharing it.
+
+_Changed._ The README now says that a supply at Admin is spared as its own subject. It had said that every supply into an in-reach document stays revocable.
 
 ## Not Yet Formalized
 
 > [!NOTE]
 > The models cover Keyline's evaluation and nothing else yet.
 
-- _Rotation, in general._ The seniority examples cover one rotation. The general claim, that a fresh successor escapes an ex-admin when the rotated role held at most Edit, needs a lemma about what admin reach can contain, on top of `revocation_off_route_is_inert`.
 - _The link to the Rust._ The crate is tied to the model by differential testing on sampled sets, not by proof. A refinement proof of a small kernel (Aeneas or hax) would close that for the code it covers.
 - _Everything outside evaluation._ Keyline's store, encoding and signatures, and the rest of Keyhive.

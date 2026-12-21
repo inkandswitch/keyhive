@@ -1,0 +1,15 @@
+certflow
+title A new tier: Trainees is ranked under Juniors and hooked into Team
+principals: Doc, Other Doc, Team, Seniors, Juniors, Trainees, Alice, Dan, Eve, Frank, Gus
+(Team)-[admin(Team)]->(Seniors)         : Team's founding key appoints Seniors
+(Team)-[admin(Team)]->(Juniors)         : and Juniors
+(Seniors)-[admin(Seniors)]->(Alice)     : Alice founds Seniors
+(Juniors)-[admin(Juniors)]->(Seniors)   : Juniors' founding key appoints only Seniors
+(Alice)-[admin(Juniors)]->(Dan)         : Alice adds Dan to Juniors
+(Alice)-[admin(Juniors)]->(Eve)         : and Eve
+(Doc)-[admin(Doc)]->(Team)              : Doc is owned by Team
+(Other Doc)-[admin(Other Doc)]->(Team)  : and so is Other Doc
+(Trainees)-[admin(Trainees)]->(Juniors) : founding: Trainees answers to Juniors
+(Alice)-[admin(Team)]->(Trainees)       : hookup: Trainees joins Team
+(Dan)-[admin(Trainees)]->(Frank)        : Dan adds Frank to Trainees
+(Eve)-[admin(Trainees)]->(Gus)          : Eve adds Gus

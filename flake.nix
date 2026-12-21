@@ -293,7 +293,8 @@
 
           # The Lean model of Keyline: build it with warnings as errors (which
           # runs the scenario checks), audit every theorem's axioms, then check
-          # the compiled model against the crate's oracles on generated sets.
+          # the compiled model against the crate's oracles on generated sets
+          # and run the conformance scenarios against it.
           ci-lean = pkgs.writeShellApplication {
             name = "keyhive-ci-lean";
             runtimeInputs = ci-env ++ [ lean4 pkgs.stdenv.cc ];
@@ -301,8 +302,9 @@
               set -x
               export BOLERO_RANDOM_ITERATIONS="''${BOLERO_RANDOM_ITERATIONS:-1000}"
               (cd formal/lean && lake build --wfail && lake env lean AxiomAudit.lean)
-              KEYLINE_LEAN_ORACLE="$PWD/formal/lean/.lake/build/bin/keyline-oracle" \
-                cargo test -p keyline --features test_utils --test lean_oracle -- --ignored
+              export KEYLINE_LEAN_ORACLE="$PWD/formal/lean/.lake/build/bin/keyline-oracle"
+              cargo test -p keyline --features test_utils --test lean_oracle -- --ignored
+              cargo test -p keyline_memory --features test_utils --test lean_conformance -- --ignored
             '';
           };
 

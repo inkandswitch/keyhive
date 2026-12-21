@@ -65,7 +65,7 @@ The ocap caretaker (a revocable proxy between issuer and audience) is a single-p
 - _Pre-installed revocation points._ `C` has one roster edge (`subject: C`, to Carol); revoking it severs everything downstream, with no enumeration. The supply edge _into_ `C` stays its issuer's to revoke: the audience of an edge is not on its route, so `C`'s admin cannot cover it. The `caretaker_admin_severs_downstream_but_not_the_supply` scenario pins both.
 - _Revoking the unseen._ `revoke` names a hash, which requires having seen it. A caretaker at a trust boundary lets you sever a whole unseen subtree by revoking the one edge you _do_ hold.
 
-Unlike ocap caretakers, a certificate node is inert: it cannot filter, log, or rate-limit. Only the power to revoke transfers. In the ocap reading, every Keyline node is a forwarder that may decline to forward, and all revocation is forwarders declining: at their own hop (self), across their admin reach, or at a purpose-built proxy (caretaker).
+Unlike ocap caretakers, a certificate node is inert: it cannot filter, log, or rate-limit. Only the power to revoke transfers. In the ocap reading, every Keyline node is a proxy that may decline to forward, and all revocation is proxies declining: at their own hop (self), across their admin reach, or at a purpose-built proxy (caretaker).
 
 ## Rotating a Role
 
@@ -138,6 +138,8 @@ juniors    {issuer: Alice,  audience: Carol,  subject: Junior, power: Admin}
 
 The `senior_role_removes_any_junior_role_member` scenario pins this, the founding member included.
 
+Here grants go to the bottom tier, `Junior`, and seniors reach them through it. To share with the whole group at one stable node, and add tiers later without sharing again, put a forwarder over the tiers: [Ranked Group](../patterns/ranked-group.md).
+
 ## Rooting Level
 
 Admin over a document gates exactly one thing: reach over the document's routes. Delegation needs no level, and membership is governed by Admin over the _role_, so the level of the root edge signed at creation is a choice about who holds the document itself in reach, and nothing else.
@@ -199,6 +201,8 @@ Others delegate to Alice, and each device holds whatever Alice holds, including 
 - _Enroll through a recovery key, not the identity's own key._ An enrolment the identity's key signs is an Admin delegation the identity issued about itself, which answers only to that key and to the device. With the identity's key discarded, a lost device could then be removed only by rotating the identity.
 
 The `devices_answer_to_the_recovery_key` and `devices_of_one_identity_are_peers` scenarios pin both shapes.
+
+The identity is a [forwarder](../patterns/forwarder.md), and with more than one tier of keys a [ranked group](../patterns/ranked-group.md); [Identity](../patterns/identity.md) covers both forms for app developers.
 
 ## Memberships as the Only Shape
 

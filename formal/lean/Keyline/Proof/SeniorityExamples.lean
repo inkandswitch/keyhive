@@ -1,4 +1,5 @@
 import Keyline.Proof.RouteCheck
+import Keyline.Proof.Rotation
 import Keyline.Scenarios
 
 /-!
@@ -46,6 +47,37 @@ def rotPending := rot1.add [d mods bob mods .admin, newSupply, aliceSuccessor]
 #guard offRouteCheck rotPending newSupply dan
 #guard offRouteCheck rotPending aliceSuccessor dan
 #guard inert rotPending newSupply dan
+-- Dan's every Admin route runs through Members (`cut_of_check`), and Members
+-- held only Edit over Doc, so Doc is outside his reach
+-- (`below_admin_stays_out_of_reach`).
+#guard cutCheck rot2 dan members
+#guard !adminReach (reaches rot2) dan doc
+-- Had Members held Admin over Doc, Doc would be in Dan's reach for good
+-- (`admin_subject_is_in_reach`), and the successor's Edit supply into Doc
+-- would be his to revoke.
+def rotAdmin := build
+  [ d doc owners doc .admin, d owners bob owners .admin, d bob members doc .admin,
+    d members dan members .admin, rotMember, d mods bob mods .admin, newSupply,
+    aliceSuccessor ]
+  [ r dan rotMember, r bob (d bob members doc .admin) ]
+#guard cutCheck rotAdmin dan members
+#guard adminReach (reaches rotAdmin) dan doc
+#guard !offRouteCheck rotAdmin newSupply dan
+#guard !inert rotAdmin newSupply dan
+-- A successor supplied at Admin escapes even so: Doc is the supply's own
+-- subject, exempt from Dan, and the rest of its route runs clear of him. What
+-- stays his to revoke is every delegation about Doc below Admin.
+def adminSupply := d bob mods doc .admin
+def aliceShares := d alice frank doc .read
+def rotAdminSupply := build
+  [ d doc owners doc .admin, d owners bob owners .admin, d bob members doc .admin,
+    d members dan members .admin, rotMember, d mods bob mods .admin, adminSupply,
+    aliceSuccessor, aliceShares ]
+  [ r dan rotMember, r bob (d bob members doc .admin) ]
+#guard offRouteCheck rotAdminSupply adminSupply dan
+#guard inert rotAdminSupply adminSupply dan
+#guard inert rotAdminSupply aliceSuccessor dan
+#guard !inert rotAdminSupply aliceShares dan
 
 -- `senior_role_admin_revokes_inside_junior_role`: Bob reaches inside Members
 -- through Owners, so Alice's Edit membership is below him, and his revocation

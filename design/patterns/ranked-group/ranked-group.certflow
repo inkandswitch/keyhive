@@ -1,0 +1,12 @@
+certflow
+title A ranked group: Seniors and Juniors are both Admin members of Team
+principals: Doc, Team, Seniors, Juniors, Alice, Bob, Carol, Dan, Eve
+(Team)-[admin(Team)]->(Seniors)       : Team's founding key appoints Seniors
+(Team)-[admin(Team)]->(Juniors)       : and Juniors, then is discarded
+(Seniors)-[admin(Seniors)]->(Alice)   : Alice founds Seniors
+(Juniors)-[admin(Juniors)]->(Seniors) : Juniors' founding key appoints only Seniors
+(Alice)-[admin(Seniors)]->(Bob)       : Alice adds Bob to Seniors
+(Alice)-[admin(Juniors)]->(Dan)       : Alice adds Dan to Juniors, through Seniors
+(Bob)-[admin(Seniors)]->(Carol)       : Bob adds Carol to Seniors
+(Carol)-[admin(Juniors)]->(Eve)       : Carol adds Eve to Juniors
+(Doc)-[admin(Doc)]->(Team)            : Doc is created with Team as its owner
