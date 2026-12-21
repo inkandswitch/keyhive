@@ -87,6 +87,9 @@ The reason is structural and shared: revocation validity must ignore other revoc
 
 ## Finding 6: Mutual Assured Destruction at Every Flat Role
 
+> [!NOTE]
+> The final design removes duels: a third party's revocation of an Admin delegation spares the delegation's own subject, so peers cannot remove each other ([README, Peer Immunity](README.md#peer-immunity)).
+
 Peer admins of `mods1` can revoke each other's memberships, and mutual invisibility guarantees the _second strike_: Bob's revocation of Mallory still validates after his own membership is revoked, because validity is judged on the revocation-free graph. Symmetric capability plus assured retaliation is Mutual Assured Destruction (MAD): the equilibrium, not merely the possibility of a duel. A first strike gains nothing durable.
 
 But below the root role, MAD is _adjudicated_: destruction is survivable by rotation, and the senior decides the re-roster. This changes the game in three ways:

@@ -12,7 +12,7 @@ What the formal models have shown about the design and the code, beyond the mode
 | K6 | The design's central claims hold on every set                                 | Confirmation   | Proven                                              |
 | K7 | The generator rarely built the shapes behind the design's claims              | Test harness   | Fixed                                               |
 | K8 | Seniority needs no rule                                                       | Confirmation   | Proven                                              |
-| K9 | Exempting an Admin delegation's subject gives peer immunity and keeps tiers   | Design change  | Proven; applied to the crate; design text to follow |
+| K9 | Exempting an Admin delegation's subject gives peer immunity and keeps tiers   | Design change  | Proven; applied to the design and the crate        |
 
 ## Keyline
 
@@ -147,7 +147,7 @@ _Consequences._
 
 _Changed._ `oracle::naive`, `oracle::threshold` and `ReferenceKeyline` exempt the subject. The conformance scenarios match the Lean ones above, and the generator's seniority shape plants both a senior's effective revocation of a junior Admin member and an inert one against a founder's appointee; `generator_coverage` measures the first as `AdminFromAbove`. The differential test passes on 1000 sets.
 
-_To follow._ The design text (`implementation.md`'s two programs, and the README's § Permanence, § The Effect is Scoped and its passages on duels) still describes the rule without the exemption.
+The design states the rule in both of `implementation.md`'s programs and in the README's § Peer Immunity, and gives the tier and identity arrangements as patterns (`patterns.md` § Tiers of Admins, § Identities and Devices).
 
 ## Not Yet Formalized
 

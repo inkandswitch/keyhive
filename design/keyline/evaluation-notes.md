@@ -129,7 +129,7 @@ Extend with two revocations (assigning levels `#1/#3 Admin, #2/#4 Edit, #5 Read`
 
 The example also shows two things about admin reach:
 
-- _The subject can be inside an admin reach._ #1 is a `{subject: Doc, power: Admin}` delegation to a live key, so `Doc ∈ admin_reach(Alice)`. Every derivation grounds at the subject, so Alice can cover _any_ delegation in this graph, including #1 itself: kill power equivalent to ownership. Whether a document's root edge is revocable is not a separate rule. It depends on whether any surviving key holds Admin over the subject, and the level of the root edge, chosen at creation, decides that ([patterns, Rooting Level](patterns.md#rooting-level)).
+- _The subject can be inside an admin reach._ #1 is a `{subject: Doc, power: Admin}` delegation to a live key, so `Doc ∈ admin_reach(Alice)`. Every derivation grounds at the subject, so Alice can cover every delegation in this graph below Admin, and every Admin one whose routes pass her own node: kill power equivalent to ownership. A third party's revocation of an Admin delegation spares its own subject ([README, Peer Immunity](README.md#peer-immunity)), so no third party can revoke a root edge, at either rooting level. The level of the root edge, chosen at creation, decides only who has the subject itself in reach ([patterns, Rooting Level](patterns.md#rooting-level)).
 - _Reach is composed._ `admin_reach(K) = {K} ∪ {n : R⁺(n, K) = Admin}`, a row lookup over the positive pass, so Admin standing inherited through a role counts. The stricter alternative (only Admin whose final hop is a `subject: n` certificate) was considered and rejected; see [alternatives, Direct (last-hop) admin reach](alternatives.md#direct-last-hop-admin-reach).
 
 ## 3. The Datalog Formulation

@@ -217,35 +217,31 @@ Subjects bootstrap their own authority. At creation, the subject key signs exact
 
 ### Who Can Revoke the Root Edge
 
-The route of `Doc → Owners` is itself, grounded at Doc. A third party's revocation covers it only if Doc is in the revoker's admin reach, and the level chosen at creation decides whether it is in anyone's. Rooted at Admin, Doc is in the reach of everyone who ever held Admin in Owners, and any of them can brick the document with one revocation. Rooted at Edit, Doc is in nobody's reach.
+The route of `Doc → Owners` is itself, grounded at Doc. No third party can revoke it, at either level. Rooted at Admin, it is an Admin delegation about Doc, and a third party's revocation of an Admin delegation never excludes the delegation's own subject ([Peer Immunity][peer immunity]). Rooted at Edit, Doc is in nobody's admin reach.
 
-The root edge's two parties can always revoke it ([Revocation by the Audience][revocation by the audience]). Its issuer is the subject key, destroyed at creation. Its audience is the root role's own key. An Edit-rooted root edge is therefore revocable by nobody _provided the root role's key was discarded after creation_, as the [roles][roles] convention prescribes. A retained root-role key can brick the document under either level.
+The root edge's two parties can always revoke it ([Revocation by the Audience][revocation by the audience]). Its issuer is the subject key, destroyed at creation. Its audience is the root role's own key. The root edge is therefore revocable by nobody _provided the root role's key was discarded after creation_, as the [roles][roles] convention prescribes. A retained root-role key can brick the document under either level.
 
-Admin over a document gates nothing except reach over it, so Edit-rooting costs no capability ([patterns, Rooting Level][rooting level] has the argument and the comparison table). A retained subject key can re-root an Edit-rooted document out from under old admins ([below](#the-root-role-is-append-only-unless-the-subject-key-survives)). Admin-rooting gives every root-role admin the power to destroy the document, which is not a new power ([Griefing](#griefing)); it is the right shape when the owners _are_ the document.
+What the level decides is who has Doc itself in their admin reach. Rooted at Admin, Doc is in the reach of everyone who ever held Admin in Owners, or in any role granted Admin over Doc. Every route about Doc starts at Doc, so each of them can revoke every delegation about Doc below Admin, whatever its route, forever. Rooted at Edit, Doc is in nobody's reach. Admin over a document gates nothing except that reach, so Edit-rooting costs no capability ([patterns, Rooting Level][rooting level] has the argument and the comparison table). A retained subject key can re-root an Edit-rooted document out from under old admins ([below](#the-root-role-is-append-only-unless-the-subject-key-survives)). Admin-rooting is the right shape when the owners _are_ the document.
 
 > [!IMPORTANT]
 > Destroy the subject key after creation, or guard it as the recovery instrument it is: a retained subject key can revoke the root edge and re-root the document (below).
 
 ### The Root Role is Append-Only (Unless the Subject Key Survives)
 
-Rotation works at every layer except the top. Rotating Owners requires a new root edge, and with the subject key destroyed, none can ever be minted. Meanwhile everyone who ever held Admin in Owners has Owners in their admin reach, and every route in the document transits Owners, so root-role removal is never durable. There is no surviving senior to appeal to: the root role's parent destroyed itself at creation.
+Rotation works at every layer except the top. Rotating Owners requires a new root edge, and with the subject key destroyed, none can ever be minted. Removal from Owners answers only to the membership's parties ([Peer Immunity][peer immunity]). A membership the root role's key signed at creation can be ended only by its audience, since that key is discarded. One that a member signed can also be ended by that member. A removed member keeps Owners in their admin reach, and every route in the document transits Owners, so root-role removal is never durable. There is no surviving senior to appeal to: the root role's parent destroyed itself at creation.
 
-| Layer              | Removal semantics                                                |
-|--------------------|------------------------------------------------------------------|
-| Root role (Owners) | Append-only trust: membership can grow; removal is never durable |
-| Every layer below  | Fully rotatable: durable removal via mint-and-re-roster          |
+| Layer              | Removal semantics                                                                           |
+|--------------------|---------------------------------------------------------------------------------------------|
+| Root role (Owners) | Append-only trust: membership can grow; removal answers to its parties and is never durable |
+| Every layer below  | Fully rotatable: durable removal via mint-and-re-roster                                     |
 
-A _retained_ subject key (cold storage, threshold-split) changes this for an Edit-rooted document: it can revoke the old root edge and mint `Doc → Owners′`, and the old root-role admins' admin reach contains Owners, which the new hierarchy's routes never transit. This is a true root-role rotation, durable removal included, but the retained key can do the same to the new owners. For an Admin-rooted document the retained key buys nothing durable: the old admins' reach contains Doc itself, so `Doc → Owners′` is as revocable as its predecessor. The choices made at creation are rooting level and key custody.
+A _retained_ subject key (cold storage, threshold-split) changes this for an Edit-rooted document: it can revoke the old root edge and mint `Doc → Owners′`, and the old root-role admins' admin reach contains Owners, which the new hierarchy's routes never transit. This is a true root-role rotation, durable removal included, but the retained key can do the same to the new owners. For an Admin-rooted document the retained key buys nothing durable: `Doc → Owners′` is as irrevocable as its predecessor, but the old admins' reach contains Doc itself, and every supply under `Owners′` starts there. The choices made at creation are rooting level and key custody.
 
-### Mutual Assured Destruction in the Root Role
+### No Duels in the Root Role
 
-Root-role peers can revoke each other's memberships (Owners is in every root-role admin's admin reach), and both revocations of a concurrent duel are independently covered, so under [permanence] both stand. Mutual destruction is deterministic, not prevented.[^mad] Below the root role this is survivable. The _senior_ (whoever supplies the role) holds a supply into the role, not a membership in it ([constitutional flatness]), so it resolves the duel by rotation: mint a successor node, and re-roster whichever party (or neither) with fresh keys. Rotation shuts the duelists out only if the role holds at most Edit over the subject ([The Ex-Admin Sharp Edge][the ex-admin sharp edge]).
+Root-role admins cannot remove each other. A membership in Owners is an Admin delegation about Owners, so a peer's revocation of it spares Owners. A membership the role key signed has no other node on its routes, and one a member signed passes only that member's standing ([Peer Immunity][peer immunity]). Concurrent revocations between owners therefore take nothing away, and no exchange of revocations can brick the root role.
 
-In the root role there is no senior. If all root-role members revoke one another, every human's standing dies in the cascade, and no one can ever mint new root-role members (that requires _live_ Admin over the root role). The graph is permanently bricked: replicas keep their data, but no new delegation will ever be live again.
-
-Mitigations: a single-owner root role has no peers and therefore no duel. Memberships signed by the root role's own key at creation never die by cascade, because the role key stands over itself, but any root-role admin can still revoke them explicitly, whatever the rooting level, so they do not survive a duel. A retained subject key enables repair (or re-rooting), at its custody cost. Keep the root role minimal (one key per human owner, or just the creator), with all churn conducted in second-layer roles, where rotation works. Treat the root role like a root CA: set it up once and use it rarely.
-
-[^mad]: "Mutual assured destruction," from Cold War deterrence theory.
+The cost is the other side of the same rule: an owner who goes rogue cannot be removed by the others. Their membership answers only to its parties, and a rogue owner keeps their Admin over the document and their reach over every route through Owners. Keep the root role minimal (one key per human owner, or just the creator), with all churn conducted in second-layer roles, where seniors can remove and rotation works. Treat the root role like a root CA: set it up once and use it rarely. Where the people at the top must be removable, put a key above them that can replace them wholesale ([patterns, Steward](patterns.md#steward)).
 
 ## Revocations
 
@@ -262,7 +258,7 @@ A revocation breaks a previously issued delegation, identified by hash:
 
 Both certificate species are add-only; merging is set union.
 
-There is one revocation rule for third parties and one for the parties themselves. Third parties: a revocation breaks the target on every route that passes through the issuer's _admin reach_: the nodes the issuer ever held Admin over, plus the issuer's own node ([Admin Reach][admin reach]). The parties: whoever signed the certificate, as issuer or as audience, may kill it on every route.
+There is one revocation rule for third parties and one for the parties themselves. Third parties: a revocation breaks the target on every route that passes through the issuer's _admin reach_: the nodes the issuer ever held Admin over, plus the issuer's own node ([Admin Reach][admin reach]). When the target is an Admin delegation, its own subject does not count ([Peer Immunity][peer immunity]). The parties: whoever signed the certificate, as issuer or as audience, may kill it on every route.
 
 Where the admin reach doesn't touch the target's routes and the issuer is neither party, the revocation is _inert_: a no-op, not an error. Validity is unconditional; any well-signed revocation is admissible. A revocation has no authority of its own, only coverage. One that breaks a certificate far below its issuer, through the issuer's admin reach, is a _deep revocation_.
 
@@ -271,11 +267,11 @@ Where the admin reach doesn't touch the target's routes and the issuer is neithe
 
 The full tier structure, each tier matched to its trust basis:
 
-| Who                             | Breaks the edge on…              | Trust basis               |
-|---------------------------------|----------------------------------|---------------------------|
-| Anyone                          | routes through their own node    | it's your own hop         |
-| Issuer / audience of the target | all routes (total)               | your signature, your act  |
-| Anyone who ever held Admin      | routes through their admin reach | Admin, granted explicitly |
+| Who                             | Breaks the edge on…                                                  | Trust basis               |
+|---------------------------------|----------------------------------------------------------------------|---------------------------|
+| Anyone                          | routes through their own node                                        | it's your own hop         |
+| Issuer / audience of the target | all routes (total)                                                   | your signature, your act  |
+| Anyone who ever held Admin      | routes through their admin reach, past an Admin target's own subject | Admin, granted explicitly |
 
 The first row means even a Read-level intermediate can refuse to let their standing carry someone else's delegation. This is deny-only and confined to their own hop. Revoking their own incoming delegation as its audience is a different tool: it kills only the routes through that delegation, plus their own access along it.
 
@@ -298,6 +294,20 @@ A rule that shrank it would break each of these:
 
 The growth direction is safe: when Bob joins a new role, his old revocations now also cover routes through it. Coverage can only ever expand, and expanding coverage only ever removes access, so the surprise, if any, is in the fail-closed direction.
 
+#### Peer Immunity
+
+> An admin can be removed only by its delegation's own parties, or from above.
+
+A third party's revocation of an Admin delegation does not exclude the delegation's own subject. Bob and Carol are both Admin members of Members: each has Members in reach, and every route for a membership starts at Members. Without the exemption, each could remove the other, and concurrent revocations would remove both. With it, Members is spared, and Carol's revocation of Bob's membership covers only the nodes past Members on Bob's routes.
+
+What counts as _above_ follows from the routes:
+
+- _Peers._ A membership a role signed about itself has no node but the role on its routes, so no third party can revoke it. A membership Alice signed routes through Alice's own standing in the role, so it answers to Alice and to anyone whose reach holds a node on those routes besides the role.
+- _Tiers._ If the founding key of `Junior` grants Admin to `Senior` and to nothing else, every route into `Junior` passes through `Senior`, which is in every senior admin's reach and is not exempt. Any senior removes any junior, whoever appointed them, and no junior can remove a senior. A member that `Junior`'s founding key appointed directly stands beside `Senior`, not below it, and neither they nor their appointees answer to a senior.
+- _Identities._ A person's devices are Admin members of the person's identity node. No device can remove another device, the identity's own grants, or the recovery key that enrolled them ([patterns, Identities and Devices](patterns.md#identities-and-devices)).
+
+The exemption depends on the delegation and the revoker alone, never on other revocations or on liveness, so it is as [permanent][permanence] as admin reach. Delegations below Admin carry no exemption: an admin of a role can always remove its Edit and Read members.
+
 #### The Effect is Scoped; the Validity is Not
 
 Scoping the _effect_ to the admin reach, rather than conditioning validity on topology, is what preserves this invariant:
@@ -309,7 +319,7 @@ Total fail-closed is unavailable in any eventually consistent system: unseen rev
 Route geometry alone gives both of the following:
 
 - _Seniority needs no rule._ You cannot revoke the branch you stand on: an edge _above_ your admin reach never routes through it, so your revocation of it is inert. Deep revocations only run downward.
-- _Peers can revoke each other._ Two admins of one node each have it in their admin reach, and each other's membership certificates route through it. Both revocations of a concurrent duel land; both stand ([permanence]). The branch's parent repairs by [rotation][rotating a role]. Under [constitutional flatness] (the role's Admin memberships name only individuals), the parent holds a supply into the role, not a membership in it, so it re-rosters a successor role rather than re-adding members directly.
+- _Peers cannot revoke each other._ Two admins of one node each have it in their admin reach, and each other's memberships route through it, but a membership's own subject is spared ([Peer Immunity][peer immunity]). Neither revocation of a concurrent duel takes anything away. A peer who must go is removed from above, or by [rotation][rotating a role]. Under [constitutional flatness] (the role's Admin memberships name only individuals), the parent holds a supply into the role, not a membership in it, so it re-rosters a successor role rather than revoking inside it.
 
 #### Revocation by the Audience
 
@@ -376,7 +386,7 @@ Persistence is available from the surviving side. A live authority grants a fres
 
 > An ex-admin retains revocation power over their admin reach, forever.
 
-Removed from Members, Bob can still validly revoke certificates on routes through Members, including delegations issued years later. What bounds the damage: revocation is deny-only (he can never grant or escalate); his admin reach froze at removal (nobody is adding him to anything); and durable escape is _rotation_: mint a fresh role node, re-supply it, re-roster. Rotation escapes only if the role holds at most Edit over every subject it reaches (see below). So removing an admin needs a rotation:
+Removed from Members, Bob can still validly revoke certificates on routes through Members, including delegations issued years later. Only Admin delegations about Members itself are spared ([Peer Immunity][peer immunity]). What bounds the damage: revocation is deny-only (he can never grant or escalate); his admin reach froze at removal (nobody is adding him to anything); and durable escape is _rotation_: mint a fresh role node, re-supply it, re-roster. Rotation escapes only if the role holds at most Edit over every subject it reaches (see below). So removing an admin needs a rotation:
 
 > After removing an admin from a role, rotate the role node; otherwise the removal is not durable against griefing.
 
@@ -393,7 +403,7 @@ Under admin-reach scoping, the place rotation moves to is well-defined:
 
 - _The boundary is frozen, by construction._ A fresh node post-dates the ex-admin on every graph; no fact will ever put it in his admin reach. Rotation escapes him for good, at the cost of one roster, not a subtree, provided the rotated role held at most Edit over every subject it was supplied into. Admin over a subject puts the subject itself in every role admin's reach, and no rotation of the role takes it out (next point).
 - _Visibility does not matter._ He can sync every certificate ever minted; revocations covering only dead routes are inert. (Hash-visibility is no bound: set-reconciliation sync enumerates missing hashes to any peer; see [edge-cases, Finding 3](edge-cases.md#finding-3-the-visibility-bound-does-not-hold).)
-- _The subject is the one node that cannot rotate, and it is in reach._ Everyone who ever held Admin over the subject, directly, through the root role, or through any role holding Admin over it, has the subject in their frozen admin reach and can cover every certificate on it, the root edge included. That is a permanent whole-document kill, and it is accepted because it is not a new power ([Griefing](#griefing)). A document that wants its root edge irrevocable roots at Edit instead ([Root Edges and the Root Role][root role]); nothing about Admin over a document is needed for anything but this.
+- _The subject is the one node that cannot rotate, and it is in reach._ Everyone who ever held Admin over the subject, directly, through the root role, or through any role holding Admin over it, has the subject in their frozen admin reach and can cover every certificate about it below Admin, whatever its route: every supply into the document, permanently. The root edge and the root role's memberships are spared, so the owners keep their standing, but each supply they issue again is just as revocable. It is accepted because it is not a new power ([Griefing](#griefing)). A document that wants nobody to hold this roots at Edit instead ([Root Edges and the Root Role][root role]); nothing about Admin over a document is needed for anything but this.
 - _Survivors' revocations need no maintenance._ Because admin reach grows with its holder's career, a surviving admin's old revocations automatically cover the successor nodes they are re-rostered into. Their revocations follow them through every rotation; the griefer's stay pinned to dead nodes.
 - _The removed admin's revocations lapse, wanted or not._ Rotation moots every revocation the removed admin signed, including deep revocations the survivors agree with: a target that admin revoked deep below the role revives once the role's routes run through the successor. Survivors re-sign the ones worth keeping. They are enumerable from the set: revocations signed by that key whose targets are live after the rotation. Roster removals that admin made need nothing, because the rotator simply does not re-roster those members.
 
@@ -484,6 +494,8 @@ Anyone upstream can deny access downstream, and "upstream" includes anyone who e
 
 > X can grief Y ⟺ every live route from Y to the subject transits X's admin reach.
 
+A node of X's reach counts only where it is not the own subject of an Admin delegation X would revoke ([Peer Immunity][peer immunity]).
+
 It follows that:
 
 - _The set grows with depth and fan-in._ A chain of depth $d$ through roles of $m$ admins each exposes $O(d \cdot m)$ potential griefers per route.
@@ -497,7 +509,7 @@ Why this is survivable:
 - _Bounded by local-first._ Revocation confiscates nothing: the audience keeps its replica and everything already decrypted. Griefing severs new content keys and authorized sync. That is real, but it is not data loss.
 - _Attributable and repairable._ Revocations are signed; a spree is a self-incriminating audit trail.
 - _Blast radius and griefer count are inversely related._ Upstream revocations kill whole subtrees, but upstream roles have fewer people who ever held Admin in them, and route geometry bars everyone standing on an edge from revoking it. The root role can grief everything, but that is ownership.
-- _Bricking is not a new power._ In an Admin-rooted document, anyone who ever held Admin in the root role can kill the whole document with one revocation of the root edge. A root admin could already revoke every peer's membership and then lose their own key, with the same result. One certificate instead of many changes the ergonomics, not the trust model. A document that wants an irrevocable root edge roots at Edit ([Who Can Revoke the Root Edge][who can revoke the root edge]).
+- _No third party bricks a document._ Its root edge answers only to its parties at either rooting level ([Who Can Revoke the Root Edge][who can revoke the root edge]), and root-role admins cannot remove each other ([No Duels in the Root Role](#no-duels-in-the-root-role)). Anyone who ever held Admin in the root role can still revoke every supply routed through it, which in most documents is every supply. That is ownership.
 - _Rotation ends it._ A griefer's admin reach froze at removal; rotating the roles in it moots every revocation they ever signed and every one they ever will, provided none of those roles held Admin over the subject ([The Ex-Admin Sharp Edge][the ex-admin sharp edge]).
 
 Revocation power is the power to deny access, so the tension cannot be removed. Any design with decentralized durable removal hands every remover a griefing capability. Keyline chose durable (fail-closed); admin-reach scoping and rotation hygiene shrink the surface, and no semantics tweak eliminates it.
@@ -617,6 +629,7 @@ The canonical vocabulary for Keyline. The other documents in this directory use 
 | Member (of a subject) | A key with a live route to the subject, as `Keyline::members` returns. Not the same as holding a membership: a member of Doc usually holds a membership in a role that reaches Doc.                                                                                                                                                                                                       |
 | Membership            | A delegation whose subject is a role, making its audience a member. It conveys whatever the role reaches, now and later.                                                                                                                                                                                                                                                                  |
 | Message graph         | The stored certificate set: who signed what, to whom, about what. Append-only; merging is set union ([Two Graphs, One Stored](#two-graphs-one-stored)).                                                                                                                                                                                                                                   |
+| Peer immunity         | A third party's revocation of an Admin delegation never excludes the delegation's own subject, so an admin can be removed only by its delegation's parties or from above, never by a peer ([Peer Immunity][peer immunity]).                                                                                                                                                               |
 | Party                 | A delegation's issuer or audience. A party's revocation of the delegation is total.                                                                                                                                                                                                                                                                                                       |
 | Positive graph        | The authority graph computed with every revocation ignored (stratum 1). Admin reach and coverage are read from it, so they only grow.                                                                                                                                                                                                                                                     |
 | Power                 | The ladder `Relay < Read < Edit < Admin`. Also the level a delegation requests.                                                                                                                                                                                                                                                                                                           |
@@ -626,11 +639,11 @@ The canonical vocabulary for Keyline. The other documents in this directory use 
 | Revocation            | The negative certificate, `{issuer, revoke, retain}`. It names one delegation (a certificate, never a key), it is always valid, and it can never grant. Its effect is scoped by who signs it, relative to the delegation it revokes: _by the issuer_ (total), _by the audience_ (total), or _by a third party_ (covers routes through the signer's admin reach).                          |
 | Role                  | A key that stands for a group. Keys hold memberships in it, and supplies connect it to subjects.                                                                                                                                                                                                                                                                                          |
 | Root edge             | A delegation with `issuer == subject`: the subject bootstrapping its own authority.                                                                                                                                                                                                                                                                                                       |
-| Root role             | The audience of the root edge. Unlike Unix `root`, it bypasses nothing: its power is what the root edge delegates. Its membership can grow, but removal from it is never durable unless the subject key survives ([Root Edges and the Root Role][root role]).                                                                                                                             |
+| Root role             | The audience of the root edge. Unlike Unix `root`, it bypasses nothing: its power is what the root edge delegates. Its membership can grow; removal from it answers only to each membership's parties, and is never durable unless the subject key survives ([Root Edges and the Root Role][root role]).                                                                                  |
 | Roster                | The set of memberships in a role. To _re-roster_ is to re-issue them into a successor role during rotation.                                                                                                                                                                                                                                                                               |
 | Rotation              | Replacing a role with a fresh key and re-adding the members who stay, to escape a removed admin's frozen admin reach. It escapes only if the role holds at most Edit over each subject it reaches: Admin over a subject puts the subject itself in that reach, and rotating the role does not take it out.                                                                                |
 | Route                 | A derivation of a key's standing over a subject through live delegations. When roles compose it is a tree, not a chain; a route _transits_ every node in it.                                                                                                                                                                                                                              |
-| Senior                | Whoever governs a role from outside it, typically the key that supplies it. Under constitutional flatness the senior holds a supply into the role, not Admin over it, so it repairs the role by rotation rather than by revoking inside it.                                                                                                                                               |
+| Senior                | Whoever governs a role from outside it: the key that supplies it, or a role that every route into it passes through. Under constitutional flatness the senior holds a supply into the role, not Admin over it, so it repairs the role by rotation rather than by revoking inside it. A nested senior removes the role's members directly ([Peer Immunity][peer immunity]).                |
 | Standing              | A key's effective power over a subject, with revocations applied. A delegation is live only while its issuer has standing over its subject (at any level), and it conveys no more than that standing. _Standing in the positive graph_ is the same computed with every revocation ignored, so it covers every node that ever had standing; admin reach, coverage, and the closure use it. |
 | Subject               | The scope of a delegation: which routes it may join. A role as subject makes the delegation a membership.                                                                                                                                                                                                                                                                                 |
 | Supply                | A delegation to a role about another subject, connecting the role to that subject. When that subject is itself a role, the delegation is also a membership: one role joins another.                                                                                                                                                                                                       |
@@ -649,6 +662,7 @@ The canonical vocabulary for Keyline. The other documents in this directory use 
 [no proof field]: #late-binding-paths
 [ocap]: http://erights.org/elib/capability/index.html
 [patterns]: patterns.md
+[peer immunity]: #peer-immunity
 [permanence]: #permanence
 [pinning]: patterns.md#pinning-sub-scoped-intermediaries
 [revival]: #death-revocation-and-revival
