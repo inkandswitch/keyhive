@@ -61,9 +61,9 @@ A new tier takes two delegations, each signed once, by whoever creates it:
 - _Its founding edge ranks it._ Make Trainees with Juniors as its only founding admin, and leave it, as above.
 - _A hookup passes it everything Team holds:_ `add_member(trainees, team, Power::Admin)`.
 
-![A new tier: Trainees' founding key appoints only Juniors, and Alice makes Trainees an Admin member of Team; Dan adds Frank to Trainees and Eve adds Gus; Frank and Gus reach Doc and Other Doc through Team](ranked-group/new-tier.svg)
+![Adding a tier, in order: Trainees' founding key appoints only Juniors; Dan adds Frank and Eve adds Gus; Frank's edit of Doc is refused until Alice makes Trainees an Admin member of Team, then succeeds; Doc 3, made later and owned by Team, is editable by Gus with nothing new signed](ranked-group/new-tier.svg)
 
-_Source: [`new-tier.certflow`](ranked-group/new-tier.certflow)._
+_Source: [`new-tier.rain`](ranked-group/new-tier.rain). Frank's first edit is refused on purpose._
 
 Frank and Gus then reach everything Team holds, at Admin, and so does anything shared with Team later. Nobody needs to be online for that, and nobody needs to know the tier exists: replicas that receive the two delegations agree, in whatever order they arrive. Frank and Gus hold nothing over Juniors or Seniors, cannot remove each other, and answer to every junior and senior.
 
