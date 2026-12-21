@@ -205,12 +205,11 @@ end
 
 section
 def editRoot := d doc owners doc .edit
-def editAlice := d carol alice members .edit
 def editRooted := build
   [ editRoot, d owners bob owners .admin, d owners carol owners .admin,
-    d members owners members .admin, d bob members doc .edit, editAlice ]
+    d members owners members .admin, d bob members doc .edit, aliceMember ]
 def editRooted1 := editRooted.add [] [r bob editRoot]
-def editRooted2 := editRooted1.add [] [r bob editAlice]
+def editRooted2 := editRooted1.add [] [r bob aliceMember]
 #guard power editRooted doc bob == some .edit
 #guard power editRooted doc alice == some .edit
 #guard live editRooted1 editRoot

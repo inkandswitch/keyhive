@@ -12,7 +12,7 @@
 //! (sometimes with a revocation through its composed reach), a clamped
 //! delegation whose subject is a role, a duel between two admins of one
 //! role, a role admin against the supply into its role and a senior against
-//! a junior member, a role rotated away from an ex-admin, and one delegation
+//! a junior Admin member, a role rotated away from an ex-admin, and one delegation
 //! that two roles' admins may each revoke. The later shapes include each of
 //! their revocations at random, so the laws see both sides of every claim.
 //! `coverage` measures how often each structure occurs.
@@ -303,8 +303,9 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
         }
 
         // Shape 5, a duel: `b` and `c` are Admin members of the root role `o`,
-        // and each may revoke the other's membership. Both revocations stand,
-        // and the role is left to whoever else it has.
+        // and each may revoke the other's membership. Neither revocation takes
+        // anything away: each membership is about `o`, which a peer's
+        // revocation spares.
         if planted(5) {
             let s_n = u.int_in_range(1..=subjects)?;
             let s = id(s_n);
@@ -333,29 +334,35 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
         }
 
         // Shape 6, seniority: `b` administers the root role `o` and supplies
-        // role `m` into `s`; `c` administers `m` and adds `a`. `c` may revoke
-        // the supply into its own role, which is inert: the supply routes
-        // above `c`. Half the time `o` also administers `m`, so `b` reaches
-        // inside it and may revoke `a`'s membership.
+        // role `m` into `s`; `c` founded `m`. `c` may revoke the supply into
+        // its own role, which is inert: the supply routes above `c`. Half the
+        // time `o` also administers `m`, so `b` reaches inside it and may
+        // revoke `a`'s Admin membership. When `c` appointed `a`, the route
+        // runs from `m` to `c` alone, so the revocation is inert: a founder
+        // stands beside the senior role. When `b2`, another admin of `o`,
+        // appointed `a`, the route passes `o`, and the revocation takes effect.
         if planted(6) {
             let s_n = u.int_in_range(1..=subjects)?;
             let s = id(s_n);
-            let [o, b, m, c, a] = distinct(u, &clear_of(s_n))?;
+            let [o, b, m, c, a, b2] = distinct(u, &clear_of(s_n))?;
             let supply_level = if u.arbitrary()? {
                 Power::Edit
             } else {
                 Power::Read
             };
             let supply = delegation(b, m, s, supply_level);
-            let a_member = delegation(c, a, m, Power::Admin);
-            certs.extend::<[Statement<W>; 5]>([
+            let tiered = u.arbitrary()?;
+            let appointer = if tiered && u.arbitrary()? { b2 } else { c };
+            let a_member = delegation(appointer, a, m, Power::Admin);
+            certs.extend::<[Statement<W>; 6]>([
                 delegation(s, o, s, Power::Admin).into(),
                 delegation(o, b, o, Power::Admin).into(),
+                delegation(o, b2, o, Power::Admin).into(),
                 supply.into(),
                 delegation(m, c, m, Power::Admin).into(),
                 a_member.into(),
             ]);
-            if u.arbitrary()? {
+            if tiered {
                 certs.push(delegation(c, o, m, Power::Admin).into());
             }
             if u.arbitrary()? {

@@ -135,12 +135,18 @@ pub fn evaluate<W>(set: &CertSet<W>) -> Evaluation {
         s.insert(k);
         s
     };
+    // A third party's revocation of an Admin delegation spares its subject.
     let mut covered: BTreeMap<Digest<Delegation>, BTreeSet<Identifier>> = BTreeMap::new();
     for (issuer, revoke) in &f.revocations {
-        covered
-            .entry(*revoke)
-            .or_default()
-            .extend(admin_reach(*issuer));
+        let exempt = f.dels.get(revoke).and_then(|d| {
+            (d.power == Power::Admin && *issuer != d.issuer && *issuer != d.audience)
+                .then_some(d.subject)
+        });
+        covered.entry(*revoke).or_default().extend(
+            admin_reach(*issuer)
+                .into_iter()
+                .filter(|n| Some(*n) != exempt),
+        );
     }
     let revoked_by_audience = |h: &Digest<Delegation>, audience: Identifier| {
         f.revocations

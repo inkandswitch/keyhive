@@ -40,7 +40,9 @@
 //! ```text
 //! stratum 1   reaches   = search(all subjects, exclude ∅, every edge, cap = power)
 //!             admin_reach(k) = { n : k reaches n at Admin } ∪ {k}
-//!             covered(h) = ⋃ admin_reach(k) for every k revoking h
+//!             covered(h) = ⋃ admin_reach(k) for every k revoking h, less
+//!                          subject(h) when h is Admin and k neither issued
+//!                          nor received it
 //!
 //! stratum 2   live      = least fixed point:  h joins when issuer(h) is reachable
 //!                         from subject(h) over live edges avoiding covered(h),
@@ -510,8 +512,10 @@ impl<W> State<W> {
     /// if no covered node has that standing, `h` behaves exactly as an
     /// uncovered edge and is dropped: a revocation by a key with no standing
     /// over `h`'s subject costs no context. The set itself is kept whole, not
-    /// trimmed to those nodes, so that it still depends only on who revoked
-    /// `h` and a one-key spree still shares one context. Excluding a node
+    /// trimmed to those nodes, so that it depends only on who revoked `h` and,
+    /// for an Admin `h`, on its subject: a third party's revocation of an
+    /// Admin delegation spares the delegation's own subject. A one-key spree
+    /// over delegations below Admin shares one context. Excluding a node
     /// without standing over a search's root changes nothing, since the search
     /// never reaches it.
     fn coverage(
@@ -532,12 +536,17 @@ impl<W> State<W> {
             .iter()
             .filter_map(|(h, revocations)| {
                 let target = self.delegations.get(h)?;
-                let on_routes = reaches.get(&target.payload().subject)?;
+                let d = target.payload();
+                let on_routes = reaches.get(&d.subject)?;
                 let nodes: Set<Identifier> = revocations
                     .iter()
                     .map(|r| r.issuer())
                     .flat_map(|k| {
-                        core::iter::once(k).chain(reach.get(&k).into_iter().flatten().copied())
+                        let exempt =
+                            d.power == Power::Admin && k != target.issuer() && k != d.audience;
+                        core::iter::once(k)
+                            .chain(reach.get(&k).into_iter().flatten().copied())
+                            .filter(move |n| !(exempt && *n == d.subject))
                     })
                     .collect();
                 nodes

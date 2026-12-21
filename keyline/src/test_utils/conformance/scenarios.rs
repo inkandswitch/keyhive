@@ -181,45 +181,67 @@ pub fn non_admin_revocation_is_confined_to_own_node<C: Backend>() {
     assert_eq!(power(&g, DOC, EVE), Some(Power::Edit));
 }
 
-/// Bob removes Carol; Carol was Alice's sponsor, so Alice dies implicitly.
-/// Carol's admin reach still holds Owners, so she can revoke Bob's re-sponsor.
+/// Bob sponsored Carol and removes her; Carol was Alice's sponsor, so Alice
+/// dies implicitly. Carol's admin reach still holds Owners, and every route
+/// into Members passes through it, so she can revoke Bob's re-sponsor, at Edit
+/// or at Admin. Rotation is the remedy.
 pub fn ex_admin_reach_is_frozen<C: Backend>() {
-    let (mut g, carol_owner, alice_member) = standard::<C>();
+    let carol_owner = d(BOB, CAROL, OWNERS, Power::Admin);
+    let alice_member = d(CAROL, ALICE, MEMBERS, Power::Admin);
+    let mut g: Harness<C> = build([
+        d(DOC, OWNERS, DOC, Power::Admin).into(),
+        d(OWNERS, BOB, OWNERS, Power::Admin).into(),
+        carol_owner.into(),
+        d(MEMBERS, OWNERS, MEMBERS, Power::Admin).into(),
+        d(BOB, MEMBERS, DOC, Power::Edit).into(),
+        alice_member.into(),
+    ]);
     g.insert(assume_verified(r(BOB, &carol_owner)));
     assert_eq!(power(&g, DOC, CAROL), None);
     assert_eq!(power(&g, DOC, ALICE), None);
-
-    let bob_sponsors = d(BOB, ALICE, MEMBERS, Power::Admin);
-    g.insert(assume_verified(bob_sponsors));
-    assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
-    g.insert(assume_verified(r(CAROL, &bob_sponsors)));
-    assert_eq!(power(&g, DOC, ALICE), None);
     assert!(!g.is_live(&alice_member.digest()));
+
+    let as_editor = d(BOB, ALICE, MEMBERS, Power::Edit);
+    g.insert(assume_verified(as_editor));
+    assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
+    g.insert(assume_verified(r(CAROL, &as_editor)));
+    assert_eq!(power(&g, DOC, ALICE), None);
+
+    let as_admin = d(BOB, ALICE, MEMBERS, Power::Admin);
+    g.insert(assume_verified(as_admin));
+    g.insert(assume_verified(r(CAROL, &as_admin)));
+    assert!(!g.is_live(&as_admin.digest()));
+    assert_eq!(power(&g, DOC, ALICE), None);
 }
 
-pub fn mutual_revocations_both_take_effect<C: Backend>() {
+/// Two Owners revoke each other's memberships. Each membership is an Admin
+/// delegation Owners issued about itself, so a third party's revocation of it
+/// spares Owners, the only node on its routes: admins of one node cannot
+/// remove each other.
+pub fn peer_admins_cannot_revoke_each_other<C: Backend>() {
     let (mut g, carol_owner, _) = standard::<C>();
+    let before = g.members(id(DOC));
     let bob_owner = d(OWNERS, BOB, OWNERS, Power::Admin);
     g.insert(assume_verified(r(BOB, &carol_owner)));
     g.insert(assume_verified(r(CAROL, &bob_owner)));
-    assert_eq!(power(&g, DOC, BOB), None);
-    assert_eq!(power(&g, DOC, CAROL), None);
-    // The root role is bricked: nothing below survives.
-    assert!(g.members(id(DOC)).into_keys().eq([id(OWNERS)]));
+    assert!(g.is_live(&carol_owner.digest()) && g.is_live(&bob_owner.digest()));
+    assert_eq!(g.members(id(DOC)), before);
 }
 
-/// `standard()` roots Doc at Admin, so Doc is in every Owners admin's reach
-/// and any of them can revoke the root edge. One certificate bricks the
-/// document; nothing below survives.
-pub fn root_role_admin_can_revoke_the_root_edge<C: Backend>() {
+/// The root edge is an Admin delegation Doc issued about itself, so a third
+/// party's revocation of it spares Doc, the only node on its routes: an Owners
+/// admin cannot revoke it, and Owners can.
+pub fn root_edge_answers_only_to_its_endpoints<C: Backend>() {
     let (mut g, _, _) = standard::<C>();
     let root = d(DOC, OWNERS, DOC, Power::Admin);
-    assert_eq!(power(&g, DOC, BOB), Some(Power::Admin));
+    let before = g.members(id(DOC));
     g.insert(assume_verified(r(BOB, &root)));
+    assert!(g.is_live(&root.digest()));
+    assert_eq!(g.members(id(DOC)), before);
+
+    g.insert(assume_verified(r(OWNERS, &root)));
     assert!(!g.is_live(&root.digest()));
     assert!(g.members(id(DOC)).is_empty());
-    // Owners itself is untouched: Bob is still an Owner, of a role that no
-    // longer reaches anything.
     assert_eq!(power(&g, OWNERS, BOB), Some(Power::Admin));
 }
 
@@ -251,11 +273,12 @@ pub fn edit_rooted_root_edge_is_irrevocable<C: Backend>() {
 
 /// Bob is an Owner and Owners is Admin over Members, but Bob holds no
 /// `subject: Members` grant of his own. Composed reach still puts Members in his
-/// reach, so his revocations cover delegations inside it.
+/// reach, so his revocations cover delegations inside it. An Admin delegation
+/// would spare Members, and Dan, who founded Members, is not in Bob's reach.
 pub fn senior_role_admin_revokes_inside_junior_role<C: Backend>() {
     // Members is rooted at Dan, who then makes Owners an admin of Members via
     // an ordinary (non-root) edge. Bob's only path to Members is through Owners.
-    let alice_member = d(DAN, ALICE, MEMBERS, Power::Admin);
+    let alice_member = d(DAN, ALICE, MEMBERS, Power::Edit);
     let mut g: Harness<C> = build([
         d(DOC, OWNERS, DOC, Power::Admin).into(),
         d(OWNERS, BOB, OWNERS, Power::Admin).into(),
@@ -436,7 +459,7 @@ pub fn reissue_with_citation_heals<C: Backend>() {
 /// frozen reach does not name: his revocations there are inert.
 pub fn rotation_escapes_frozen_reach<C: Backend>() {
     let supply = d(BOB, MEMBERS, DOC, Power::Edit);
-    let alice_member = d(MEMBERS, ALICE, MEMBERS, Power::Admin);
+    let alice_member = d(MEMBERS, ALICE, MEMBERS, Power::Edit);
     let mut g: Harness<C> = build([
         d(DOC, OWNERS, DOC, Power::Admin).into(),
         d(OWNERS, BOB, OWNERS, Power::Admin).into(),
@@ -455,7 +478,7 @@ pub fn rotation_escapes_frozen_reach<C: Backend>() {
 
     // Rotate: mint the successor, supply it, re-roster Alice, revoke the old
     // supply. `MODS` here is `Members'`.
-    let alice_successor = d(BOB, ALICE, MODS, Power::Admin);
+    let alice_successor = d(BOB, ALICE, MODS, Power::Edit);
     let new_supply = d(BOB, MODS, DOC, Power::Edit);
     for c in [
         d(MODS, BOB, MODS, Power::Admin),
@@ -660,22 +683,20 @@ pub fn second_signature_is_the_same_certificate<C: Backend>() {
     assert_eq!(power(&g, DOC, ALICE), Some(Power::Admin));
 }
 
-/// Edit-rooting protects only the root edge. Memberships the role key signed
-/// at creation are grounded at the role, which is in every root-role admin's reach,
-/// so two root-role admins who revoke each other both lose their standing.
-pub fn root_role_duel_kills_creation_memberships_even_when_edit_rooted<C: Backend>() {
+/// Memberships the role key signed at creation are Admin delegations about the
+/// role, so a peer's revocation spares the role, the only node on their
+/// routes: two root-role admins who revoke each other both keep their
+/// standing.
+pub fn root_role_admins_cannot_duel<C: Backend>() {
     let root = d(DOC, OWNERS, DOC, Power::Edit);
     let alice_owner = d(OWNERS, ALICE, OWNERS, Power::Admin);
     let bob_owner = d(OWNERS, BOB, OWNERS, Power::Admin);
     let mut g: Harness<C> = build([root.into(), alice_owner.into(), bob_owner.into()]);
-    assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
-
     g.insert(assume_verified(r(ALICE, &bob_owner)));
     g.insert(assume_verified(r(BOB, &alice_owner)));
-    assert!(g.is_live(&root.digest()));
-    assert!(!g.is_live(&alice_owner.digest()));
-    assert!(!g.is_live(&bob_owner.digest()));
-    assert!(g.members(id(DOC)).into_keys().eq([id(OWNERS)]));
+    assert!(g.is_live(&alice_owner.digest()) && g.is_live(&bob_owner.digest()));
+    assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
+    assert_eq!(power(&g, DOC, BOB), Some(Power::Edit));
 }
 
 /// `retain` is part of a revocation's identity but not of its effect: two
@@ -908,4 +929,174 @@ pub fn delegations_to_lists_dead_delegations_too<C: Backend>() {
     assert!(!g.is_live(&alice_member.digest()));
     assert!(g.is_live(&alice_reader.digest()));
     assert!(g.delegations_to(id(DOC), id(ALICE)).is_empty());
+}
+
+/// Revocations run down the chain, never up or sideways. Alice appointed
+/// Bob, who appointed Carol. Carol cannot remove Bob: Doc, the subject, is
+/// exempt, and Alice is outside her reach. Every route to Bob runs through
+/// Alice, so she removes Carol and keeps Bob; re-admitting Bob does not bring
+/// Carol back, since every route to Bob still runs through Alice.
+pub fn senior_removes_an_appointee_of_an_appointee<C: Backend>() {
+    let bob = d(ALICE, BOB, DOC, Power::Admin);
+    let carol = d(BOB, CAROL, DOC, Power::Admin);
+    let mut g: Harness<C> = build([
+        d(DOC, ALICE, DOC, Power::Admin).into(),
+        bob.into(),
+        carol.into(),
+    ]);
+    g.insert(assume_verified(r(CAROL, &bob)));
+    assert_eq!(power(&g, DOC, BOB), Some(Power::Admin));
+
+    g.insert(assume_verified(r(ALICE, &carol)));
+    assert_eq!(power(&g, DOC, BOB), Some(Power::Admin));
+    assert_eq!(power(&g, DOC, CAROL), None);
+
+    let out: Issued<Revocation<C::Watermark>> = r(ALICE, &bob);
+    let back = bob.reissue(out.digest());
+    g.insert(assume_verified(out));
+    assert_eq!(power(&g, DOC, BOB), None);
+    g.insert(assume_verified(back));
+    assert_eq!(power(&g, DOC, BOB), Some(Power::Admin));
+    assert_eq!(power(&g, DOC, CAROL), None);
+}
+
+const SENIOR_MODS: u8 = 24;
+const JUNIOR_MODS: u8 = 25;
+
+/// Tiers of admins. Doc is rooted at junior mods, whose founding key makes
+/// senior mods its only admin, so every route into junior mods passes through
+/// senior mods. Alice adds Bob and Dan to senior mods, and Carol and Eve to
+/// junior mods; Eve adds Gus. Peers in either tier cannot remove each other,
+/// and a junior cannot remove a senior. A senior removes any junior, whoever
+/// appointed them. A founding member of junior mods stands beside senior mods,
+/// not below it, so neither they nor their appointees answer to a senior.
+pub fn senior_role_removes_any_junior_role_member<C: Backend>() {
+    let bob = d(ALICE, BOB, SENIOR_MODS, Power::Admin);
+    let dan = d(ALICE, DAN, SENIOR_MODS, Power::Admin);
+    let carol = d(ALICE, CAROL, JUNIOR_MODS, Power::Admin);
+    let eve = d(ALICE, EVE, JUNIOR_MODS, Power::Admin);
+    let gus = d(EVE, GUS, JUNIOR_MODS, Power::Admin);
+    let base = [
+        d(DOC, JUNIOR_MODS, DOC, Power::Admin),
+        d(JUNIOR_MODS, SENIOR_MODS, JUNIOR_MODS, Power::Admin),
+        d(SENIOR_MODS, ALICE, SENIOR_MODS, Power::Admin),
+        bob,
+        dan,
+        carol,
+        eve,
+        gus,
+    ];
+    let mut g: Harness<C> = build(base.iter().map(|d| (*d).into()));
+    for (k, h) in [
+        (BOB, &dan),
+        (DAN, &bob),
+        (CAROL, &eve),
+        (EVE, &carol),
+        (CAROL, &bob),
+    ] {
+        g.insert(assume_verified(r(k, h)));
+    }
+    for k in [BOB, DAN, CAROL, EVE, GUS] {
+        assert_eq!(power(&g, DOC, k), Some(Power::Admin));
+    }
+
+    g.insert(assume_verified(r(BOB, &carol)));
+    g.insert(assume_verified(r(BOB, &gus)));
+    assert_eq!(power(&g, DOC, CAROL), None);
+    assert_eq!(power(&g, DOC, GUS), None);
+    assert_eq!(power(&g, DOC, EVE), Some(Power::Admin));
+    assert_eq!(power(&g, JUNIOR_MODS, DAN), Some(Power::Admin));
+
+    let frank = d(JUNIOR_MODS, FRANK, JUNIOR_MODS, Power::Admin);
+    let gus_by_frank = d(FRANK, GUS, JUNIOR_MODS, Power::Admin);
+    let mut founded: Harness<C> = build(
+        base.iter()
+            .chain([&frank, &gus_by_frank])
+            .map(|d| (*d).into()),
+    );
+    for h in [&frank, &gus, &gus_by_frank] {
+        founded.insert(assume_verified(r(BOB, h)));
+    }
+    assert_eq!(power(&founded, DOC, FRANK), Some(Power::Admin));
+    assert_eq!(power(&founded, DOC, GUS), Some(Power::Admin));
+}
+
+/// Revocation follows routes. Alice and Dan co-found Doc. Alice appointed Bob
+/// and Bob appointed Carol, so every route to Bob runs through Alice, and she
+/// removes Bob's appointment of Carol; Dan appointed Carol too, and she keeps
+/// Admin through him. Once Dan also appoints Bob, Bob has a route that avoids
+/// Alice: her revocation of Bob's appointment of Carol no longer blocks every
+/// route, and her revocation of his appointment of Eve blocks none.
+pub fn a_route_around_the_revoker_revives_the_appointment<C: Backend>() {
+    let carol_by_bob = d(BOB, CAROL, DOC, Power::Admin);
+    let eve_by_bob = d(BOB, EVE, DOC, Power::Admin);
+    let mut g: Harness<C> = build([
+        d(DOC, ALICE, DOC, Power::Admin).into(),
+        d(DOC, DAN, DOC, Power::Admin).into(),
+        d(ALICE, BOB, DOC, Power::Admin).into(),
+        carol_by_bob.into(),
+        d(DAN, CAROL, DOC, Power::Admin).into(),
+    ]);
+    g.insert(assume_verified(r(ALICE, &carol_by_bob)));
+    assert!(!g.is_live(&carol_by_bob.digest()));
+    assert_eq!(power(&g, DOC, CAROL), Some(Power::Admin));
+
+    // Dan's appointment of Bob opens a route around Alice's reach, so the
+    // appointment lives again.
+    g.insert(assume_verified(d(DAN, BOB, DOC, Power::Admin)));
+    assert!(g.is_live(&carol_by_bob.digest()));
+
+    g.insert(assume_verified(eve_by_bob));
+    g.insert(assume_verified(r(ALICE, &eve_by_bob)));
+    assert!(g.is_live(&eve_by_bob.digest()));
+    assert_eq!(power(&g, DOC, EVE), Some(Power::Admin));
+}
+
+/// A multi-device identity. `ALICE` is the identity, an Admin member of
+/// `MEMBERS`; `DAN` is its recovery key; `EVE` and `FRANK` are devices the
+/// recovery key made Admin members of `ALICE`. `BOB` is an Edit member of
+/// `MEMBERS`, and Members has Edit over Doc.
+///
+/// A device governs what the identity governs, and can remove Bob. It cannot
+/// remove its sibling, the recovery key, or the identity's own membership in
+/// Members: each is an Admin delegation whose subject its revocation spares,
+/// and nothing else on their routes is in its reach. A device it enrolls
+/// answers to it and to the recovery key, not to its sibling. The recovery key
+/// removes it.
+pub fn devices_answer_to_the_recovery_key<C: Backend>() {
+    let laptop = d(DAN, FRANK, ALICE, Power::Admin);
+    let phone = d(DAN, EVE, ALICE, Power::Admin);
+    let recovery = d(ALICE, DAN, ALICE, Power::Admin);
+    let alice_in_members = d(MEMBERS, ALICE, MEMBERS, Power::Admin);
+    let bob = d(MEMBERS, BOB, MEMBERS, Power::Edit);
+    let mut g: Harness<C> = build([
+        d(DOC, MEMBERS, DOC, Power::Edit).into(),
+        alice_in_members.into(),
+        bob.into(),
+        recovery.into(),
+        phone.into(),
+        laptop.into(),
+    ]);
+    assert_eq!(power(&g, MEMBERS, EVE), Some(Power::Admin));
+
+    for target in [&laptop, &recovery, &alice_in_members] {
+        g.insert(assume_verified(r(EVE, target)));
+        assert!(g.is_live(&target.digest()));
+    }
+    assert_eq!(power(&g, MEMBERS, FRANK), Some(Power::Admin));
+
+    g.insert(assume_verified(r(EVE, &bob)));
+    assert_eq!(power(&g, DOC, BOB), None);
+
+    let tablet = d(EVE, CAROL, ALICE, Power::Admin);
+    g.insert(assume_verified(tablet));
+    g.insert(assume_verified(r(FRANK, &tablet)));
+    assert_eq!(power(&g, MEMBERS, CAROL), Some(Power::Admin));
+    g.insert(assume_verified(r(DAN, &tablet)));
+    assert_eq!(power(&g, MEMBERS, CAROL), None);
+    assert_eq!(power(&g, MEMBERS, EVE), Some(Power::Admin));
+
+    g.insert(assume_verified(r(DAN, &phone)));
+    assert_eq!(power(&g, MEMBERS, EVE), None);
+    assert_eq!(power(&g, MEMBERS, FRANK), Some(Power::Admin));
 }

@@ -82,14 +82,19 @@ pub fn evaluate<W>(set: &CertSet<W>) -> Evaluation {
     let mut covered_total: BTreeSet<Digest<Delegation>> = BTreeSet::new();
     let mut covered: BTreeSet<(Digest<Delegation>, Identifier)> = BTreeSet::new();
     for &(i, c) in &revocation {
-        for &(dc, di, da, _, _) in &delegation {
+        for &(dc, di, da, sub, can) in &delegation {
             if dc != c {
                 continue;
             }
             if i == di || i == da {
                 covered_total.insert(c);
             } else {
-                covered.extend(node.iter().filter(|n| admin_reach(i, **n)).map(|n| (c, *n)));
+                // exempt: an Admin delegation's own subject
+                covered.extend(
+                    node.iter()
+                        .filter(|n| admin_reach(i, **n) && !(can == Power::Admin && **n == sub))
+                        .map(|n| (c, *n)),
+                );
             }
         }
     }

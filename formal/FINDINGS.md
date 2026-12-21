@@ -2,17 +2,17 @@
 
 What the formal models have shown about the design and the code, beyond the models themselves. Each finding says what was found, how it was established, and what changed.
 
-| #  | Finding                                                               | Kind           | Status                                          |
-|----|-----------------------------------------------------------------------|----------------|-------------------------------------------------|
-| K1 | Three premises of the threshold form's edge rule are redundant        | Simplification | Applied                                         |
-| K2 | The value form and the threshold form are one program                 | Confirmation   | Proven                                          |
-| K3 | The threshold form lacks `effective_power(x, x) = Admin` outside its universe | Gap | Fixed |
-| K4 | Seventeen bolero harnesses across six crates checked nothing         | Test harness   | Fixed                                           |
-| K5 | `evaluation-notes.md` miscounted the threshold statement's anti-joins | Documentation  | Fixed                                           |
-| K6 | The design's central claims hold on every set                         | Confirmation   | Proven                                          |
-| K7 | The generator rarely built the shapes behind the design's claims      | Test harness   | Fixed                                           |
-| K8 | Seniority needs no rule                                               | Confirmation   | Proven                                          |
-| K9 | Exempting an Admin delegation's subject gives peer immunity and keeps tiers | Design change  | Proven in the model; design and crate to follow |
+| #  | Finding                                                                       | Kind           | Status                                              |
+|----|-------------------------------------------------------------------------------|----------------|-----------------------------------------------------|
+| K1 | Three premises of the threshold form's edge rule are redundant                | Simplification | Applied                                             |
+| K2 | The value form and the threshold form are one program                         | Confirmation   | Proven                                              |
+| K3 | The threshold form lacks `effective_power(x, x) = Admin` outside its universe | Gap            | Fixed                                               |
+| K4 | Seventeen bolero harnesses across six crates checked nothing                  | Test harness   | Fixed                                               |
+| K5 | `evaluation-notes.md` miscounted the threshold statement's anti-joins         | Documentation  | Fixed                                               |
+| K6 | The design's central claims hold on every set                                 | Confirmation   | Proven                                              |
+| K7 | The generator rarely built the shapes behind the design's claims              | Test harness   | Fixed                                               |
+| K8 | Seniority needs no rule                                                       | Confirmation   | Proven                                              |
+| K9 | Exempting an Admin delegation's subject gives peer immunity and keeps tiers   | Design change  | Proven; applied to the crate; design text to follow |
 
 ## Keyline
 
@@ -145,7 +145,9 @@ _Consequences._
 - _A revoked Admin delegation revives if a route around the revoker appears later_ (`a_route_around_the_revoker_revives_the_appointment`). Coverage never retracts; the new route avoids it.
 - _Ex-admins keep revocation power over Admin delegations in the tiers below_ until the role is rotated (`ex_admin_reach_is_frozen`).
 
-_To follow._ The design text (`implementation.md`'s two programs, and the README's § Permanence, § The Effect is Scoped and its passages on duels) still describes the rule without the exemption, and so do `oracle::naive`, `oracle::threshold` and `ReferenceKeyline`. Until they change, the differential test fails.
+_Changed._ `oracle::naive`, `oracle::threshold` and `ReferenceKeyline` exempt the subject. The conformance scenarios match the Lean ones above, and the generator's seniority shape plants both a senior's effective revocation of a junior Admin member and an inert one against a founder's appointee; `generator_coverage` measures the first as `AdminFromAbove`. The differential test passes on 1000 sets.
+
+_To follow._ The design text (`implementation.md`'s two programs, and the README's § Permanence, § The Effect is Scoped and its passages on duels) still describes the rule without the exemption.
 
 ## Not Yet Formalized
 
