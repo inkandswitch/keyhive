@@ -135,7 +135,7 @@ _Evidence._
 
 - `self_issued_admin_answers_only_to_its_parties` (`lean/Keyline/Proof/PeerImmunity.lean`): a third party's revocation of a node's Admin delegation about itself changes no live set and no power.
 - Every theorem of K2, K6 and K8 holds under the rule. `covered_permanent` needs no new hypothesis: the exemption depends on the delegation and the revoker alone, so no merge changes it.
-- The scenarios `senior_role_removes_any_junior_role_member`, `devices_answer_to_the_recovery_key`, `peer_admins_cannot_revoke_each_other`, `root_edge_answers_only_to_its_endpoints` and `root_role_admins_cannot_duel` (`lean/Keyline/Scenarios.lean`) check the behaviour on the cases that motivated it. The duels and the root edge are self-issued Admin delegations, so the theorem above covers them. For peers appointed by a third party, in the hierarchy and among the devices, `SeniorityExamples.lean` shows `offRouteCheck` holding.
+- The scenarios `senior_role_removes_any_junior_role_member`, `devices_answer_to_the_recovery_key`, `devices_of_one_identity_are_peers`, `peer_admins_cannot_revoke_each_other`, `root_edge_answers_only_to_its_endpoints` and `root_role_admins_cannot_duel` (`lean/Keyline/Scenarios.lean`) check the behaviour on the cases that motivated it. The duels and the root edge are self-issued Admin delegations, so the theorem above covers them. For peers appointed by a third party, in the hierarchy and among the devices, `SeniorityExamples.lean` shows `offRouteCheck` holding.
 
 _Consequences._
 

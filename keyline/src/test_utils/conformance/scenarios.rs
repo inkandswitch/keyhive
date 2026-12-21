@@ -1021,6 +1021,48 @@ pub fn senior_role_removes_any_junior_role_member<C: Backend>() {
     assert_eq!(power(&founded, DOC, GUS), Some(Power::Admin));
 }
 
+const DAVE: u8 = 26;
+const PHONE: u8 = 27;
+const LAPTOP: u8 = 28;
+
+/// An identity whose own key enrolls its devices. `DAVE` makes `PHONE` and
+/// `LAPTOP` Admin members of itself, and Alice grants Dave Admin over Doc.
+/// Each membership is an Admin delegation Dave issued about itself, so a
+/// device cannot remove its sibling, and neither can Doc's owner: only Dave's
+/// key or the device itself can. A device cannot remove the identity's grant
+/// or its issuer either. Alice can still withdraw her grant from the whole
+/// identity. With Dave's key discarded, a lost device is removable only by
+/// rotating the identity, so `devices_answer_to_the_recovery_key` enrolls
+/// through a recovery key instead.
+pub fn devices_of_one_identity_are_peers<C: Backend>() {
+    let root = d(DOC, ALICE, DOC, Power::Admin);
+    let grant = d(ALICE, DAVE, DOC, Power::Admin);
+    let phone = d(DAVE, PHONE, DAVE, Power::Admin);
+    let laptop = d(DAVE, LAPTOP, DAVE, Power::Admin);
+    let base = [root, grant, phone, laptop];
+    let mut g: Harness<C> = build(base.iter().map(|d| (*d).into()));
+    assert_eq!(power(&g, DOC, PHONE), Some(Power::Admin));
+
+    for h in [&laptop, &grant, &root] {
+        g.insert(assume_verified(r(PHONE, h)));
+    }
+    for k in [PHONE, LAPTOP, ALICE] {
+        assert_eq!(power(&g, DOC, k), Some(Power::Admin));
+    }
+
+    g.insert(assume_verified(r(ALICE, &phone)));
+    assert_eq!(power(&g, DOC, PHONE), Some(Power::Admin));
+    g.insert(assume_verified(r(DAVE, &phone)));
+    assert_eq!(power(&g, DOC, PHONE), None);
+    assert_eq!(power(&g, DOC, LAPTOP), Some(Power::Admin));
+
+    let mut withdrawn: Harness<C> = build(base.iter().map(|d| (*d).into()));
+    withdrawn.insert(assume_verified(r(ALICE, &grant)));
+    for k in [PHONE, LAPTOP] {
+        assert_eq!(power(&withdrawn, DOC, k), None);
+    }
+}
+
 /// Revocation follows routes. Alice and Dan co-found Doc. Alice appointed Bob
 /// and Bob appointed Carol, so every route to Bob runs through Alice, and she
 /// removes Bob's appointment of Carol; Dan appointed Carol too, and she keeps

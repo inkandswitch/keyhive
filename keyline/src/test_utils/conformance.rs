@@ -353,6 +353,7 @@ macro_rules! keyline_conformance {
             a_route_around_the_revoker_revives_the_appointment,
             senior_role_removes_any_junior_role_member,
             devices_answer_to_the_recovery_key,
+            devices_of_one_identity_are_peers,
         );
         $crate::__keyline_conformance_laws!($backend);
     };

@@ -36,6 +36,9 @@ def pin : Node := 17
 def caretaker : Node := 18
 def seniorMods : Node := 24
 def juniorMods : Node := 25
+def dave : Node := 26
+def davePhone : Node := 27
+def daveLaptop : Node := 28
 
 def d (issuer audience subject : Node) (power : Power) : Delegation :=
   { issuer, audience, subject, power }
@@ -526,6 +529,31 @@ def devicesG := devicesF.add [] [r dan phone]
 #guard power devicesF members eve == some .admin
 #guard power devicesG members eve == none
 #guard power devicesG members frank == some .admin
+end
+
+/-! ## devices_of_one_identity_are_peers -/
+
+section
+-- Dave is an identity: its own key makes the phone and the laptop Admin
+-- members of Dave, and Alice grants Dave Admin over Doc.
+def daveGrant := d alice dave doc .admin
+def phoneIn := d dave davePhone dave .admin
+def laptopIn := d dave daveLaptop dave .admin
+def dave0 := build [d doc alice doc .admin, daveGrant, phoneIn, laptopIn]
+#guard power dave0 doc davePhone == some .admin
+-- A device removes neither its sibling, nor the identity's grant, nor the
+-- grant's issuer.
+def dave1 := dave0.add []
+  [ r davePhone laptopIn, r davePhone daveGrant, r davePhone (d doc alice doc .admin) ]
+#guard [davePhone, daveLaptop, alice].all fun k => power dave1 doc k == some .admin
+-- Nor can Doc's owner remove a device: only Dave's key, or the device itself.
+def dave2 := dave1.add [] [r alice phoneIn]
+#guard power dave2 doc davePhone == some .admin
+def dave3 := dave2.add [] [r dave phoneIn]
+#guard power dave3 doc davePhone == none
+#guard power dave3 doc daveLaptop == some .admin
+-- Alice can still withdraw her grant from the whole identity.
+#guard [davePhone, daveLaptop].all fun k => power (dave0.add [] [r alice daveGrant]) doc k == none
 end
 
 /-! ## steward_rotation_leaves_former_officers_nothing -/
