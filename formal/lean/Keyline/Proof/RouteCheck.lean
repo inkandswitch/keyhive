@@ -193,12 +193,12 @@ theorem liveWithout_within (S : CertSet) (h : Delegation) : EdgesWithin S.bound 
     obtain ⟨d, md, rfl⟩ := List.mem_map.mp me
     exact mem_of_eraseDups S (S.ground.live_subset _ (List.mem_filter.mp md).1)
 
-/-- `OffRoute`, decided: for every node of the universe in `k`'s admin reach,
-the marked pass finds no route from `h`'s subject to its issuer through it.
-Outside the universe no route passes anywhere. -/
+/-- `OffRoute`, decided: for every node of the universe in `k`'s admin reach and
+not exempt, the marked pass finds no route from `h`'s subject to its issuer
+through it. Outside the universe no route passes anywhere. -/
 def offRouteCheck (S : CertSet) (h : Delegation) (k : Node) : Bool :=
   (List.range S.bound).all fun x =>
-    !adminReach (reaches S) k x ||
+    !adminReach (reaches S) k x || exempt h k x ||
       ((level (S.bound + S.bound) (marked S.bound (liveWithout S h) x) fun _ => false).get
         h.subject (h.issuer + S.bound)).isNone
 
@@ -210,10 +210,10 @@ theorem offRoute_iff_check {S : CertSet} {h : Delegation} {k : Node} (mh : h ∈
   have hG := liveWithout_within S h
   have hs := (S.delegation_within mh).2.2
   constructor
-  · intro c x ar t
+  · intro c x ar ex t
     have hx := t.stands.stop_lt hG
     have := List.all_eq_true.mp c x (List.mem_range.mpr hx)
-    simp only [ar, Bool.not_true, Bool.false_or, Option.isNone_iff_eq_none] at this
+    simp only [ar, ex, Bool.not_true, Bool.false_or, Option.isNone_iff_eq_none] at this
     have reach := level_of_atLeast (marked_within hG hx) ((through_iff hG hx hs).mp t)
     rw [this] at reach
     simp [Reaching, height] at reach
@@ -223,6 +223,7 @@ theorem offRoute_iff_check {S : CertSet} {h : Delegation} {k : Node} (mh : h ∈
     have hx := List.mem_range.mp mx
     cases ar : adminReach (reaches S) k x
     · rfl
+    cases ex : exempt h k x
     · simp only [Bool.not_true, Bool.false_or]
       cases e : (level (S.bound + S.bound) (marked S.bound (liveWithout S h) x) fun _ => false).get
           h.subject (h.issuer + S.bound) with
@@ -232,6 +233,7 @@ theorem offRoute_iff_check {S : CertSet} {h : Delegation} {k : Node} (mh : h ∈
         have d := atLeast_of_level (l := .relay) (by rw [e]; exact reaching_some.mpr (Power.relay_le p))
         have t := (decode hG hx d).2.1 hs (Nat.le_add_left _ _)
         rw [Nat.add_sub_cancel] at t
-        exact off x ar t
+        exact off x ar ex t
+    · simp
 
 end Keyline

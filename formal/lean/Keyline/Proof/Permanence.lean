@@ -8,7 +8,9 @@ ignores revocations. So:
 
 - `reaches_mono_at`: more delegations never shrink the positive graph;
 - `covered_mono`: a revocation, once it covers a node, covers it forever, and
-  more certificates only make it cover more. This is the frozen admin reach of
+  more certificates only make it cover more. The exemption of an Admin
+  delegation's subject depends on the delegation and the revoker alone, so no
+  merge can change it. This is the frozen admin reach of
   the README's § Permanence: nothing ever un-applies a revocation.
 
 Each compares two sets over the same universe of nodes; `Widen.lean` lifts
@@ -58,8 +60,8 @@ theorem covered_mono {rs rs' : List Revocation} {pos pos' : Table}
     (hr : ∀ r ∈ rs, r ∈ rs') (hp : Below pos pos') {d : Delegation} {x : Node}
     (hc : covered rs pos d x = true) : covered rs' pos' d x = true := by
   simp only [covered, List.any_eq_true, Bool.and_eq_true] at *
-  obtain ⟨r, mr, he, ha⟩ := hc
-  exact ⟨r, hr r mr, he, adminReach_mono hp ha⟩
+  obtain ⟨r, mr, ⟨he, ha⟩, ex⟩ := hc
+  exact ⟨r, hr r mr, ⟨he, adminReach_mono hp ha⟩, ex⟩
 
 /-- Revocations are permanent, over one universe. -/
 theorem covered_permanent_at {S S' : CertSet} (h : Extends S S') (hb : S'.bound = S.bound)

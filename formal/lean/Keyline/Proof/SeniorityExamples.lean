@@ -48,15 +48,46 @@ def rotPending := rot1.add [d mods bob mods .admin, newSupply, aliceSuccessor]
 #guard inert rotPending newSupply dan
 
 -- `senior_role_admin_revokes_inside_junior_role`: Bob reaches inside Members
--- through Owners, so Alice's membership is below him, and his revocation
+-- through Owners, so Alice's Edit membership is below him, and his revocation
 -- takes effect.
-def seniorJunior := d dan alice members .admin
+def seniorJunior := d dan alice members .edit
 def senior := build
   [ d doc owners doc .admin, d owners bob owners .admin, d members dan members .admin,
     d dan owners members .admin, d bob members doc .edit, seniorJunior ]
 #guard !aboveCheck senior seniorJunior bob
 #guard !offRouteCheck senior seniorJunior bob
 #guard !inert senior seniorJunior bob
+-- Were it Admin, Members would be exempt, and the route from Members to Dan
+-- would run clear of Bob: Dan founded Members, and Owners stands beside him.
+def adminJunior := d dan alice members .admin
+def seniorOverAdmin := build
+  [ d doc owners doc .admin, d owners bob owners .admin, d members dan members .admin,
+    d dan owners members .admin, d bob members doc .edit, adminJunior ]
+#guard !aboveCheck seniorOverAdmin adminJunior bob
+#guard offRouteCheck seniorOverAdmin adminJunior bob
+#guard inert seniorOverAdmin adminJunior bob
+
+-- `senior_role_removes_any_junior_role_member`: peers in the senior role run
+-- clear of each other, and a senior's reach holds the senior role, which
+-- every route into the junior role passes.
+#guard offRouteCheck hier0 hierDan bob
+#guard offRouteCheck hier0 hierBob dan
+#guard offRouteCheck hier0 hierEve carol
+#guard offRouteCheck hier0 hierBob carol
+#guard !offRouteCheck hier0 hierCarol bob
+#guard !offRouteCheck hier0 hierGus bob
+#guard !inert hier0 hierCarol bob
+-- A founding member of the junior role is no senior's to remove.
+#guard offRouteCheck (hier0.add [hierFrank, frankGus]) hierFrank bob
+#guard offRouteCheck (hier0.add [hierFrank, frankGus]) frankGus bob
+
+-- `devices_answer_to_the_recovery_key`: a device's reach holds the identity,
+-- the exempt subject of every enrolment, and nothing on the route to the
+-- recovery key.
+#guard offRouteCheck devices0 laptop eve
+#guard offRouteCheck devices0 recovery eve
+#guard offRouteCheck devices0 aliceInMembers eve
+#guard !offRouteCheck devices0 phone dan
 end
 
 end Keyline.Scenarios

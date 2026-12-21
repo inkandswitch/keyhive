@@ -113,10 +113,17 @@ def reaches (S : CertSet) : Table :=
 `x`, and `k` itself. -/
 def adminReach (pos : Table) (k x : Node) : Bool := x = k || pos.get x k == some .admin
 
+/-- `exempt(h, k, x)`: `x` is the subject of `h`, an Admin delegation, and `k`
+is neither of its parties. A third party's revocation of an Admin delegation
+never excludes the delegation's own subject, so the admins of one node cannot
+revoke each other's Admin over it. -/
+def exempt (h : Delegation) (k x : Node) : Bool :=
+  h.power == .admin && k != h.issuer && k != h.audience && x == h.subject
+
 /-- `covered(h, x)`: some revocation of `h` was signed by a key with `x` in its
-admin reach. -/
+admin reach, and `x` is not exempt from it. -/
 def covered (revocations : List Revocation) (pos : Table) (h : Delegation) (x : Node) : Bool :=
-  revocations.any fun r => r.revoke == h && adminReach pos r.issuer x
+  revocations.any fun r => r.revoke == h && adminReach pos r.issuer x && !exempt h r.issuer x
 
 /-- What stratum 2 reads besides the live set: the universe, the revocations,
 and the positive graph. -/

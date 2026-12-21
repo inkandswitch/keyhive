@@ -51,7 +51,8 @@ flowchart TD
 | `Keyline/Proof/Threshold/Level.lean`    | `level`'s threshold reading: a level reaches `L` exactly when a derivation does, using only edges of cap `≥ L` |
 | `Keyline/Proof/Threshold/Stratum1.lean` | The two forms' stratum 1 and coverage agree                                                                 |
 | `Keyline/Proof/Threshold/Stratum2.lean` | The two forms' stratum 2 agree: same effective power, same live set                                         |
-| `Keyline/Proof/Seniority.lean` | Seniority needs no rule: a revocation from below an edge is inert |
+| `Keyline/Proof/Seniority.lean` | Seniority needs no rule: a revocation that takes no route away is inert, and one off every route takes none away |
+| `Keyline/Proof/PeerImmunity.lean` | Peer immunity: the admins of one node cannot remove each other, because a third party's revocation of a self-issued Admin delegation is inert |
 | `Keyline/Proof/RouteCheck.lean` | `offRouteCheck` decides the route form of seniority, with one `level` pass over a graph whose every node has a marked copy |
 | `Keyline/Proof/SeniorityExamples.lean` | Both seniority hypotheses on the README's examples, decided by `aboveCheck` and `offRouteCheck` |
 | `Keyline/Proof/Total.lean` | Revocation by either party is total |
@@ -82,13 +83,14 @@ flowchart TD
 | `reaches_rooted`     | The same for stratum 1, over every delegation of the set                                                                                        |
 | `evaluate_widen`     | Widening a set's universe changes no power, and (`evaluate_widen_live`) no live set                                                             |
 | `reaches_mono`       | A merge never removes standing from the positive graph                                                                                          |
-| `covered_permanent`  | Whatever a revocation covers, it still covers after any merge                                                                                    |
+| `covered_permanent`  | Whatever a revocation covers, it still covers after any merge. An Admin delegation's subject is exempt from a third party's revocation, and no merge changes that |
 | `deny_only_live`     | A merge that brings only revocations revives no delegation                                                                                      |
 | `deny_only`          | A merge that brings only revocations raises no one's power over anything: restoring access always takes a new delegation                        |
 | `effective_iff`      | _The two forms are one program._ The threshold form's `Effective` holds exactly when the value form's `power` says so, on every set            |
 | `isLive_iff`         | The threshold form's `IsLive` holds exactly when the value form's live set contains the delegation                                              |
 | `Live.stop`, `Live.isCtx` | Every threshold-form derivation has a context and ends at a node it does not exclude, so the edge rule checks exclusion only at the audience |
-| `revocation_off_route_is_inert` | _Seniority needs no rule._ If no node in `k`'s admin reach lies on a route from `h`'s subject to its issuer through the live edges, `h` aside, `k`'s revocation of `h` changes no live set and no power. `revocation_from_below_is_inert` is the coarser form, asking that no such node stand over the subject at all |
+| `revocation_off_route_is_inert` | _Seniority needs no rule._ If no node in `k`'s admin reach lies on a route from `h`'s subject to its issuer through the live edges, `h` aside, except an Admin delegation's exempt subject, `k`'s revocation of `h` changes no live set and no power. `revocation_from_below_is_inert` is the coarser form, asking that no such node stand over the subject at all. Both go through `revocation_is_inert_of_clear`: a revocation that takes no route away is inert |
+| `self_issued_admin_answers_only_to_its_parties` | _Peer immunity._ A node's Admin delegation about itself, such as a role's membership or an identity's enrolment of a device, answers only to its parties: a third party's revocation of it changes no live set and no power |
 | `offRoute_iff_check` | `offRouteCheck` decides `revocation_off_route_is_inert`'s hypothesis exactly, for any delegation of the set |
 | `audience_revocation_is_total` | A delegation its audience revoked is dead, on any set |
 | `issuer_revocation_is_total` | A delegation its issuer revoked is dead, on any set, with no special case: the issuer is in its own reach |

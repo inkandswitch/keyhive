@@ -12,6 +12,7 @@ What the formal models have shown about the design and the code, beyond the mode
 | K6 | The design's central claims hold on every set                         | Confirmation   | Proven                                          |
 | K7 | The generator rarely built the shapes behind the design's claims      | Test harness   | Fixed                                           |
 | K8 | Seniority needs no rule                                               | Confirmation   | Proven                                          |
+| K9 | Exempting an Admin delegation's subject gives peer immunity and keeps tiers | Design change  | Proven in the model; design and crate to follow |
 
 ## Keyline
 
@@ -97,6 +98,7 @@ Kernel-checked about the value form, and through K2 about the threshold form:
 | Revocation by either party is total                  | `issuer_revocation_is_total`, `audience_revocation_is_total` |
 | An Edit-rooted root edge answers only to its parties | `edit_rooted_root_edge_is_live`                              |
 | Order independence (the CRDT property)               | `order_independent`                                          |
+| Peer immunity: admins of one node cannot remove each other | `self_issued_admin_answers_only_to_its_parties`        |
 
 ### K7. The generator rarely built the shapes behind the design's claims
 
@@ -106,15 +108,44 @@ _Changed._ Four shapes, each a randomized neighbourhood of a scenario with every
 
 ### K8. Seniority needs no rule
 
-The README (§ The Effect is Scoped; the Validity is Not) claims "You cannot revoke the branch you stand on: an edge _above_ your admin reach never routes through it, so your revocation of it is inert." `revocation_off_route_is_inert` (`lean/Keyline/Proof/Seniority.lean`) proves it as written, for any revoker other than the edge's audience: if no node in `k`'s admin reach lies on a route from `h`'s subject to its issuer through the live edges, `h` aside, then adding `k`'s revocation of `h` changes no live set and no power, on any set. A route is a derivation, and `Through x a b` is one from `a` to `b` that passes through `x`. Revocation by the issuer needs no exception: an issuer off every route is one whose `h` was never grounded.
+The README (§ The Effect is Scoped; the Validity is Not) claims "You cannot revoke the branch you stand on: an edge _above_ your admin reach never routes through it, so your revocation of it is inert." `revocation_off_route_is_inert` (`lean/Keyline/Proof/Seniority.lean`) proves it as written, for any revoker other than the edge's audience: if no node in `k`'s admin reach lies on a route from `h`'s subject to its issuer through the live edges, `h` aside, then (with K9's exemption, an Admin delegation's own subject does not count) adding `k`'s revocation of `h` changes no live set and no power, on any set. A route is a derivation, and `Through x a b` is one from `a` to `b` that passes through `x`. Revocation by the issuer needs no exception: an issuer off every route is one whose `h` was never grounded.
 
 The proof turns on one fact: a route for `h` never needs `h` (`AtLeast.avoid`). A derivation that uses `h` contains a smaller derivation of the same goal. So the role `h` supplies, which stands over the subject only through `h`, never sits on a route for `h`.
 
 Both hypotheses are decidable. `offRouteCheck` (`lean/Keyline/Proof/RouteCheck.lean`) decides the route form exactly (`offRoute_iff_check`), with one `level` pass over a graph whose every node has a marked copy: a derivation reaches the marked copy of its end exactly when some route passes the node. `revocation_from_below_is_inert` is a coarser corollary, asking that no node of the reach stand over the subject at all, and `aboveCheck` decides it.
 
-`lean/Keyline/Proof/SeniorityExamples.lean` checks both on the README's examples. Both hold of a role admin revoking the supply into its own role, and of an ex-admin revoking a rotated successor role. Both fail of a senior revoking a junior member, where the revocation takes effect. In the middle of a rotation, before the old supply is revoked, only the route form holds: the old role still stands over the document, but lies on no route to the new supply's issuer, and the ex-admin's revocation is inert.
+`lean/Keyline/Proof/SeniorityExamples.lean` checks both on the README's examples. Both hold of a role admin revoking the supply into its own role, and of an ex-admin revoking a rotated successor role. Both fail of a senior revoking a junior member, where the revocation takes effect. The route form holds of peers revoking each other, in the hierarchy of K9 and among an identity's devices, where the only node of the revoker's reach on the route is the exempt subject. In the middle of a rotation, before the old supply is revoked, only the route form holds: the old role still stands over the document, but lies on no route to the new supply's issuer, and the ex-admin's revocation is inert.
 
 _Evidence._ Both theorems are kernel-checked; no inert revocation was found that the README's wording would not also call inert.
+
+### K9. Exempting an Admin delegation's subject gives peer immunity and keeps tiers
+
+In the evaluation as designed, a third party's revocation of `h` excludes every node of the revoker's admin reach from `h`'s routes. Every admin of a role has the role in its reach, and every route for a membership starts at the role, so any two admins of a role can remove each other: a duel. The same holds of an identity's devices, each an Admin member of the identity: any one of them can remove the others, the recovery key, and the identity's own grants. A rule that ranks admins by who appointed whom ends duels but loses tiers: a senior moderator cannot remove a junior moderator that another senior appointed.
+
+The change: a third party's revocation of an Admin delegation does not exclude the delegation's own subject.
+
+```
+covered(h, n) :- rev(k, h), admin_reach(k, n), not exempt(h, k, n).
+exempt(h, k, n) :- del(h, I, A, n, Admin), k ≠ I, k ≠ A.
+```
+
+Nothing else changes. The result is _peer immunity_: an admin can be removed only by its grant's own parties, or from above. A membership in a role is about the role, so the role is exempt, and a peer's reach has nothing else on the route. A membership in a lower role routes through the role above it, which is in every senior's reach and is not exempt.
+
+_Evidence._
+
+- `self_issued_admin_answers_only_to_its_parties` (`lean/Keyline/Proof/PeerImmunity.lean`): a third party's revocation of a node's Admin delegation about itself changes no live set and no power.
+- Every theorem of K2, K6 and K8 holds under the rule. `covered_permanent` needs no new hypothesis: the exemption depends on the delegation and the revoker alone, so no merge changes it.
+- The scenarios `senior_role_removes_any_junior_role_member`, `devices_answer_to_the_recovery_key`, `peer_admins_cannot_revoke_each_other`, `root_edge_answers_only_to_its_endpoints` and `root_role_admins_cannot_duel` (`lean/Keyline/Scenarios.lean`) check the behaviour on the cases that motivated it. The duels and the root edge are self-issued Admin delegations, so the theorem above covers them. For peers appointed by a third party, in the hierarchy and among the devices, `SeniorityExamples.lean` shows `offRouteCheck` holding.
+
+_Consequences._
+
+- _Tiers need a founding discipline._ A senior can remove any member of the role below whose standing came through the senior role, whoever appointed them. A member that the lower role's founding key appointed stands beside the senior role, not below it, and neither they nor their appointees answer to a senior. So the lower role's founding key grants Admin to the role above and to nothing else.
+- _A rogue peer can be removed only from above._ In a root role, with nothing above it, that is never. A steward or threshold key above the roles that matter avoids this.
+- _A compromised role key's grants about its own role answer only to that key and their audiences._ Discarding role keys after creation avoids this.
+- _A revoked Admin delegation revives if a route around the revoker appears later_ (`a_route_around_the_revoker_revives_the_appointment`). Coverage never retracts; the new route avoids it.
+- _Ex-admins keep revocation power over Admin delegations in the tiers below_ until the role is rotated (`ex_admin_reach_is_frozen`).
+
+_To follow._ The design text (`implementation.md`'s two programs, and the README's § Permanence, § The Effect is Scoped and its passages on duels) still describes the rule without the exemption, and so do `oracle::naive`, `oracle::threshold` and `ReferenceKeyline`. Until they change, the differential test fails.
 
 ## Not Yet Formalized
 

@@ -75,11 +75,17 @@ theorem adminReach_iff {k x : Nat} (hk : k < S.bound) :
     · exact h
 
 /-- What the value form's `covered` holds: some revocation of `c`, by a key with
-`x` in its admin reach. -/
+`x` in its admin reach, that does not exempt `x`. -/
 theorem covered_eq (c : Delegation) (x : Node) :
     covered S.revocations (reaches S) c x = true ↔
-      ∃ r ∈ S.revocations, r.revoke = c ∧ adminReach (reaches S) r.issuer x = true := by
-  simp [covered]
+      ∃ r ∈ S.revocations, r.revoke = c ∧ adminReach (reaches S) r.issuer x = true ∧
+        exempt c r.issuer x = false := by
+  simp [covered, and_assoc]
+
+/-- For a third party, the exemption is exactly an Admin delegation's subject. -/
+theorem exempt_eq_false_iff {c : Delegation} {k x : Node} (hi : k ≠ c.issuer)
+    (ha : k ≠ c.audience) : exempt c k x = false ↔ ¬(c.power = .admin ∧ x = c.subject) := by
+  simp [exempt, hi, ha]
 
 /-- _Coverage agrees_ on every delegation not revoked by its issuer or its
 audience. -/
@@ -87,12 +93,14 @@ theorem covered_iff {c : Delegation} (mc : c ∈ S.delegations) (ht : ¬CoveredT
     {x : Node} : Covered S c x ↔ covered S.revocations (reaches S) c x = true := by
   rw [covered_eq]
   constructor
-  · rintro ⟨_, r, mr, e, _, _, ha⟩
-    exact ⟨r, mr, e, (adminReach_iff S (S.revoker_within mr)).mp ha⟩
-  · rintro ⟨r, mr, e, ha⟩
+  · rintro ⟨_, r, mr, e, hi, hau, ha, ex⟩
+    exact ⟨r, mr, e, (adminReach_iff S (S.revoker_within mr)).mp ha,
+      (exempt_eq_false_iff (e ▸ hi) (e ▸ hau)).mpr (e ▸ ex)⟩
+  · rintro ⟨r, mr, e, ha, ex⟩
     have hi : r.issuer ≠ c.issuer := fun h => ht ⟨mc, r, mr, e, .inl h⟩
     have hau : r.issuer ≠ c.audience := fun h => ht ⟨mc, r, mr, e, .inr h⟩
-    exact ⟨mc, r, mr, e, hi, hau, (adminReach_iff S (S.revoker_within mr)).mpr ha⟩
+    exact ⟨mc, r, mr, e, hi, hau, (adminReach_iff S (S.revoker_within mr)).mpr ha,
+      (exempt_eq_false_iff hi hau).mp ex⟩
 
 /-- Revocation by the audience is total in both forms. -/
 theorem revokedByAudience_iff (c : Delegation) :

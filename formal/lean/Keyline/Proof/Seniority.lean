@@ -253,14 +253,42 @@ def Above : Prop :=
     (level S.bound (liveWithout S h) fun _ => false).get h.subject x = none
 
 /-- `k`'s admin reach holds no node on any route from `h`'s subject to its
-issuer through the live edges, `h` aside: `h`'s routes run clear of it. -/
+issuer through the live edges, `h` aside, except one exempt from `k`'s
+revocation: `h`'s routes run clear of it. -/
 def OffRoute : Prop :=
-  ∀ x : Nat, adminReach (reaches S) k x = true →
+  ∀ x : Nat, adminReach (reaches S) k x = true → exempt h k x = false →
     ¬Through S.bound (liveWithout S h) (fun _ => false) .relay x h.subject h.issuer
 
+/-- `k`'s revocation of `h` takes no route away from `h`: over any live edges,
+whatever grounds `h` without it still grounds `h` with it. Every theorem of
+this file that says a revocation is inert reduces to this. -/
+def Clear : Prop :=
+  ∀ {E : List Edge}, (∀ e ∈ E, e.1 ∈ (evaluate S).live) → ∀ l,
+    AtLeast S.bound E (covered S.revocations (reaches S) h) l h.subject h.issuer →
+      AtLeast S.bound E (fun x => covered S.revocations (reaches S) h x ||
+        (adminReach (reaches S) k x && !exempt h k x)) l h.subject h.issuer
+
 variable {S h k}
+
+/-- A revocation off every route takes none away. -/
+theorem OffRoute.clear (off : OffRoute S h k) : Clear S h k := by
+  intro E hE l d
+  have d' : AtLeast S.bound (E.filter (·.1 ≠ h)) (covered S.revocations (reaches S) h) l
+      h.subject h.issuer := (d.avoid h).elim id id
+  have hG : ∀ e ∈ E.filter (·.1 ≠ h), ∃ g ∈ liveWithout S h, g.1 = e.1 := by
+    intro e me
+    obtain ⟨me, ne⟩ := List.mem_filter.mp me
+    exact ⟨(e.1, e.1.power), List.mem_map_of_mem
+      (List.mem_filter.mpr ⟨hE e me, by simpa using ne⟩), rfl⟩
+  refine AtLeast.sub (fun e me => (List.mem_filter.mp me).1) (d'.swap_route fun x t => ?_)
+  cases ar : adminReach (reaches S) k x
+  · simp
+  · cases ex : exempt h k x
+    · exact absurd (t.standing hG) (off x ar ex)
+    · simp
+
 variable (mh : h ∈ S.delegations) (ka : k ≠ h.audience)
-  (hk : k < S.bound) (off : OffRoute S h k)
+  (hk : k < S.bound) (clear : Clear S h k)
 
 /-- The set with `k`'s revocation of `h`. -/
 abbrev revoked (S : CertSet) (h : Delegation) (k : Node) : CertSet :=
@@ -294,7 +322,7 @@ theorem revoked_revokedByAudience (ka : k ≠ h.audience) (c : Delegation) :
       simpa using ka
   rw [this, Bool.or_false]
 
-include mh hk off in
+include mh hk clear in
 /-- _The heart of seniority._ Grounding any delegation of the set over edges
 of the set gives the same level with `k`'s revocation of `h` as without. -/
 theorem revoked_grounded {E : List Edge} (hE : ∀ e ∈ E, e.1 ∈ (evaluate S).live)
@@ -302,7 +330,8 @@ theorem revoked_grounded {E : List Edge} (hE : ∀ e ∈ E, e.1 ∈ (evaluate S)
     (revoked S h k).ground.grounded E c = S.ground.grounded E c := by
   simp only [Ground.grounded, CertSet.ground, revoked_bound hk, revoked_reaches hk]
   have cov : covered (revoked S h k).revocations (reaches S) c =
-      fun x => covered S.revocations (reaches S) c x || (h == c && adminReach (reaches S) k x) := by
+      fun x => covered S.revocations (reaches S) c x ||
+        (h == c && adminReach (reaches S) k x && !exempt c k x) := by
     funext x
     simp [covered, CertSet.add, List.any_append]
   rw [cov]
@@ -318,23 +347,12 @@ theorem revoked_grounded {E : List Edge} (hE : ∀ e ∈ E, e.1 ∈ (evaluate S)
     simp only [beq_self_eq_true, Bool.true_and]
     constructor
     · exact AtLeast.fewer fun x e => by simp only [Bool.or_eq_false_iff] at e; exact e.1
-    · intro d
-      have d' : AtLeast S.bound (E.filter (·.1 ≠ h)) (covered S.revocations (reaches S) h) l
-          h.subject h.issuer := (d.avoid h).elim id id
-      have hG : ∀ e ∈ E.filter (·.1 ≠ h), ∃ g ∈ liveWithout S h, g.1 = e.1 := by
-        intro e me
-        obtain ⟨me, ne⟩ := List.mem_filter.mp me
-        exact ⟨(e.1, e.1.power), List.mem_map_of_mem
-          (List.mem_filter.mpr ⟨hE e me, by simpa using ne⟩), rfl⟩
-      refine AtLeast.sub (fun e me => (List.mem_filter.mp me).1) (d'.swap_route fun x t => ?_)
-      cases ar : adminReach (reaches S) k x
-      · simp
-      · exact absurd (t.standing hG) (off x ar)
+    · exact clear hE l
   · have : (h == c) = false := by simpa using hc
     simp only [this, Bool.false_and, Bool.or_false]
 
 
-include mh ka hk off in
+include mh ka hk clear in
 /-- The live set is the same with the revocation. -/
 theorem revoked_live :
     (revoked S h k).ground.live S.delegations.eraseDups = S.ground.live S.delegations.eraseDups := by
@@ -349,11 +367,11 @@ theorem revoked_live :
     apply List.filter_congr
     intro c mc
     simp only [revoked_revokedByAudience ka]
-    rw [revoked_grounded mh hk off (fun e me => by
+    rw [revoked_grounded mh hk clear (fun e me => by
       obtain ⟨d, md, rfl⟩ := List.mem_map.mp me; exact hL d md) (mem_of_eraseDups S mc)]
   · exact fun _ m => absurd m List.not_mem_nil
 
-include mh hk off in
+include mh hk clear in
 /-- The caps are the same with the revocation. -/
 theorem revoked_caps {live : List Delegation} (hl : ∀ d ∈ live, d ∈ (evaluate S).live) :
     (revoked S h k).ground.caps S.delegations.eraseDups live =
@@ -368,26 +386,26 @@ theorem revoked_caps {live : List Delegation} (hl : ∀ d ∈ live, d ∈ (evalu
     apply List.map_congr_left
     intro e me
     simp only [Ground.capRaise]
-    rw [revoked_grounded mh hk off (fun e' me' => by
+    rw [revoked_grounded mh hk clear (fun e' me' => by
       obtain ⟨⟨d, c⟩, mc, rfl⟩ := List.mem_map.mp me'
       exact hl d (List.contains_iff_mem.mp (List.mem_filter.mp mc).2)) (hc e me)]
   · intro e me
     obtain ⟨d, md, rfl⟩ := List.mem_map.mp me
     exact mem_of_eraseDups S md
 
-include mh ka hk off in
-/-- Seniority over one universe. -/
-theorem revocation_off_route_is_inert_at :
+include mh ka hk clear in
+/-- A revocation that takes no route away is inert, over one universe. -/
+theorem revocation_is_inert_of_clear_at :
     (evaluate (revoked S h k)).live = (evaluate S).live ∧
       ∀ s a, (evaluate (revoked S h k)).power s a = (evaluate S).power s a := by
   refine ⟨?_, fun s a => ?_⟩
   · rw [evaluate_live, evaluate_live, revoked_delegations]
-    exact revoked_live mh ka hk off
+    exact revoked_live mh ka hk clear
   · simp only [Evaluation.power]
     split
     · rfl
-    · rw [evaluate_levels', evaluate_levels', revoked_delegations, revoked_live mh ka hk off,
-        revoked_caps mh hk off
+    · rw [evaluate_levels', evaluate_levels', revoked_delegations, revoked_live mh ka hk clear,
+        revoked_caps mh hk clear
           (live := S.ground.live S.delegations.eraseDups) (fun _ m => m)]
       rw [show (revoked S h k).ground.n = S.ground.n from revoked_bound hk]
 
@@ -402,7 +420,7 @@ variable {S : CertSet} {h : Delegation} {k : Node}
 it could reach only through a node that stands over the subject: `Above`
 is the coarser hypothesis. -/
 theorem Above.offRoute (above : Above S h k) : OffRoute S h k := by
-  intro x ar t
+  intro x ar _ t
   have := level_of_atLeast (within_of_subset S fun e me => by
       obtain ⟨d, md, rfl⟩ := List.mem_map.mp me
       exact mem_of_eraseDups S (S.ground.live_subset _ (List.mem_filter.mp md).1)) t.stands
@@ -413,22 +431,19 @@ theorem Above.offRoute (above : Above S h k) : OffRoute S h k := by
 set, and a route from inside the universe stays inside it. -/
 theorem OffRoute.widen {N : Nat} (hN : S.bound ≤ N) (mh : h ∈ S.delegations)
     (off : OffRoute S h k) : OffRoute (S.widen N) h k := by
-  intro x ar t
+  intro x ar ex t
   rw [adminReach_widen S hN] at ar
   have hE : EdgesWithin S.bound (liveWithout S h) := within_of_subset S fun e me => by
     obtain ⟨d, md, rfl⟩ := List.mem_map.mp me
     exact mem_of_eraseDups S (S.ground.live_subset _ (List.mem_filter.mp md).1)
   simp only [liveWithout, evaluate_widen_live S hN, S.bound_widen hN] at t
-  exact off x ar (t.shrink hE (S.delegation_within mh).2.2)
+  exact off x ar ex (t.shrink hE (S.delegation_within mh).2.2)
 
-/-- _Seniority needs no rule._ If no node in `k`'s admin reach lies on a route
-from `h`'s subject to its issuer through the live edges, `h` aside, then
-`k`'s revocation of `h`, if `k` is not its audience, changes no live set and
-no power. Revocation by the issuer needs no
-exception: an issuer that does not stand over the subject without `h` is one
-whose `h` was never grounded. -/
-theorem revocation_off_route_is_inert (mh : h ∈ S.delegations) (ka : k ≠ h.audience)
-    (off : OffRoute S h k) :
+/-- _A revocation that takes no route away is inert,_ on any set: it changes
+no live set and no power. It suffices that it takes none away in every wider
+universe. -/
+theorem revocation_is_inert_of_clear (mh : h ∈ S.delegations) (ka : k ≠ h.audience)
+    (clear : ∀ N, S.bound ≤ N → Clear (S.widen N) h k) :
     (evaluate (revoked S h k)).live = (evaluate S).live ∧
       ∀ s a, (evaluate (revoked S h k)).power s a = (evaluate S).power s a := by
   let N := max S.bound (k + 1)
@@ -449,12 +464,23 @@ theorem revocation_off_route_is_inert (mh : h ∈ S.delegations) (ka : k ≠ h.a
       · exact Nat.lt_of_lt_of_le (S.revoker_within mr) hS
       · exact kN
   have same : (revoked S h k).widen N = revoked (S.widen N) h k := rfl
-  obtain ⟨live, power⟩ := revocation_off_route_is_inert_at (S := S.widen N) mh ka hk
-    (off.widen hS mh)
+  obtain ⟨live, power⟩ := revocation_is_inert_of_clear_at (S := S.widen N) mh ka hk
+    (clear N hS)
   refine ⟨?_, fun s a => ?_⟩
   · rw [← evaluate_widen_live _ hR, same, live, evaluate_widen_live S hS]
   · rw [← evaluate_widen _ hR, same, power, evaluate_widen S hS]
 
+/-- _Seniority needs no rule._ If no node in `k`'s admin reach lies on a route
+from `h`'s subject to its issuer through the live edges, `h` aside, except an
+Admin delegation's exempt subject, then `k`'s revocation of `h`, if `k` is
+not its audience, changes no live set and no power. Revocation by the issuer
+needs no exception: an issuer that does not stand over the subject without
+`h` is one whose `h` was never grounded. -/
+theorem revocation_off_route_is_inert (mh : h ∈ S.delegations) (ka : k ≠ h.audience)
+    (off : OffRoute S h k) :
+    (evaluate (revoked S h k)).live = (evaluate S).live ∧
+      ∀ s a, (evaluate (revoked S h k)).power s a = (evaluate S).power s a :=
+  revocation_is_inert_of_clear mh ka fun _ hS => (off.widen hS mh).clear
 
 /-- The coarser form: if no node in `k`'s admin reach stands over `h`'s
 subject through the live edges, `h` aside, the revocation is inert. -/
