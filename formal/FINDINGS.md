@@ -182,10 +182,22 @@ The kernel is written for the proof: `Vec`, indexing and `while` loops, iteratin
 
 _Evidence._ About 700 lines of Lean over the 380 that Aeneas generates, one loop invariant per Rust loop. The proof found no disagreement between the kernel and the model.
 
+### K12. `ReferenceKeyline`'s coverage pass computes the model's
+
+`ReferenceKeyline`'s evaluator (`keyline_memory/src/reference/eval.rs`) does not check every revocation the way the model does. Its coverage pass drops a delegation's revocations when no node they cover has standing over its subject. The model has no such step, so it needed a proof of its own: `untouched_revocations_are_inert` (`lean/Keyline/Proof/Coverage.lean`) shows that a set evaluates the same (live set, caps and levels) without the revocations of every such delegation.
+
+One case is not obvious. Revocation by the audience kills a delegation outright, whether or not a covered node is on a route, yet the evaluator drops it by the same test. That is safe: if the delegation had a route, its audience would have standing over its subject through it, and the audience is in its own admin reach, so the revocation would not have been dropped.
+
+`eval.coverage.spec` (`aeneas/Refinement/Coverage.lean`) then proves the Rust: on a well-formed input it returns without panicking, flags exactly the delegations whose revocations can matter, and groups exactly those that could still be live, each under the nodes covered for it. Unlike K11's kernel, this is the file the crate compiles. The input's form and the positive rows are assumed; they are the job of `State` and of the search, which are not proven.
+
+Two things the statement had to allow for. An `Edge` carries no citation, so two edges can be equal and still be different delegations: the proof relates them to the model by index. And `State` leaves out a revoker that no delegation names, which is safe because such a revoker covers only itself.
+
+_Evidence._ About 1,300 lines of Lean over `eval.rs`'s translation and 260 on the model, on the standard axioms only. An example input meets the assumptions. The proof found no disagreement between the pass and the model.
+
 ## Not Yet Formalized
 
 > [!NOTE]
 > The models cover Keyline's evaluation and nothing else yet.
 
-- _The crate's evaluator._ Only the `level` kernel of K11 is proven against the model. The backends' widest-path search, and the live set, caps and coverage built on it, are tied to the model by differential testing on sampled sets. Aeneas translates `ReferenceKeyline`'s whole program (`keyline_memory/src/reference/eval.rs`); its refinement proof is not written.
+- _The crate's evaluator._ Of `ReferenceKeyline`, only the coverage pass is proven against the model (K12). Its widest-path search, live set and caps, the interning in `State`, and all of `MemoryKeyline` are tied to the model by differential testing on sampled sets. Aeneas translates all of `keyline_memory/src/reference/eval.rs`; the rest of its proof is not written.
 - _Everything outside evaluation._ Keyline's store, encoding and signatures, and the rest of Keyhive.

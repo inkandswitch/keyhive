@@ -20,18 +20,2256 @@ set_option maxRecDepth 2048
 
 namespace keyline_kernel
 
+/-- [keyline_kernel::eval::NONE]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 64:0-64:26
+    Visibility: public -/
+@[global_simps, irreducible] def eval.NONE : Std.U8 := 0#u8
+
+/-- [keyline_kernel::eval::RELAY]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 67:0-67:27
+    Visibility: public -/
+@[global_simps, irreducible] def eval.RELAY : Std.U8 := 1#u8
+
+/-- [keyline_kernel::eval::ADMIN]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 70:0-70:27
+    Visibility: public -/
+@[global_simps, irreducible] def eval.ADMIN : Std.U8 := 4#u8
+
+/-- [keyline_kernel::eval::Node]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 74:0-74:27
+    Visibility: public -/
+@[reducible]
+def eval.Node := Std.Usize
+
+/-- [keyline_kernel::eval::{impl core::clone::Clone for keyline_kernel::eval::Node}::clone]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 73:9-73:14
+    Visibility: public -/
+def eval.Node.Insts.CoreCloneClone.clone
+  (self : eval.Node) : Result eval.Node := do
+  ok self
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::clone::Clone for keyline_kernel::eval::Node}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 73:9-73:14 -/
+@[reducible]
+def eval.Node.Insts.CoreCloneClone : core.clone.Clone eval.Node := {
+  clone := eval.Node.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::marker::Copy for keyline_kernel::eval::Node}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 73:16-73:20 -/
+@[reducible]
+def eval.Node.Insts.CoreMarkerCopy : core.marker.Copy eval.Node := {
+  cloneInst := eval.Node.Insts.CoreCloneClone
+}
+
+/-- [keyline_kernel::eval::{impl core::cmp::PartialEq<keyline_kernel::eval::Node> for keyline_kernel::eval::Node}::eq]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 73:22-73:31
+    Visibility: public -/
+def eval.Node.Insts.CoreCmpPartialEqNode.eq
+  (self : eval.Node) (other : eval.Node) : Result Bool := do
+  ok (self = other)
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::cmp::PartialEq<keyline_kernel::eval::Node> for keyline_kernel::eval::Node}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 73:22-73:31 -/
+@[reducible]
+impl_def eval.Node.Insts.CoreCmpPartialEqNode : core.cmp.PartialEq eval.Node
+  eval.Node := {
+  eq := eval.Node.Insts.CoreCmpPartialEqNode.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    eval.Node.Insts.CoreCmpPartialEqNode
+}
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::marker::StructuralPartialEq for keyline_kernel::eval::Node}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 73:22-73:31 -/
+@[reducible]
+def eval.Node.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq eval.Node := {
+}
+
+/-- [keyline_kernel::eval::{impl core::cmp::Eq for keyline_kernel::eval::Node}::assert_fields_are_eq]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 73:33-73:35
+    Visibility: public -/
+def eval.Node.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : eval.Node) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::cmp::Eq for keyline_kernel::eval::Node}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 73:33-73:35 -/
+@[reducible]
+def eval.Node.Insts.CoreCmpEq : core.cmp.Eq eval.Node := {
+  partialEqInst := eval.Node.Insts.CoreCmpPartialEqNode
+  assert_fields_are_eq := eval.Node.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [keyline_kernel::eval::{impl core::cmp::Ord for keyline_kernel::eval::Node}::cmp]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 73:49-73:52
+    Visibility: public -/
+def eval.Node.Insts.CoreCmpOrd.cmp
+  (self : eval.Node) (other : eval.Node) : Result Ordering := do
+  ok (core.cmp.impls.OrdUsize.cmp self other)
+
+/-- [keyline_kernel::eval::{impl core::cmp::PartialOrd<keyline_kernel::eval::Node> for keyline_kernel::eval::Node}::partial_cmp]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 73:37-73:47
+    Visibility: public -/
+def eval.Node.Insts.CoreCmpPartialOrdNode.partial_cmp
+  (self : eval.Node) (other : eval.Node) : Result (Option Ordering) := do
+  let o ← eval.Node.Insts.CoreCmpOrd.cmp self other
+  ok (some o)
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::cmp::PartialOrd<keyline_kernel::eval::Node> for keyline_kernel::eval::Node}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 73:37-73:47 -/
+@[reducible]
+def eval.Node.Insts.CoreCmpPartialOrdNode : core.cmp.PartialOrd eval.Node
+  eval.Node := {
+  partialEqInst := eval.Node.Insts.CoreCmpPartialEqNode
+  partial_cmp := eval.Node.Insts.CoreCmpPartialOrdNode.partial_cmp
+}
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::cmp::Ord for keyline_kernel::eval::Node}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 73:49-73:52 -/
+@[reducible]
+def eval.Node.Insts.CoreCmpOrd : core.cmp.Ord eval.Node := {
+  eqInst := eval.Node.Insts.CoreCmpEq
+  partialOrdInst := eval.Node.Insts.CoreCmpPartialOrdNode
+  cmp := eval.Node.Insts.CoreCmpOrd.cmp
+}
+
+/-- [keyline_kernel::eval::EdgeId]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 78:0-78:29
+    Visibility: public -/
+@[reducible]
+def eval.EdgeId := Std.Usize
+
+/-- [keyline_kernel::eval::{impl core::clone::Clone for keyline_kernel::eval::EdgeId}::clone]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 77:9-77:14
+    Visibility: public -/
+def eval.EdgeId.Insts.CoreCloneClone.clone
+  (self : eval.EdgeId) : Result eval.EdgeId := do
+  ok self
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::clone::Clone for keyline_kernel::eval::EdgeId}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 77:9-77:14 -/
+@[reducible]
+def eval.EdgeId.Insts.CoreCloneClone : core.clone.Clone eval.EdgeId := {
+  clone := eval.EdgeId.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::marker::Copy for keyline_kernel::eval::EdgeId}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 77:16-77:20 -/
+@[reducible]
+def eval.EdgeId.Insts.CoreMarkerCopy : core.marker.Copy eval.EdgeId := {
+  cloneInst := eval.EdgeId.Insts.CoreCloneClone
+}
+
+/-- [keyline_kernel::eval::{impl core::cmp::PartialEq<keyline_kernel::eval::EdgeId> for keyline_kernel::eval::EdgeId}::eq]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 77:22-77:31
+    Visibility: public -/
+def eval.EdgeId.Insts.CoreCmpPartialEqEdgeId.eq
+  (self : eval.EdgeId) (other : eval.EdgeId) : Result Bool := do
+  ok (self = other)
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::cmp::PartialEq<keyline_kernel::eval::EdgeId> for keyline_kernel::eval::EdgeId}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 77:22-77:31 -/
+@[reducible]
+impl_def eval.EdgeId.Insts.CoreCmpPartialEqEdgeId : core.cmp.PartialEq
+  eval.EdgeId eval.EdgeId := {
+  eq := eval.EdgeId.Insts.CoreCmpPartialEqEdgeId.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    eval.EdgeId.Insts.CoreCmpPartialEqEdgeId
+}
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::marker::StructuralPartialEq for keyline_kernel::eval::EdgeId}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 77:22-77:31 -/
+@[reducible]
+def eval.EdgeId.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq eval.EdgeId := {
+}
+
+/-- [keyline_kernel::eval::{impl core::cmp::Eq for keyline_kernel::eval::EdgeId}::assert_fields_are_eq]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 77:33-77:35
+    Visibility: public -/
+def eval.EdgeId.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : eval.EdgeId) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::cmp::Eq for keyline_kernel::eval::EdgeId}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 77:33-77:35 -/
+@[reducible]
+def eval.EdgeId.Insts.CoreCmpEq : core.cmp.Eq eval.EdgeId := {
+  partialEqInst := eval.EdgeId.Insts.CoreCmpPartialEqEdgeId
+  assert_fields_are_eq := eval.EdgeId.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [keyline_kernel::eval::{impl core::cmp::Ord for keyline_kernel::eval::EdgeId}::cmp]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 77:49-77:52
+    Visibility: public -/
+def eval.EdgeId.Insts.CoreCmpOrd.cmp
+  (self : eval.EdgeId) (other : eval.EdgeId) : Result Ordering := do
+  ok (core.cmp.impls.OrdUsize.cmp self other)
+
+/-- [keyline_kernel::eval::{impl core::cmp::PartialOrd<keyline_kernel::eval::EdgeId> for keyline_kernel::eval::EdgeId}::partial_cmp]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 77:37-77:47
+    Visibility: public -/
+def eval.EdgeId.Insts.CoreCmpPartialOrdEdgeId.partial_cmp
+  (self : eval.EdgeId) (other : eval.EdgeId) : Result (Option Ordering) := do
+  let o ← eval.EdgeId.Insts.CoreCmpOrd.cmp self other
+  ok (some o)
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::cmp::PartialOrd<keyline_kernel::eval::EdgeId> for keyline_kernel::eval::EdgeId}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 77:37-77:47 -/
+@[reducible]
+def eval.EdgeId.Insts.CoreCmpPartialOrdEdgeId : core.cmp.PartialOrd eval.EdgeId
+  eval.EdgeId := {
+  partialEqInst := eval.EdgeId.Insts.CoreCmpPartialEqEdgeId
+  partial_cmp := eval.EdgeId.Insts.CoreCmpPartialOrdEdgeId.partial_cmp
+}
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::cmp::Ord for keyline_kernel::eval::EdgeId}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 77:49-77:52 -/
+@[reducible]
+def eval.EdgeId.Insts.CoreCmpOrd : core.cmp.Ord eval.EdgeId := {
+  eqInst := eval.EdgeId.Insts.CoreCmpEq
+  partialOrdInst := eval.EdgeId.Insts.CoreCmpPartialOrdEdgeId
+  cmp := eval.EdgeId.Insts.CoreCmpOrd.cmp
+}
+
+/-- [keyline_kernel::eval::Edge]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 82:0-87:1
+    Visibility: public -/
+structure eval.Edge where
+  issuer : eval.Node
+  audience : eval.Node
+  subject : eval.Node
+  power : Std.U8
+
+/-- [keyline_kernel::eval::{impl core::clone::Clone for keyline_kernel::eval::Edge}::clone]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 81:9-81:14
+    Visibility: public -/
+def eval.Edge.Insts.CoreCloneClone.clone
+  (self : eval.Edge) : Result eval.Edge := do
+  let n ← eval.Node.Insts.CoreCloneClone.clone self.issuer
+  let n1 ← eval.Node.Insts.CoreCloneClone.clone self.audience
+  let n2 ← eval.Node.Insts.CoreCloneClone.clone self.subject
+  let i ← lift (core.clone.impls.CloneU8.clone self.power)
+  ok { issuer := n, audience := n1, subject := n2, power := i }
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::clone::Clone for keyline_kernel::eval::Edge}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 81:9-81:14 -/
+@[reducible]
+def eval.Edge.Insts.CoreCloneClone : core.clone.Clone eval.Edge := {
+  clone := eval.Edge.Insts.CoreCloneClone.clone
+}
+
+/-- [keyline_kernel::eval::Graph]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 94:0-100:1
+    Visibility: public -/
+structure eval.Graph where
+  edges : alloc.vec.Vec eval.Edge
+  about : alloc.vec.Vec (alloc.vec.Vec eval.EdgeId)
+
+/-- [keyline_kernel::eval::{impl core::clone::Clone for keyline_kernel::eval::Graph}::clone]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 93:9-93:14
+    Visibility: public -/
+def eval.Graph.Insts.CoreCloneClone.clone
+  (self : eval.Graph) : Result eval.Graph := do
+  let v ← alloc.vec.CloneVec.clone eval.Edge.Insts.CoreCloneClone self.edges
+  let v1 ←
+    alloc.vec.CloneVec.clone (core.clone.CloneallocvecVec
+      eval.EdgeId.Insts.CoreCloneClone) self.about
+  ok { edges := v, about := v1 }
+
+/-- Trait implementation: [keyline_kernel::eval::{impl core::clone::Clone for keyline_kernel::eval::Graph}]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 93:9-93:14 -/
+@[reducible]
+def eval.Graph.Insts.CoreCloneClone : core.clone.Clone eval.Graph := {
+  clone := eval.Graph.Insts.CoreCloneClone.clone
+}
+
+/-- [keyline_kernel::eval::Revoked]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 103:0-106:1
+    Visibility: public -/
+structure eval.Revoked where
+  edge : eval.EdgeId
+  revokers : alloc.vec.Vec eval.Node
+
+/-- [keyline_kernel::eval::Entry]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 109:0-112:1
+    Visibility: public -/
+structure eval.Entry where
+  node : eval.Node
+  level : Std.U8
+
+/-- [keyline_kernel::eval::Context]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 119:0-123:1
+    Visibility: public -/
+structure eval.Context where
+  excluded : alloc.vec.Vec Bool
+  edges : alloc.vec.Vec eval.EdgeId
+
+/-- [keyline_kernel::eval::Coverage]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 126:0-132:1
+    Visibility: public -/
+structure eval.Coverage where
+  covered : alloc.vec.Vec Bool
+  contexts : alloc.vec.Vec eval.Context
+
+/-- [keyline_kernel::eval::Evaluation]
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 135:0-146:1
+    Visibility: public -/
+structure eval.Evaluation where
+  reaches : alloc.vec.Vec (alloc.vec.Vec eval.Entry)
+  covered : alloc.vec.Vec Bool
+  caps : alloc.vec.Vec Std.U8
+
+/-- [keyline_kernel::eval::weaker]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 745:0-751:1 -/
+def eval.weaker (a : Std.U8) (b : Std.U8) : Result Std.U8 := do
+  if a < b
+  then ok a
+  else ok b
+
+/-- [keyline_kernel::eval::no_rows]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 766:4-769:5 -/
+@[rust_loop_body]
+def eval.no_rows_loop.body
+  (n : Std.Usize) (out : alloc.vec.Vec (alloc.vec.Vec eval.Entry))
+  (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (alloc.vec.Vec eval.Entry)) × Std.Usize)
+    (alloc.vec.Vec (alloc.vec.Vec eval.Entry)))
+  := do
+  if i < n
+  then
+    let out1 ← alloc.vec.Vec.push out (alloc.vec.Vec.new eval.Entry)
+    let i1 ← i + 1#usize
+    ok (cont (out1, i1))
+  else ok (done out)
+
+/-- [keyline_kernel::eval::no_rows]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 766:4-769:5 -/
+@[rust_loop]
+def eval.no_rows_loop
+  (n : Std.Usize) (out : alloc.vec.Vec (alloc.vec.Vec eval.Entry))
+  (i : Std.Usize) :
+  Result (alloc.vec.Vec (alloc.vec.Vec eval.Entry))
+  := do
+  loop
+    (fun (out1, i1) => eval.no_rows_loop.body n out1 i1)
+    (out, i)
+
+/-- [keyline_kernel::eval::no_rows]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 763:0-771:1 -/
+@[reducible]
+def eval.no_rows
+  (n : Std.Usize) : Result (alloc.vec.Vec (alloc.vec.Vec eval.Entry)) := do
+  eval.no_rows_loop n (alloc.vec.Vec.new (alloc.vec.Vec eval.Entry)) 0#usize
+
+/-- [keyline_kernel::eval::same_row]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 725:4-732:1 -/
+@[rust_loop_body]
+def eval.same_row_loop.body
+  (a : Slice eval.Entry) (b : Slice eval.Entry) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i1 := Slice.len a
+  if i < i1
+  then
+    let e ← Slice.index_usize a i
+    let e1 ← Slice.index_usize b i
+    let b1 ←
+      core.cmp.PartialEq.ne.trait_default eval.Node.Insts.CoreCmpPartialEqNode
+        e.node e1.node
+    if b1
+    then ok (done false)
+    else
+      if e.level != e1.level
+      then ok (done false)
+      else let i2 ← i + 1#usize
+           ok (cont i2)
+  else ok (done true)
+
+/-- [keyline_kernel::eval::same_row]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 725:4-732:1 -/
+@[rust_loop]
+def eval.same_row_loop
+  (a : Slice eval.Entry) (b : Slice eval.Entry) (i : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun i1 => eval.same_row_loop.body a b i1)
+    i
+
+/-- [keyline_kernel::eval::same_row]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 720:0-732:1 -/
+def eval.same_row
+  (a : Slice eval.Entry) (b : Slice eval.Entry) : Result Bool := do
+  let i := Slice.len a
+  let i1 := Slice.len b
+  if i != i1
+  then ok false
+  else eval.same_row_loop a b 0#usize
+
+/-- [keyline_kernel::eval::no_lists]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 756:4-759:5 -/
+@[rust_loop_body]
+def eval.no_lists_loop.body
+  (n : Std.Usize) (out : alloc.vec.Vec (alloc.vec.Vec eval.Node))
+  (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (alloc.vec.Vec eval.Node)) × Std.Usize)
+    (alloc.vec.Vec (alloc.vec.Vec eval.Node)))
+  := do
+  if i < n
+  then
+    let out1 ← alloc.vec.Vec.push out (alloc.vec.Vec.new eval.Node)
+    let i1 ← i + 1#usize
+    ok (cont (out1, i1))
+  else ok (done out)
+
+/-- [keyline_kernel::eval::no_lists]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 756:4-759:5 -/
+@[rust_loop]
+def eval.no_lists_loop
+  (n : Std.Usize) (out : alloc.vec.Vec (alloc.vec.Vec eval.Node))
+  (i : Std.Usize) :
+  Result (alloc.vec.Vec (alloc.vec.Vec eval.Node))
+  := do
+  loop
+    (fun (out1, i1) => eval.no_lists_loop.body n out1 i1)
+    (out, i)
+
+/-- [keyline_kernel::eval::no_lists]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 753:0-761:1 -/
+@[reducible]
+def eval.no_lists
+  (n : Std.Usize) : Result (alloc.vec.Vec (alloc.vec.Vec eval.Node)) := do
+  eval.no_lists_loop n (alloc.vec.Vec.new (alloc.vec.Vec eval.Node)) 0#usize
+
+/-- [keyline_kernel::eval::to_row]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 707:4-716:5 -/
+@[rust_loop_body]
+def eval.to_row_loop.body
+  (best : Slice Std.U8) (row : alloc.vec.Vec eval.Entry) (node : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec eval.Entry) × Std.Usize) (alloc.vec.Vec
+    eval.Entry))
+  := do
+  let i := Slice.len best
+  if node < i
+  then
+    let level1 ← Slice.index_usize best node
+    let row1 ←
+      if level1 != eval.NONE
+      then
+        alloc.vec.Vec.push row ({ node := node, level := level1 } : eval.Entry)
+      else ok row
+    let node1 ← node + 1#usize
+    ok (cont (row1, node1))
+  else ok (done row)
+
+/-- [keyline_kernel::eval::to_row]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 707:4-716:5 -/
+@[rust_loop]
+def eval.to_row_loop
+  (best : Slice Std.U8) (row : alloc.vec.Vec eval.Entry) (node : Std.Usize) :
+  Result (alloc.vec.Vec eval.Entry)
+  := do
+  loop
+    (fun (row1, node1) => eval.to_row_loop.body best row1 node1)
+    (row, node)
+
+/-- [keyline_kernel::eval::to_row]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 704:0-718:1 -/
+@[reducible]
+def eval.to_row (best : Slice Std.U8) : Result (alloc.vec.Vec eval.Entry) := do
+  eval.to_row_loop best (alloc.vec.Vec.new eval.Entry) 0#usize
+
+/-- [keyline_kernel::eval::relax]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 681:0-685:1 -/
+def eval.relax
+  (excluded : Slice Bool) (node : eval.Node) (level1 : Std.U8)
+  (queues : Slice (alloc.vec.Vec eval.Node)) :
+  Result (Slice (alloc.vec.Vec eval.Node))
+  := do
+  let b ← Slice.index_usize excluded node
+  if b
+  then ok queues
+  else
+    let i ← lift (UScalar.cast .Usize level1)
+    let (v, index_mut_back) ← Slice.index_mut_usize queues i
+    let v1 ← alloc.vec.Vec.push v node
+    ok (index_mut_back v1)
+
+/-- [keyline_kernel::eval::step_into_members]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 669:4-677:5 -/
+@[rust_loop_body]
+def eval.step_into_members_loop.body
+  (members : Slice eval.Entry) (level1 : Std.U8) (excluded : Slice Bool)
+  (queues : Slice (alloc.vec.Vec eval.Node)) (i : Std.Usize) :
+  Result (ControlFlow ((Slice (alloc.vec.Vec eval.Node)) × Std.Usize) (Slice
+    (alloc.vec.Vec eval.Node)))
+  := do
+  let i1 := Slice.len members
+  if i < i1
+  then
+    let e ← Slice.index_usize members i
+    let i2 ← eval.weaker level1 e.level
+    let queues1 ← eval.relax excluded e.node i2 queues
+    let i3 ← i + 1#usize
+    ok (cont (queues1, i3))
+  else ok (done queues)
+
+/-- [keyline_kernel::eval::step_into_members]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 669:4-677:5 -/
+@[rust_loop]
+def eval.step_into_members_loop
+  (members : Slice eval.Entry) (level1 : Std.U8) (excluded : Slice Bool)
+  (queues : Slice (alloc.vec.Vec eval.Node)) (i : Std.Usize) :
+  Result (Slice (alloc.vec.Vec eval.Node))
+  := do
+  loop
+    (fun (queues1, i1) => eval.step_into_members_loop.body members level1
+      excluded queues1 i1)
+    (queues, i)
+
+/-- [keyline_kernel::eval::step_into_members]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 667:0-678:1 -/
+@[reducible]
+def eval.step_into_members
+  (members : Slice eval.Entry) (level1 : Std.U8) (excluded : Slice Bool)
+  (queues : Slice (alloc.vec.Vec eval.Node)) :
+  Result (Slice (alloc.vec.Vec eval.Node))
+  := do
+  eval.step_into_members_loop members level1 excluded queues 0#usize
+
+/-- [keyline_kernel::eval::first_from]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 692:4-699:5
+    Visibility: public -/
+@[rust_loop_body]
+def eval.first_from_loop.body
+  (g : eval.Graph) (about : Slice eval.EdgeId) (issuer : eval.Node)
+  (lo : Std.Usize) (hi : Std.Usize) :
+  Result (ControlFlow (eval.Node × Std.Usize × Std.Usize) Std.Usize)
+  := do
+  if lo < hi
+  then
+    let i ← hi - lo
+    let i1 ← i / 2#usize
+    let mid ← lo + i1
+    let ei ← Slice.index_usize about mid
+    let e ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.Edge)
+        g.edges ei
+    let i2 := e.issuer
+    if i2 < issuer
+    then let lo1 ← mid + 1#usize
+         ok (cont (issuer, lo1, hi))
+    else ok (cont (issuer, lo, mid))
+  else ok (done lo)
+
+/-- [keyline_kernel::eval::first_from]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 692:4-699:5
+    Visibility: public -/
+@[rust_loop]
+def eval.first_from_loop
+  (g : eval.Graph) (about : Slice eval.EdgeId) (issuer : eval.Node)
+  (lo : Std.Usize) (hi : Std.Usize) :
+  Result Std.Usize
+  := do
+  loop
+    (fun (issuer1, lo1, hi1) => eval.first_from_loop.body g about issuer1 lo1
+      hi1)
+    (issuer, lo, hi)
+
+/-- [keyline_kernel::eval::first_from]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 689:0-701:1
+    Visibility: public -/
+def eval.first_from
+  (g : eval.Graph) (about : Slice eval.EdgeId) (issuer : eval.Node) :
+  Result Std.Usize
+  := do
+  let hi := Slice.len about
+  eval.first_from_loop g about issuer 0#usize hi
+
+/-- [keyline_kernel::eval::step_along_edges]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 654:4-663:5 -/
+@[rust_loop_body]
+def eval.step_along_edges_loop.body
+  (v : alloc.vec.Vec eval.Edge) (node : eval.Node) (level1 : Std.U8)
+  (excluded : Slice Bool) (caps : Slice Std.U8)
+  (about : alloc.vec.Vec eval.EdgeId)
+  (queues : Slice (alloc.vec.Vec eval.Node)) (i : Std.Usize) :
+  Result (ControlFlow ((Slice (alloc.vec.Vec eval.Node)) × Std.Usize) (Slice
+    (alloc.vec.Vec eval.Node)))
+  := do
+  let i1 := alloc.vec.Vec.len about
+  if i < i1
+  then
+    let ei ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.EdgeId)
+        about i
+    let e ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.Edge) v
+        ei
+    let b ← eval.Node.Insts.CoreCmpPartialEqNode.eq e.issuer node
+    if b
+    then
+      let e1 ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.Edge) v
+          ei
+      let i2 ← Slice.index_usize caps ei
+      let i3 ← eval.weaker level1 i2
+      let queues1 ← eval.relax excluded e1.audience i3 queues
+      let i4 ← i + 1#usize
+      ok (cont (queues1, i4))
+    else ok (done queues)
+  else ok (done queues)
+
+/-- [keyline_kernel::eval::step_along_edges]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 654:4-663:5 -/
+@[rust_loop]
+def eval.step_along_edges_loop
+  (v : alloc.vec.Vec eval.Edge) (node : eval.Node) (level1 : Std.U8)
+  (excluded : Slice Bool) (caps : Slice Std.U8)
+  (queues : Slice (alloc.vec.Vec eval.Node))
+  (about : alloc.vec.Vec eval.EdgeId) (i : Std.Usize) :
+  Result (Slice (alloc.vec.Vec eval.Node))
+  := do
+  loop
+    (fun (queues1, i1) => eval.step_along_edges_loop.body v node level1
+      excluded caps about queues1 i1)
+    (queues, i)
+
+/-- [keyline_kernel::eval::step_along_edges]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 643:0-664:1 -/
+def eval.step_along_edges
+  (g : eval.Graph) (root : eval.Node) (node : eval.Node) (level1 : Std.U8)
+  (excluded : Slice Bool) (caps : Slice Std.U8)
+  (queues : Slice (alloc.vec.Vec eval.Node)) :
+  Result (Slice (alloc.vec.Vec eval.Node))
+  := do
+  let about ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (alloc.vec.Vec
+      eval.EdgeId)) g.about root
+  let s := alloc.vec.Vec.deref about
+  let i ← eval.first_from g s node
+  eval.step_along_edges_loop g.edges node level1 excluded caps queues about i
+
+/-- [keyline_kernel::eval::widest]: loop body 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 625:8-635:9 -/
+@[rust_loop_body]
+def eval.widest_loop0_loop0.body
+  (v : alloc.vec.Vec eval.Edge)
+  (v1 : alloc.vec.Vec (alloc.vec.Vec eval.EdgeId)) (root : eval.Node)
+  (excluded : Slice Bool) (caps : Slice Std.U8)
+  (rows : Slice (alloc.vec.Vec eval.Entry)) (level1 : Std.U8)
+  (best : alloc.vec.Vec Std.U8)
+  (queues : alloc.vec.Vec (alloc.vec.Vec eval.Node)) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec (alloc.vec.Vec
+    eval.Node)) × Std.Usize) ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec
+    (alloc.vec.Vec eval.Node))))
+  := do
+  let i1 ← lift (UScalar.cast .Usize level1)
+  let v2 ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (alloc.vec.Vec
+      eval.Node)) queues i1
+  let i2 := alloc.vec.Vec.len v2
+  if i < i2
+  then
+    let i3 ← lift (UScalar.cast .Usize level1)
+    let v3 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (alloc.vec.Vec
+        eval.Node)) queues i3
+    let node ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.Node) v3
+        i
+    let i4 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U8) best
+        node
+    let (best1, queues1) ←
+      if i4 = eval.NONE
+      then
+        do
+        let (_, index_mut_back) ←
+          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+            Std.U8) best node
+        let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut queues)
+        let s1 ←
+          eval.step_along_edges { edges := v, about := v1 } root node level1
+            excluded caps s
+        let b ←
+          core.cmp.PartialEq.ne.trait_default
+            eval.Node.Insts.CoreCmpPartialEqNode node root
+        if b
+        then
+          let v4 ← Slice.index_usize rows node
+          let s2 := alloc.vec.Vec.deref v4
+          let queues2 := deref_mut_back s1
+          let (s3, deref_mut_back1) ← lift (alloc.vec.Vec.deref_mut queues2)
+          let s4 ← eval.step_into_members s2 level1 excluded s3
+          let queues3 := deref_mut_back1 s4
+          let best2 := index_mut_back level1
+          ok (best2, queues3)
+        else
+          let queues2 := deref_mut_back s1
+          let best2 := index_mut_back level1
+          ok (best2, queues2)
+      else ok (best, queues)
+    let i5 ← i + 1#usize
+    ok (cont (best1, queues1, i5))
+  else ok (done (best, queues))
+
+/-- [keyline_kernel::eval::widest]: loop 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 625:8-635:9 -/
+@[rust_loop]
+def eval.widest_loop0_loop0
+  (v : alloc.vec.Vec eval.Edge)
+  (v1 : alloc.vec.Vec (alloc.vec.Vec eval.EdgeId)) (root : eval.Node)
+  (excluded : Slice Bool) (caps : Slice Std.U8)
+  (rows : Slice (alloc.vec.Vec eval.Entry)) (best : alloc.vec.Vec Std.U8)
+  (queues : alloc.vec.Vec (alloc.vec.Vec eval.Node)) (level1 : Std.U8)
+  (i : Std.Usize) :
+  Result ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec (alloc.vec.Vec eval.Node)))
+  := do
+  loop
+    (fun (best1, queues1, i1) => eval.widest_loop0_loop0.body v v1 root
+      excluded caps rows level1 best1 queues1 i1)
+    (best, queues, i)
+
+/-- [keyline_kernel::eval::widest]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 623:4-637:5 -/
+@[rust_loop_body]
+def eval.widest_loop0.body
+  (v : alloc.vec.Vec eval.Edge)
+  (v1 : alloc.vec.Vec (alloc.vec.Vec eval.EdgeId)) (root : eval.Node)
+  (excluded : Slice Bool) (caps : Slice Std.U8)
+  (rows : Slice (alloc.vec.Vec eval.Entry)) (best : alloc.vec.Vec Std.U8)
+  (queues : alloc.vec.Vec (alloc.vec.Vec eval.Node)) (level1 : Std.U8) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec (alloc.vec.Vec
+    eval.Node)) × Std.U8) (alloc.vec.Vec Std.U8))
+  := do
+  if level1 > eval.NONE
+  then
+    let (best1, queues1) ←
+      eval.widest_loop0_loop0 v v1 root excluded caps rows best queues level1
+        0#usize
+    let level2 ← level1 - 1#u8
+    ok (cont (best1, queues1, level2))
+  else ok (done best)
+
+/-- [keyline_kernel::eval::widest]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 623:4-637:5 -/
+@[rust_loop]
+def eval.widest_loop0
+  (v : alloc.vec.Vec eval.Edge)
+  (v1 : alloc.vec.Vec (alloc.vec.Vec eval.EdgeId)) (root : eval.Node)
+  (excluded : Slice Bool) (caps : Slice Std.U8)
+  (rows : Slice (alloc.vec.Vec eval.Entry)) (best : alloc.vec.Vec Std.U8)
+  (queues : alloc.vec.Vec (alloc.vec.Vec eval.Node)) (level1 : Std.U8) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (best1, queues1, level2) => eval.widest_loop0.body v v1 root excluded
+      caps rows best1 queues1 level2)
+    (best, queues, level1)
+
+/-- [keyline_kernel::eval::widest]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 611:0-639:1 -/
+def eval.widest
+  (g : eval.Graph) (root : eval.Node) (excluded : Slice Bool)
+  (caps : Slice Std.U8) (rows : Slice (alloc.vec.Vec eval.Entry)) :
+  Result (alloc.vec.Vec eval.Entry)
+  := do
+  let i := alloc.vec.Vec.len g.about
+  let best ← alloc.vec.from_elem_global core.clone.CloneU8 eval.NONE i
+  let i1 ← lift (UScalar.cast .Usize eval.ADMIN)
+  let i2 ← i1 + 1#usize
+  let queues ← eval.no_lists i2
+  let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut queues)
+  let s1 ← eval.relax excluded root eval.ADMIN s
+  let queues1 := deref_mut_back s1
+  let best1 ←
+    eval.widest_loop0 g.edges g.about root excluded caps rows best queues1
+      eval.ADMIN
+  let s2 := alloc.vec.Vec.deref best1
+  eval.to_row s2
+
+/-- [keyline_kernel::eval::enqueue]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 594:0-599:1 -/
+def eval.enqueue
+  (node : eval.Node) (queued : Slice Bool) (order : alloc.vec.Vec eval.Node) :
+  Result ((Slice Bool) × (alloc.vec.Vec eval.Node))
+  := do
+  let b ← Slice.index_usize queued node
+  if b
+  then ok (queued, order)
+  else
+    let queued1 ← Slice.update queued node true
+    let order1 ← alloc.vec.Vec.push order node
+    ok (queued1, order1)
+
+/-- [keyline_kernel::eval::discover]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 585:4-591:5 -/
+@[rust_loop_body]
+def eval.discover_loop.body
+  (g : eval.Graph) (row : Slice eval.Entry) (queued : Slice Bool)
+  (order : alloc.vec.Vec eval.Node) (i : Std.Usize) :
+  Result (ControlFlow ((Slice Bool) × (alloc.vec.Vec eval.Node) × Std.Usize)
+    ((Slice Bool) × (alloc.vec.Vec eval.Node)))
+  := do
+  let i1 := Slice.len row
+  if i < i1
+  then
+    let e ← Slice.index_usize row i
+    let i2 := e.node
+    let v ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (alloc.vec.Vec
+        eval.EdgeId)) g.about i2
+    let b ← alloc.vec.Vec.is_empty v
+    let (queued1, order1) ←
+      if b
+      then ok (queued, order)
+      else eval.enqueue e.node queued order
+    let i3 ← i + 1#usize
+    ok (cont (queued1, order1, i3))
+  else ok (done (queued, order))
+
+/-- [keyline_kernel::eval::discover]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 585:4-591:5 -/
+@[rust_loop]
+def eval.discover_loop
+  (g : eval.Graph) (row : Slice eval.Entry) (queued : Slice Bool)
+  (order : alloc.vec.Vec eval.Node) (i : Std.Usize) :
+  Result ((Slice Bool) × (alloc.vec.Vec eval.Node))
+  := do
+  loop
+    (fun (queued1, order1, i1) => eval.discover_loop.body g row queued1 order1
+      i1)
+    (queued, order, i)
+
+/-- [keyline_kernel::eval::discover]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 583:0-592:1 -/
+@[reducible]
+def eval.discover
+  (g : eval.Graph) (row : Slice eval.Entry) (queued : Slice Bool)
+  (order : alloc.vec.Vec eval.Node) :
+  Result ((Slice Bool) × (alloc.vec.Vec eval.Node))
+  := do
+  eval.discover_loop g row queued order 0#usize
+
+/-- [keyline_kernel::eval::search]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 558:4-561:5 -/
+@[rust_loop_body]
+def eval.search_loop0.body
+  (roots : Slice eval.Node) (queued : alloc.vec.Vec Bool)
+  (order : alloc.vec.Vec eval.Node) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Bool) × (alloc.vec.Vec eval.Node) ×
+    Std.Usize) ((alloc.vec.Vec Bool) × (alloc.vec.Vec eval.Node)))
+  := do
+  let i1 := Slice.len roots
+  if i < i1
+  then
+    let n ← Slice.index_usize roots i
+    let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut queued)
+    let (s1, order1) ← eval.enqueue n s order
+    let i2 ← i + 1#usize
+    let queued1 := deref_mut_back s1
+    ok (cont (queued1, order1, i2))
+  else ok (done (queued, order))
+
+/-- [keyline_kernel::eval::search]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 558:4-561:5 -/
+@[rust_loop]
+def eval.search_loop0
+  (roots : Slice eval.Node) (queued : alloc.vec.Vec Bool)
+  (order : alloc.vec.Vec eval.Node) (i : Std.Usize) :
+  Result ((alloc.vec.Vec Bool) × (alloc.vec.Vec eval.Node))
+  := do
+  loop
+    (fun (queued1, order1, i1) => eval.search_loop0.body roots queued1 order1
+      i1)
+    (queued, order, i)
+
+/-- [keyline_kernel::eval::search]: loop body 2:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 565:8-574:9 -/
+@[rust_loop_body]
+def eval.search_loop1_loop0.body
+  (v : alloc.vec.Vec eval.Edge)
+  (v1 : alloc.vec.Vec (alloc.vec.Vec eval.EdgeId)) (excluded : Slice Bool)
+  (caps : Slice Std.U8) (rows : alloc.vec.Vec (alloc.vec.Vec eval.Entry))
+  (queued : alloc.vec.Vec Bool) (order : alloc.vec.Vec eval.Node)
+  (changed : Bool) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (alloc.vec.Vec eval.Entry)) ×
+    (alloc.vec.Vec Bool) × (alloc.vec.Vec eval.Node) × Bool × Std.Usize)
+    ((alloc.vec.Vec (alloc.vec.Vec eval.Entry)) × (alloc.vec.Vec Bool) ×
+    (alloc.vec.Vec eval.Node) × Bool × Std.Usize))
+  := do
+  let i1 := alloc.vec.Vec.len order
+  if i < i1
+  then
+    let root ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.Node)
+        order i
+    let s := alloc.vec.Vec.deref rows
+    let row ← eval.widest { edges := v, about := v1 } root excluded caps s
+    let s1 := alloc.vec.Vec.deref row
+    let v2 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (alloc.vec.Vec
+        eval.Entry)) rows root
+    let s2 := alloc.vec.Vec.deref v2
+    let b ← eval.same_row s1 s2
+    let (rows1, queued1, order1, changed1) ←
+      if b
+      then ok (rows, queued, order, changed)
+      else
+        do
+        let s3 := alloc.vec.Vec.deref row
+        let (s4, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut queued)
+        let (s5, order2) ←
+          eval.discover { edges := v, about := v1 } s3 s4 order
+        let (_, index_mut_back) ←
+          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+            (alloc.vec.Vec eval.Entry)) rows root
+        let rows2 := index_mut_back row
+        let queued2 := deref_mut_back s5
+        ok (rows2, queued2, order2, true)
+    let i2 ← i + 1#usize
+    ok (cont (rows1, queued1, order1, changed1, i2))
+  else ok (done (rows, queued, order, changed, i))
+
+/-- [keyline_kernel::eval::search]: loop 2:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 565:8-574:9 -/
+@[rust_loop]
+def eval.search_loop1_loop0
+  (v : alloc.vec.Vec eval.Edge)
+  (v1 : alloc.vec.Vec (alloc.vec.Vec eval.EdgeId)) (excluded : Slice Bool)
+  (caps : Slice Std.U8) (rows : alloc.vec.Vec (alloc.vec.Vec eval.Entry))
+  (queued : alloc.vec.Vec Bool) (order : alloc.vec.Vec eval.Node)
+  (changed : Bool) (i : Std.Usize) :
+  Result ((alloc.vec.Vec (alloc.vec.Vec eval.Entry)) × (alloc.vec.Vec Bool) ×
+    (alloc.vec.Vec eval.Node) × Bool × Std.Usize)
+  := do
+  loop
+    (fun (rows1, queued1, order1, changed1, i1) => eval.search_loop1_loop0.body
+      v v1 excluded caps rows1 queued1 order1 changed1 i1)
+    (rows, queued, order, changed, i)
+
+/-- [keyline_kernel::eval::search]: loop body 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 562:4-578:5 -/
+@[rust_loop_body]
+def eval.search_loop1.body
+  (v : alloc.vec.Vec eval.Edge)
+  (v1 : alloc.vec.Vec (alloc.vec.Vec eval.EdgeId)) (excluded : Slice Bool)
+  (caps : Slice Std.U8) (rows : alloc.vec.Vec (alloc.vec.Vec eval.Entry))
+  (queued : alloc.vec.Vec Bool) (order : alloc.vec.Vec eval.Node) :
+  Result (ControlFlow ((alloc.vec.Vec (alloc.vec.Vec eval.Entry)) ×
+    (alloc.vec.Vec Bool) × (alloc.vec.Vec eval.Node)) (alloc.vec.Vec
+    (alloc.vec.Vec eval.Entry)))
+  := do
+  let (rows1, queued1, order1, changed, _) ←
+    eval.search_loop1_loop0 v v1 excluded caps rows queued order false 0#usize
+  if changed
+  then ok (cont (rows1, queued1, order1))
+  else ok (done rows1)
+
+/-- [keyline_kernel::eval::search]: loop 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 562:4-578:5 -/
+@[rust_loop]
+def eval.search_loop1
+  (v : alloc.vec.Vec eval.Edge)
+  (v1 : alloc.vec.Vec (alloc.vec.Vec eval.EdgeId)) (excluded : Slice Bool)
+  (caps : Slice Std.U8) (rows : alloc.vec.Vec (alloc.vec.Vec eval.Entry))
+  (queued : alloc.vec.Vec Bool) (order : alloc.vec.Vec eval.Node) :
+  Result (alloc.vec.Vec (alloc.vec.Vec eval.Entry))
+  := do
+  loop
+    (fun (rows1, queued1, order1) => eval.search_loop1.body v v1 excluded caps
+      rows1 queued1 order1)
+    (rows, queued, order)
+
+/-- [keyline_kernel::eval::search]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 552:0-579:1 -/
+def eval.search
+  (g : eval.Graph) (roots : Slice eval.Node) (excluded : Slice Bool)
+  (caps : Slice Std.U8) :
+  Result (alloc.vec.Vec (alloc.vec.Vec eval.Entry))
+  := do
+  let n := alloc.vec.Vec.len g.about
+  let rows ← eval.no_rows n
+  let queued ← alloc.vec.from_elem_global core.clone.CloneBool false n
+  let (queued1, order) ←
+    eval.search_loop0 roots queued (alloc.vec.Vec.new eval.Node) 0#usize
+  eval.search_loop1 g.edges g.about excluded caps rows queued1 order
+
+/-- [keyline_kernel::eval::raise]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 535:0-541:1 -/
+def eval.raise (cap : Std.U8) (level1 : Std.U8) : Result (Bool × Std.U8) := do
+  if level1 > cap
+  then ok (level1 > cap, level1)
+  else ok (level1 > cap, cap)
+
+/-- [keyline_kernel::eval::level_in]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 194:4-201:5
+    Visibility: public -/
+@[rust_loop_body]
+def eval.level_in_loop.body
+  (row : Slice eval.Entry) (node : eval.Node) (lo : Std.Usize) (hi : Std.Usize)
+  :
+  Result (ControlFlow (eval.Node × Std.Usize × Std.Usize) (eval.Node ×
+    Std.Usize))
+  := do
+  if lo < hi
+  then
+    let i ← hi - lo
+    let i1 ← i / 2#usize
+    let mid ← lo + i1
+    let e ← Slice.index_usize row mid
+    let i2 := e.node
+    if i2 < node
+    then let lo1 ← mid + 1#usize
+         ok (cont (node, lo1, hi))
+    else ok (cont (node, lo, mid))
+  else ok (done (node, lo))
+
+/-- [keyline_kernel::eval::level_in]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 194:4-201:5
+    Visibility: public -/
+@[rust_loop]
+def eval.level_in_loop
+  (row : Slice eval.Entry) (node : eval.Node) (lo : Std.Usize) (hi : Std.Usize)
+  :
+  Result (eval.Node × Std.Usize)
+  := do
+  loop
+    (fun (node1, lo1, hi1) => eval.level_in_loop.body row node1 lo1 hi1)
+    (node, lo, hi)
+
+/-- [keyline_kernel::eval::level_in]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 191:0-207:1
+    Visibility: public -/
+def eval.level_in
+  (row : Slice eval.Entry) (node : eval.Node) : Result Std.U8 := do
+  let hi := Slice.len row
+  let (node1, lo) ← eval.level_in_loop row node 0#usize hi
+  let i := Slice.len row
+  if lo < i
+  then
+    let e ← Slice.index_usize row lo
+    let b ← eval.Node.Insts.CoreCmpPartialEqNode.eq e.node node1
+    if b
+    then ok e.level
+    else ok eval.NONE
+  else ok eval.NONE
+
+/-- [keyline_kernel::eval::issuer_level]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 436:0-439:1 -/
+def eval.issuer_level
+  (g : eval.Graph) (rows : Slice (alloc.vec.Vec eval.Entry)) (h : eval.EdgeId)
+  :
+  Result Std.U8
+  := do
+  let edge ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.Edge)
+      g.edges h
+  let i := edge.subject
+  let v ← Slice.index_usize rows i
+  let s := alloc.vec.Vec.deref v
+  eval.level_in s edge.issuer
+
+/-- [keyline_kernel::eval::raise_caps]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 511:4-518:5 -/
+@[rust_loop_body]
+def eval.raise_caps_loop0.body
+  (ctx : eval.Context) (caps : Slice Std.U8) (g : eval.Graph)
+  (live : alloc.vec.Vec eval.EdgeId) (roots : alloc.vec.Vec eval.Node)
+  (i : Std.Usize) :
+  Result (ControlFlow (eval.Graph × (alloc.vec.Vec eval.EdgeId) ×
+    (alloc.vec.Vec eval.Node) × Std.Usize) (eval.Graph × (alloc.vec.Vec Bool)
+    × (alloc.vec.Vec eval.EdgeId) × (alloc.vec.Vec eval.Node)))
+  := do
+  let i1 := alloc.vec.Vec.len ctx.edges
+  if i < i1
+  then
+    let h ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.EdgeId)
+        ctx.edges i
+    let i2 ← Slice.index_usize caps h
+    let (g1, live1, roots1) ←
+      if i2 != eval.NONE
+      then
+        do
+        let live2 ← alloc.vec.Vec.push live h
+        let e ←
+          alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.Edge)
+            g.edges h
+        let roots2 ← alloc.vec.Vec.push roots e.subject
+        ok (g, live2, roots2)
+      else ok (g, live, roots)
+    let i3 ← i + 1#usize
+    ok (cont (g1, live1, roots1, i3))
+  else ok (done (g, ctx.excluded, live, roots))
+
+/-- [keyline_kernel::eval::raise_caps]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 511:4-518:5 -/
+@[rust_loop]
+def eval.raise_caps_loop0
+  (g : eval.Graph) (ctx : eval.Context) (caps : Slice Std.U8)
+  (live : alloc.vec.Vec eval.EdgeId) (roots : alloc.vec.Vec eval.Node)
+  (i : Std.Usize) :
+  Result (eval.Graph × (alloc.vec.Vec Bool) × (alloc.vec.Vec eval.EdgeId) ×
+    (alloc.vec.Vec eval.Node))
+  := do
+  loop
+    (fun (g1, live1, roots1, i1) => eval.raise_caps_loop0.body ctx caps g1
+      live1 roots1 i1)
+    (g, live, roots, i)
+
+/-- [keyline_kernel::eval::raise_caps]: loop body 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 525:4-530:5 -/
+@[rust_loop_body]
+def eval.raise_caps_loop1.body
+  (g : eval.Graph) (live : alloc.vec.Vec eval.EdgeId)
+  (rows : alloc.vec.Vec (alloc.vec.Vec eval.Entry)) (next : Slice Std.U8)
+  (raised : Bool) (i : Std.Usize) :
+  Result (ControlFlow ((Slice Std.U8) × Bool × Std.Usize) (Bool × (Slice
+    Std.U8)))
+  := do
+  let i1 := alloc.vec.Vec.len live
+  if i < i1
+  then
+    let h ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.EdgeId)
+        live i
+    let e ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.Edge)
+        g.edges h
+    let s := alloc.vec.Vec.deref rows
+    let i2 ← eval.issuer_level g s h
+    let level1 ← eval.weaker e.power i2
+    let (i3, index_mut_back) ← Slice.index_mut_usize next h
+    let (b, i4) ← eval.raise i3 level1
+    let raised1 ← if b
+                    then ok true
+                    else ok raised
+    let i5 ← i + 1#usize
+    let s1 := index_mut_back i4
+    ok (cont (s1, raised1, i5))
+  else ok (done (raised, next))
+
+/-- [keyline_kernel::eval::raise_caps]: loop 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 525:4-530:5 -/
+@[rust_loop]
+def eval.raise_caps_loop1
+  (g : eval.Graph) (next : Slice Std.U8) (live : alloc.vec.Vec eval.EdgeId)
+  (rows : alloc.vec.Vec (alloc.vec.Vec eval.Entry)) (raised : Bool)
+  (i : Std.Usize) :
+  Result (Bool × (Slice Std.U8))
+  := do
+  loop
+    (fun (next1, raised1, i1) => eval.raise_caps_loop1.body g live rows next1
+      raised1 i1)
+    (next, raised, i)
+
+/-- [keyline_kernel::eval::raise_caps]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 507:0-532:1 -/
+def eval.raise_caps
+  (g : eval.Graph) (ctx : eval.Context) (caps : Slice Std.U8)
+  (next : Slice Std.U8) :
+  Result (Bool × (Slice Std.U8))
+  := do
+  let (g1, v, live, roots) ←
+    eval.raise_caps_loop0 g ctx caps (alloc.vec.Vec.new eval.EdgeId)
+      (alloc.vec.Vec.new eval.Node) 0#usize
+  let b ← alloc.vec.Vec.is_empty live
+  if b
+  then ok (false, next)
+  else
+    let s := alloc.vec.Vec.deref roots
+    let s1 := alloc.vec.Vec.deref v
+    let rows ← eval.search g1 s s1 caps
+    eval.raise_caps_loop1 g1 next live rows false 0#usize
+
+/-- [keyline_kernel::eval::lower_caps]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 500:4-503:5 -/
+@[rust_loop_body]
+def eval.lower_caps_loop.body
+  (edges : Slice eval.EdgeId) (caps : Slice Std.U8) (i : Std.Usize) :
+  Result (ControlFlow ((Slice Std.U8) × Std.Usize) (Slice Std.U8))
+  := do
+  let i1 := Slice.len edges
+  if i < i1
+  then
+    let ei ← Slice.index_usize edges i
+    let i2 ← Slice.index_usize caps ei
+    let i3 ← eval.weaker i2 eval.RELAY
+    let s ← Slice.update caps ei i3
+    let i4 ← i + 1#usize
+    ok (cont (s, i4))
+  else ok (done caps)
+
+/-- [keyline_kernel::eval::lower_caps]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 500:4-503:5 -/
+@[rust_loop]
+def eval.lower_caps_loop
+  (edges : Slice eval.EdgeId) (caps : Slice Std.U8) (i : Std.Usize) :
+  Result (Slice Std.U8)
+  := do
+  loop
+    (fun (caps1, i1) => eval.lower_caps_loop.body edges caps1 i1)
+    (caps, i)
+
+/-- [keyline_kernel::eval::lower_caps]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 498:0-504:1 -/
+@[reducible]
+def eval.lower_caps
+  (edges : Slice eval.EdgeId) (caps : Slice Std.U8) :
+  Result (Slice Std.U8)
+  := do
+  eval.lower_caps_loop edges caps 0#usize
+
+/-- [keyline_kernel::eval::live_caps]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 478:4-481:5 -/
+@[rust_loop_body]
+def eval.live_caps_loop0.body
+  (contexts : Slice eval.Context) (caps : alloc.vec.Vec Std.U8) (c : Std.Usize)
+  :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.Usize) (alloc.vec.Vec
+    Std.U8))
+  := do
+  let i := Slice.len contexts
+  if c < i
+  then
+    let c1 ← Slice.index_usize contexts c
+    let s := alloc.vec.Vec.deref c1.edges
+    let (s1, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut caps)
+    let s2 ← eval.lower_caps s s1
+    let c2 ← c + 1#usize
+    let caps1 := deref_mut_back s2
+    ok (cont (caps1, c2))
+  else ok (done caps)
+
+/-- [keyline_kernel::eval::live_caps]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 478:4-481:5 -/
+@[rust_loop]
+def eval.live_caps_loop0
+  (contexts : Slice eval.Context) (caps : alloc.vec.Vec Std.U8) (c : Std.Usize)
+  :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (caps1, c1) => eval.live_caps_loop0.body contexts caps1 c1)
+    (caps, c)
+
+/-- [keyline_kernel::eval::live_caps]: loop body 2:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 486:8-489:9 -/
+@[rust_loop_body]
+def eval.live_caps_loop1_loop0.body
+  (g : eval.Graph) (contexts : Slice eval.Context)
+  (caps : alloc.vec.Vec Std.U8) (next : alloc.vec.Vec Std.U8) (changed : Bool)
+  (c : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Bool × Std.Usize)
+    ((alloc.vec.Vec Std.U8) × Bool × Std.Usize))
+  := do
+  let i := Slice.len contexts
+  if c < i
+  then
+    let c1 ← Slice.index_usize contexts c
+    let s := alloc.vec.Vec.deref caps
+    let (s1, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut next)
+    let (b, s2) ← eval.raise_caps g c1 s s1
+    let (next1, changed1) ←
+      if b
+      then let next2 := deref_mut_back s2
+           ok (next2, true)
+      else let next2 := deref_mut_back s2
+           ok (next2, changed)
+    let c2 ← c + 1#usize
+    ok (cont (next1, changed1, c2))
+  else ok (done (next, changed, c))
+
+/-- [keyline_kernel::eval::live_caps]: loop 2:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 486:8-489:9 -/
+@[rust_loop]
+def eval.live_caps_loop1_loop0
+  (g : eval.Graph) (contexts : Slice eval.Context)
+  (caps : alloc.vec.Vec Std.U8) (next : alloc.vec.Vec Std.U8) (changed : Bool)
+  (c : Std.Usize) :
+  Result ((alloc.vec.Vec Std.U8) × Bool × Std.Usize)
+  := do
+  loop
+    (fun (next1, changed1, c1) => eval.live_caps_loop1_loop0.body g contexts
+      caps next1 changed1 c1)
+    (next, changed, c)
+
+/-- [keyline_kernel::eval::live_caps]: loop body 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 482:4-494:5 -/
+@[rust_loop_body]
+def eval.live_caps_loop1.body
+  (g : eval.Graph) (contexts : Slice eval.Context)
+  (caps : alloc.vec.Vec Std.U8) :
+  Result (ControlFlow (alloc.vec.Vec Std.U8) (alloc.vec.Vec Std.U8))
+  := do
+  let next ← alloc.vec.CloneVec.clone core.clone.CloneU8 caps
+  let (next1, changed, _) ←
+    eval.live_caps_loop1_loop0 g contexts caps next false 0#usize
+  if changed
+  then ok (cont next1)
+  else ok (done caps)
+
+/-- [keyline_kernel::eval::live_caps]: loop 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 482:4-494:5 -/
+@[rust_loop]
+def eval.live_caps_loop1
+  (g : eval.Graph) (contexts : Slice eval.Context)
+  (caps : alloc.vec.Vec Std.U8) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun caps1 => eval.live_caps_loop1.body g contexts caps1)
+    caps
+
+/-- [keyline_kernel::eval::live_caps]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 475:0-495:1 -/
+def eval.live_caps
+  (g : eval.Graph) (contexts : Slice eval.Context)
+  (live : alloc.vec.Vec Std.U8) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  let caps ← eval.live_caps_loop0 contexts live 0#usize
+  eval.live_caps_loop1 g contexts caps
+
+/-- [keyline_kernel::eval::grounded]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 456:4-460:5 -/
+@[rust_loop_body]
+def eval.grounded_loop.body
+  (g : eval.Graph) (usable : Slice Std.U8)
+  (rows : Slice (alloc.vec.Vec eval.Entry)) (out : alloc.vec.Vec Std.U8)
+  (h : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.Usize) (alloc.vec.Vec
+    Std.U8))
+  := do
+  let i := alloc.vec.Vec.len g.edges
+  if h < i
+  then
+    let i1 ← eval.issuer_level g rows h
+    if i1 != eval.NONE
+    then
+      let i2 ← Slice.index_usize usable h
+      let out1 ← alloc.vec.Vec.push out i2
+      let h1 ← h + 1#usize
+      ok (cont (out1, h1))
+    else
+      let out1 ← alloc.vec.Vec.push out eval.NONE
+      let h1 ← h + 1#usize
+      ok (cont (out1, h1))
+  else ok (done out)
+
+/-- [keyline_kernel::eval::grounded]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 456:4-460:5 -/
+@[rust_loop]
+def eval.grounded_loop
+  (g : eval.Graph) (usable : Slice Std.U8)
+  (rows : Slice (alloc.vec.Vec eval.Entry)) (out : alloc.vec.Vec Std.U8)
+  (h : Std.Usize) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (out1, h1) => eval.grounded_loop.body g usable rows out1 h1)
+    (out, h)
+
+/-- [keyline_kernel::eval::grounded]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 453:0-462:1 -/
+@[reducible]
+def eval.grounded
+  (g : eval.Graph) (usable : Slice Std.U8)
+  (rows : Slice (alloc.vec.Vec eval.Entry)) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  eval.grounded_loop g usable rows (alloc.vec.Vec.new Std.U8) 0#usize
+
+/-- [keyline_kernel::eval::uncovered]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 445:4-448:5 -/
+@[rust_loop_body]
+def eval.uncovered_loop.body
+  (g : eval.Graph) (covered : Slice Bool) (out : alloc.vec.Vec Std.U8)
+  (h : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.Usize) (alloc.vec.Vec
+    Std.U8))
+  := do
+  let i := alloc.vec.Vec.len g.edges
+  if h < i
+  then
+    let b ← Slice.index_usize covered h
+    if b
+    then
+      let out1 ← alloc.vec.Vec.push out eval.NONE
+      let h1 ← h + 1#usize
+      ok (cont (out1, h1))
+    else
+      let e ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.Edge)
+          g.edges h
+      let out1 ← alloc.vec.Vec.push out e.power
+      let h1 ← h + 1#usize
+      ok (cont (out1, h1))
+  else ok (done out)
+
+/-- [keyline_kernel::eval::uncovered]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 445:4-448:5 -/
+@[rust_loop]
+def eval.uncovered_loop
+  (g : eval.Graph) (covered : Slice Bool) (out : alloc.vec.Vec Std.U8)
+  (h : Std.Usize) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (out1, h1) => eval.uncovered_loop.body g covered out1 h1)
+    (out, h)
+
+/-- [keyline_kernel::eval::uncovered]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 442:0-450:1 -/
+@[reducible]
+def eval.uncovered
+  (g : eval.Graph) (covered : Slice Bool) : Result (alloc.vec.Vec Std.U8) := do
+  eval.uncovered_loop g covered (alloc.vec.Vec.new Std.U8) 0#usize
+
+/-- [keyline_kernel::eval::find_live]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 413:4-420:5 -/
+@[rust_loop_body]
+def eval.find_live_loop0.body
+  (ctx : eval.Context) (usable : Slice Std.U8)
+  (base : Slice (alloc.vec.Vec eval.Entry)) (g : eval.Graph)
+  (candidates : alloc.vec.Vec eval.EdgeId) (roots : alloc.vec.Vec eval.Node)
+  (i : Std.Usize) :
+  Result (ControlFlow (eval.Graph × (alloc.vec.Vec eval.EdgeId) ×
+    (alloc.vec.Vec eval.Node) × Std.Usize) (eval.Graph × (alloc.vec.Vec Bool)
+    × (alloc.vec.Vec eval.EdgeId) × (alloc.vec.Vec eval.Node)))
+  := do
+  let i1 := alloc.vec.Vec.len ctx.edges
+  if i < i1
+  then
+    let h ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.EdgeId)
+        ctx.edges i
+    let i2 ← Slice.index_usize usable h
+    let (g1, candidates1, roots1) ←
+      if i2 = eval.NONE
+      then
+        do
+        let i3 ← eval.issuer_level g base h
+        if i3 != eval.NONE
+        then
+          let candidates2 ← alloc.vec.Vec.push candidates h
+          let e ←
+            alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+              eval.Edge) g.edges h
+          let roots2 ← alloc.vec.Vec.push roots e.subject
+          ok (g, candidates2, roots2)
+        else ok (g, candidates, roots)
+      else ok (g, candidates, roots)
+    let i3 ← i + 1#usize
+    ok (cont (g1, candidates1, roots1, i3))
+  else ok (done (g, ctx.excluded, candidates, roots))
+
+/-- [keyline_kernel::eval::find_live]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 413:4-420:5 -/
+@[rust_loop]
+def eval.find_live_loop0
+  (g : eval.Graph) (ctx : eval.Context) (usable : Slice Std.U8)
+  (base : Slice (alloc.vec.Vec eval.Entry))
+  (candidates : alloc.vec.Vec eval.EdgeId) (roots : alloc.vec.Vec eval.Node)
+  (i : Std.Usize) :
+  Result (eval.Graph × (alloc.vec.Vec Bool) × (alloc.vec.Vec eval.EdgeId) ×
+    (alloc.vec.Vec eval.Node))
+  := do
+  loop
+    (fun (g1, candidates1, roots1, i1) => eval.find_live_loop0.body ctx usable
+      base g1 candidates1 roots1 i1)
+    (g, candidates, roots, i)
+
+/-- [keyline_kernel::eval::find_live]: loop body 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 426:4-432:5 -/
+@[rust_loop_body]
+def eval.find_live_loop1.body
+  (g : eval.Graph) (candidates : alloc.vec.Vec eval.EdgeId)
+  (rows : alloc.vec.Vec (alloc.vec.Vec eval.Entry))
+  (found : alloc.vec.Vec eval.EdgeId) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec eval.EdgeId) × Std.Usize) (alloc.vec.Vec
+    eval.EdgeId))
+  := do
+  let i1 := alloc.vec.Vec.len candidates
+  if i < i1
+  then
+    let h ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.EdgeId)
+        candidates i
+    let s := alloc.vec.Vec.deref rows
+    let i2 ← eval.issuer_level g s h
+    let found1 ←
+      if i2 != eval.NONE
+      then alloc.vec.Vec.push found h
+      else ok found
+    let i3 ← i + 1#usize
+    ok (cont (found1, i3))
+  else ok (done found)
+
+/-- [keyline_kernel::eval::find_live]: loop 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 426:4-432:5 -/
+@[rust_loop]
+def eval.find_live_loop1
+  (g : eval.Graph) (found : alloc.vec.Vec eval.EdgeId)
+  (candidates : alloc.vec.Vec eval.EdgeId)
+  (rows : alloc.vec.Vec (alloc.vec.Vec eval.Entry)) (i : Std.Usize) :
+  Result (alloc.vec.Vec eval.EdgeId)
+  := do
+  loop
+    (fun (found1, i1) => eval.find_live_loop1.body g candidates rows found1 i1)
+    (found, i)
+
+/-- [keyline_kernel::eval::find_live]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 403:0-433:1 -/
+def eval.find_live
+  (g : eval.Graph) (ctx : eval.Context) (usable : Slice Std.U8)
+  (base : Slice (alloc.vec.Vec eval.Entry)) (found : alloc.vec.Vec eval.EdgeId)
+  :
+  Result (alloc.vec.Vec eval.EdgeId)
+  := do
+  let (g1, v, candidates, roots) ←
+    eval.find_live_loop0 g ctx usable base (alloc.vec.Vec.new eval.EdgeId)
+      (alloc.vec.Vec.new eval.Node) 0#usize
+  let b ← alloc.vec.Vec.is_empty candidates
+  if b
+  then ok found
+  else
+    let s := alloc.vec.Vec.deref roots
+    let s1 := alloc.vec.Vec.deref v
+    let rows ← eval.search g1 s s1 usable
+    eval.find_live_loop1 g1 found candidates rows 0#usize
+
+/-- [keyline_kernel::eval::subjects]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 181:4-186:5
+    Visibility: public -/
+@[rust_loop_body]
+def eval.subjects_loop.body
+  (g : eval.Graph) (out : alloc.vec.Vec eval.Node) (s : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec eval.Node) × Std.Usize) (alloc.vec.Vec
+    eval.Node))
+  := do
+  let i := alloc.vec.Vec.len g.about
+  if s < i
+  then
+    let v ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (alloc.vec.Vec
+        eval.EdgeId)) g.about s
+    let b ← alloc.vec.Vec.is_empty v
+    let out1 ← if b
+                 then ok out
+                 else alloc.vec.Vec.push out s
+    let s1 ← s + 1#usize
+    ok (cont (out1, s1))
+  else ok (done out)
+
+/-- [keyline_kernel::eval::subjects]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 181:4-186:5
+    Visibility: public -/
+@[rust_loop]
+def eval.subjects_loop
+  (g : eval.Graph) (out : alloc.vec.Vec eval.Node) (s : Std.Usize) :
+  Result (alloc.vec.Vec eval.Node)
+  := do
+  loop
+    (fun (out1, s1) => eval.subjects_loop.body g out1 s1)
+    (out, s)
+
+/-- [keyline_kernel::eval::subjects]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 178:0-188:1
+    Visibility: public -/
+@[reducible]
+def eval.subjects (g : eval.Graph) : Result (alloc.vec.Vec eval.Node) := do
+  eval.subjects_loop g (alloc.vec.Vec.new eval.Node) 0#usize
+
+/-- [keyline_kernel::eval::live_set]: loop body 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 382:8-385:9 -/
+@[rust_loop_body]
+def eval.live_set_loop0_loop0.body
+  (v : alloc.vec.Vec eval.Edge)
+  (v1 : alloc.vec.Vec (alloc.vec.Vec eval.EdgeId))
+  (contexts : Slice eval.Context) (usable : alloc.vec.Vec Std.U8)
+  (base : alloc.vec.Vec (alloc.vec.Vec eval.Entry))
+  (found : alloc.vec.Vec eval.EdgeId) (c : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec eval.EdgeId) × Std.Usize) (alloc.vec.Vec
+    eval.EdgeId))
+  := do
+  let i := Slice.len contexts
+  if c < i
+  then
+    let c1 ← Slice.index_usize contexts c
+    let s := alloc.vec.Vec.deref usable
+    let s1 := alloc.vec.Vec.deref base
+    let found1 ← eval.find_live { edges := v, about := v1 } c1 s s1 found
+    let c2 ← c + 1#usize
+    ok (cont (found1, c2))
+  else ok (done found)
+
+/-- [keyline_kernel::eval::live_set]: loop 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 382:8-385:9 -/
+@[rust_loop]
+def eval.live_set_loop0_loop0
+  (v : alloc.vec.Vec eval.Edge)
+  (v1 : alloc.vec.Vec (alloc.vec.Vec eval.EdgeId))
+  (contexts : Slice eval.Context) (usable : alloc.vec.Vec Std.U8)
+  (base : alloc.vec.Vec (alloc.vec.Vec eval.Entry))
+  (found : alloc.vec.Vec eval.EdgeId) (c : Std.Usize) :
+  Result (alloc.vec.Vec eval.EdgeId)
+  := do
+  loop
+    (fun (found1, c1) => eval.live_set_loop0_loop0.body v v1 contexts usable
+      base found1 c1)
+    (found, c)
+
+/-- [keyline_kernel::eval::live_set]: loop body 2:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 394:8-397:9 -/
+@[rust_loop_body]
+def eval.live_set_loop0_loop1.body
+  (v : alloc.vec.Vec eval.Edge) (found : alloc.vec.Vec eval.EdgeId)
+  (usable : alloc.vec.Vec Std.U8) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.Usize) (alloc.vec.Vec
+    Std.U8))
+  := do
+  let i1 := alloc.vec.Vec.len found
+  if i < i1
+  then
+    let ei ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.EdgeId)
+        found i
+    let e ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.Edge) v
+        ei
+    let (_, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
+        usable ei
+    let i2 ← i + 1#usize
+    let usable1 := index_mut_back e.power
+    ok (cont (usable1, i2))
+  else ok (done usable)
+
+/-- [keyline_kernel::eval::live_set]: loop 2:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 394:8-397:9 -/
+@[rust_loop]
+def eval.live_set_loop0_loop1
+  (v : alloc.vec.Vec eval.Edge) (usable : alloc.vec.Vec Std.U8)
+  (found : alloc.vec.Vec eval.EdgeId) (i : Std.Usize) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (usable1, i1) => eval.live_set_loop0_loop1.body v found usable1 i1)
+    (usable, i)
+
+/-- [keyline_kernel::eval::live_set]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 375:4-398:5 -/
+@[rust_loop_body]
+def eval.live_set_loop0.body
+  (v : alloc.vec.Vec eval.Edge)
+  (v1 : alloc.vec.Vec (alloc.vec.Vec eval.EdgeId))
+  (contexts : Slice eval.Context) (excluded : alloc.vec.Vec Bool)
+  (roots : alloc.vec.Vec eval.Node) (usable : alloc.vec.Vec Std.U8) :
+  Result (ControlFlow (alloc.vec.Vec Std.U8) ((alloc.vec.Vec Std.U8) ×
+    (alloc.vec.Vec (alloc.vec.Vec eval.Entry))))
+  := do
+  let s := alloc.vec.Vec.deref roots
+  let s1 := alloc.vec.Vec.deref excluded
+  let s2 := alloc.vec.Vec.deref usable
+  let base ← eval.search { edges := v, about := v1 } s s1 s2
+  let found ←
+    eval.live_set_loop0_loop0 v v1 contexts usable base (alloc.vec.Vec.new
+      eval.EdgeId) 0#usize
+  let b ← alloc.vec.Vec.is_empty found
+  if b
+  then ok (done (usable, base))
+  else
+    let usable1 ← eval.live_set_loop0_loop1 v usable found 0#usize
+    ok (cont usable1)
+
+/-- [keyline_kernel::eval::live_set]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 375:4-398:5 -/
+@[rust_loop]
+def eval.live_set_loop0
+  (v : alloc.vec.Vec eval.Edge)
+  (v1 : alloc.vec.Vec (alloc.vec.Vec eval.EdgeId))
+  (contexts : Slice eval.Context) (excluded : alloc.vec.Vec Bool)
+  (roots : alloc.vec.Vec eval.Node) (usable : alloc.vec.Vec Std.U8) :
+  Result ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec (alloc.vec.Vec eval.Entry)))
+  := do
+  loop
+    (fun usable1 => eval.live_set_loop0.body v v1 contexts excluded roots
+      usable1)
+    usable
+
+/-- [keyline_kernel::eval::live_set]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 371:0-399:1 -/
+def eval.live_set
+  (g : eval.Graph) (contexts : Slice eval.Context) (covered : Slice Bool) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  let i := alloc.vec.Vec.len g.about
+  let excluded ← alloc.vec.from_elem_global core.clone.CloneBool false i
+  let roots ← eval.subjects g
+  let usable ← eval.uncovered g covered
+  let (usable1, base) ←
+    eval.live_set_loop0 g.edges g.about contexts excluded roots usable
+  let s := alloc.vec.Vec.deref usable1
+  let s1 := alloc.vec.Vec.deref base
+  eval.grounded g s s1
+
+/-- [keyline_kernel::eval::exclusion]: loop body 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 302:8-308:9 -/
+@[rust_loop_body]
+def eval.exclusion_loop0_loop0.body
+  (n : eval.Node) (admin : Slice (alloc.vec.Vec eval.Node)) (exempt : Bool)
+  (excluded : alloc.vec.Vec Bool) (k : eval.Node) (j : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Bool) × eval.Node × Std.Usize)
+    (alloc.vec.Vec Bool))
+  := do
+  let v ← Slice.index_usize admin k
+  let i := alloc.vec.Vec.len v
+  if j < i
+  then
+    let n1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.Node) v j
+    let excluded1 ←
+      if exempt
+      then
+        do
+        let b ← eval.Node.Insts.CoreCmpPartialEqNode.eq n1 n
+        if b
+        then ok excluded
+        else
+          let (_, index_mut_back) ←
+            alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+              Bool) excluded n1
+          ok (index_mut_back true)
+      else
+        do
+        let (_, index_mut_back) ←
+          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Bool)
+            excluded n1
+        ok (index_mut_back true)
+    let j1 ← j + 1#usize
+    ok (cont (excluded1, k, j1))
+  else ok (done excluded)
+
+/-- [keyline_kernel::eval::exclusion]: loop 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 302:8-308:9 -/
+@[rust_loop]
+def eval.exclusion_loop0_loop0
+  (n : eval.Node) (admin : Slice (alloc.vec.Vec eval.Node))
+  (excluded : alloc.vec.Vec Bool) (k : eval.Node) (exempt : Bool)
+  (j : Std.Usize) :
+  Result (alloc.vec.Vec Bool)
+  := do
+  loop
+    (fun (excluded1, k1, j1) => eval.exclusion_loop0_loop0.body n admin exempt
+      excluded1 k1 j1)
+    (excluded, k, j)
+
+/-- [keyline_kernel::eval::exclusion]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 295:4-310:5 -/
+@[rust_loop_body]
+def eval.exclusion_loop0.body
+  (edge : eval.Edge) (revokers : Slice eval.Node)
+  (admin : Slice (alloc.vec.Vec eval.Node)) (excluded : alloc.vec.Vec Bool)
+  (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Bool) × Std.Usize) (alloc.vec.Vec Bool))
+  := do
+  let i1 := Slice.len revokers
+  if i < i1
+  then
+    let k ← Slice.index_usize revokers i
+    let exempt ←
+      if edge.power = eval.ADMIN
+      then
+        do
+        let b ←
+          core.cmp.PartialEq.ne.trait_default
+            eval.Node.Insts.CoreCmpPartialEqNode k edge.issuer
+        if b
+        then
+          core.cmp.PartialEq.ne.trait_default
+            eval.Node.Insts.CoreCmpPartialEqNode k edge.audience
+        else ok false
+      else ok false
+    let (excluded1, k1) ←
+      if exempt
+      then
+        do
+        let b ← eval.Node.Insts.CoreCmpPartialEqNode.eq k edge.subject
+        if b
+        then ok (excluded, k)
+        else
+          let (_, index_mut_back) ←
+            alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+              Bool) excluded k
+          let excluded2 := index_mut_back true
+          ok (excluded2, k)
+      else
+        do
+        let (_, index_mut_back) ←
+          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Bool)
+            excluded k
+        let excluded2 := index_mut_back true
+        ok (excluded2, k)
+    let excluded2 ←
+      eval.exclusion_loop0_loop0 edge.subject admin excluded1 k1 exempt 0#usize
+    let i2 ← i + 1#usize
+    ok (cont (excluded2, i2))
+  else ok (done excluded)
+
+/-- [keyline_kernel::eval::exclusion]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 295:4-310:5 -/
+@[rust_loop]
+def eval.exclusion_loop0
+  (edge : eval.Edge) (revokers : Slice eval.Node)
+  (admin : Slice (alloc.vec.Vec eval.Node)) (excluded : alloc.vec.Vec Bool)
+  (i : Std.Usize) :
+  Result (alloc.vec.Vec Bool)
+  := do
+  loop
+    (fun (excluded1, i1) => eval.exclusion_loop0.body edge revokers admin
+      excluded1 i1)
+    (excluded, i)
+
+/-- [keyline_kernel::eval::exclusion]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 292:0-312:1 -/
+def eval.exclusion
+  (edge : eval.Edge) (revokers : Slice eval.Node)
+  (admin : Slice (alloc.vec.Vec eval.Node)) :
+  Result (alloc.vec.Vec Bool)
+  := do
+  let i := Slice.len admin
+  let excluded ← alloc.vec.from_elem_global core.clone.CloneBool false i
+  eval.exclusion_loop0 edge revokers admin excluded 0#usize
+
+/-- [keyline_kernel::eval::admin_reach]: loop body 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 277:8-283:9 -/
+@[rust_loop_body]
+def eval.admin_reach_loop0_loop0.body
+  (reaches : Slice (alloc.vec.Vec eval.Entry)) (s : Std.Usize)
+  (admin : alloc.vec.Vec (alloc.vec.Vec eval.Node)) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (alloc.vec.Vec eval.Node)) × Std.Usize)
+    (alloc.vec.Vec (alloc.vec.Vec eval.Node)))
+  := do
+  let v ← Slice.index_usize reaches s
+  let i1 := alloc.vec.Vec.len v
+  if i < i1
+  then
+    let e ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.Entry) v
+        i
+    let admin1 ←
+      if e.level = eval.ADMIN
+      then
+        do
+        let e1 ←
+          alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+            eval.Entry) v i
+        let i2 := e1.node
+        let (v1, index_mut_back) ←
+          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+            (alloc.vec.Vec eval.Node)) admin i2
+        let v2 ← alloc.vec.Vec.push v1 s
+        ok (index_mut_back v2)
+      else ok admin
+    let i2 ← i + 1#usize
+    ok (cont (admin1, i2))
+  else ok (done admin)
+
+/-- [keyline_kernel::eval::admin_reach]: loop 1:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 277:8-283:9 -/
+@[rust_loop]
+def eval.admin_reach_loop0_loop0
+  (reaches : Slice (alloc.vec.Vec eval.Entry))
+  (admin : alloc.vec.Vec (alloc.vec.Vec eval.Node)) (s : Std.Usize)
+  (i : Std.Usize) :
+  Result (alloc.vec.Vec (alloc.vec.Vec eval.Node))
+  := do
+  loop
+    (fun (admin1, i1) => eval.admin_reach_loop0_loop0.body reaches s admin1 i1)
+    (admin, i)
+
+/-- [keyline_kernel::eval::admin_reach]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 275:4-285:5 -/
+@[rust_loop_body]
+def eval.admin_reach_loop0.body
+  (reaches : Slice (alloc.vec.Vec eval.Entry))
+  (admin : alloc.vec.Vec (alloc.vec.Vec eval.Node)) (s : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (alloc.vec.Vec eval.Node)) × Std.Usize)
+    (alloc.vec.Vec (alloc.vec.Vec eval.Node)))
+  := do
+  let i := Slice.len reaches
+  if s < i
+  then
+    let admin1 ← eval.admin_reach_loop0_loop0 reaches admin s 0#usize
+    let s1 ← s + 1#usize
+    ok (cont (admin1, s1))
+  else ok (done admin)
+
+/-- [keyline_kernel::eval::admin_reach]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 275:4-285:5 -/
+@[rust_loop]
+def eval.admin_reach_loop0
+  (reaches : Slice (alloc.vec.Vec eval.Entry))
+  (admin : alloc.vec.Vec (alloc.vec.Vec eval.Node)) (s : Std.Usize) :
+  Result (alloc.vec.Vec (alloc.vec.Vec eval.Node))
+  := do
+  loop
+    (fun (admin1, s1) => eval.admin_reach_loop0.body reaches admin1 s1)
+    (admin, s)
+
+/-- [keyline_kernel::eval::admin_reach]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 272:0-287:1 -/
+def eval.admin_reach
+  (reaches : Slice (alloc.vec.Vec eval.Entry)) :
+  Result (alloc.vec.Vec (alloc.vec.Vec eval.Node))
+  := do
+  let i := Slice.len reaches
+  let admin ← eval.no_lists i
+  eval.admin_reach_loop0 reaches admin 0#usize
+
+/-- [keyline_kernel::eval::same_exclusion]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 355:4-362:1 -/
+@[rust_loop_body]
+def eval.same_exclusion_loop.body
+  (a : Slice Bool) (b : Slice Bool) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i1 := Slice.len a
+  if i < i1
+  then
+    let b1 ← Slice.index_usize a i
+    let b2 ← Slice.index_usize b i
+    if b1 != b2
+    then ok (done false)
+    else let i2 ← i + 1#usize
+         ok (cont i2)
+  else ok (done true)
+
+/-- [keyline_kernel::eval::same_exclusion]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 355:4-362:1 -/
+@[rust_loop]
+def eval.same_exclusion_loop
+  (a : Slice Bool) (b : Slice Bool) (i : Std.Usize) : Result Bool := do
+  loop
+    (fun i1 => eval.same_exclusion_loop.body a b i1)
+    i
+
+/-- [keyline_kernel::eval::same_exclusion]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 350:0-362:1 -/
+def eval.same_exclusion (a : Slice Bool) (b : Slice Bool) : Result Bool := do
+  let i := Slice.len a
+  let i1 := Slice.len b
+  if i != i1
+  then ok false
+  else eval.same_exclusion_loop a b 0#usize
+
+/-- [keyline_kernel::eval::excludes_an_endpoint]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 344:0-346:1 -/
+def eval.excludes_an_endpoint
+  (edge : eval.Edge) (excluded : Slice Bool) : Result Bool := do
+  let i := edge.issuer
+  let b ← Slice.index_usize excluded i
+  if b
+  then ok true
+  else let i1 := edge.subject
+       Slice.index_usize excluded i1
+
+/-- [keyline_kernel::eval::contains]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 328:4-335:1 -/
+@[rust_loop_body]
+def eval.contains_loop.body
+  (nodes : Slice eval.Node) (node : eval.Node) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i1 := Slice.len nodes
+  if i < i1
+  then
+    let n ← Slice.index_usize nodes i
+    let b ← eval.Node.Insts.CoreCmpPartialEqNode.eq n node
+    if b
+    then ok (done true)
+    else let i2 ← i + 1#usize
+         ok (cont i2)
+  else ok (done false)
+
+/-- [keyline_kernel::eval::contains]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 328:4-335:1 -/
+@[rust_loop]
+def eval.contains_loop
+  (nodes : Slice eval.Node) (node : eval.Node) (i : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun i1 => eval.contains_loop.body nodes node i1)
+    i
+
+/-- [keyline_kernel::eval::contains]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 326:0-335:1 -/
+@[reducible]
+def eval.contains
+  (nodes : Slice eval.Node) (node : eval.Node) : Result Bool := do
+  eval.contains_loop nodes node 0#usize
+
+/-- [keyline_kernel::eval::touches]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 317:4-324:1 -/
+@[rust_loop_body]
+def eval.touches_loop.body
+  (row : Slice eval.Entry) (excluded : Slice Bool) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i1 := Slice.len row
+  if i < i1
+  then
+    let e ← Slice.index_usize row i
+    let i2 := e.node
+    let b ← Slice.index_usize excluded i2
+    if b
+    then ok (done true)
+    else let i3 ← i + 1#usize
+         ok (cont i3)
+  else ok (done false)
+
+/-- [keyline_kernel::eval::touches]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 317:4-324:1 -/
+@[rust_loop]
+def eval.touches_loop
+  (row : Slice eval.Entry) (excluded : Slice Bool) (i : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun i1 => eval.touches_loop.body row excluded i1)
+    i
+
+/-- [keyline_kernel::eval::touches]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 315:0-324:1 -/
+@[reducible]
+def eval.touches
+  (row : Slice eval.Entry) (excluded : Slice Bool) : Result Bool := do
+  eval.touches_loop row excluded 0#usize
+
+/-- [keyline_kernel::eval::cover]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 246:0-269:1 -/
+def eval.cover
+  (edge : eval.Edge) (revoked : eval.Revoked) (row : Slice eval.Entry)
+  (excluded : alloc.vec.Vec Bool) (coverage : eval.Coverage) :
+  Result eval.Coverage
+  := do
+  let s := alloc.vec.Vec.deref excluded
+  let b ← eval.touches row s
+  if b
+  then
+    let i := revoked.edge
+    let (_, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Bool)
+        coverage.covered i
+    let s1 := alloc.vec.Vec.deref revoked.revokers
+    let b1 ← eval.contains s1 edge.audience
+    if b1
+    then let v := index_mut_back true
+         ok { coverage with covered := v }
+    else
+      let s2 := alloc.vec.Vec.deref excluded
+      let b2 ← eval.excludes_an_endpoint edge s2
+      if b2
+      then let v := index_mut_back true
+           ok { coverage with covered := v }
+      else
+        let n := alloc.vec.Vec.len coverage.contexts
+        if n > 0#usize
+        then
+          let i1 ← n - 1#usize
+          let c ←
+            alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+              eval.Context) coverage.contexts i1
+          let s3 := alloc.vec.Vec.deref c.excluded
+          let s4 := alloc.vec.Vec.deref excluded
+          let b3 ← eval.same_exclusion s3 s4
+          if b3
+          then
+            let (c1, index_mut_back1) ←
+              alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+                eval.Context) coverage.contexts i1
+            let v ← alloc.vec.Vec.push c1.edges revoked.edge
+            let v1 := index_mut_back true
+            let v2 := index_mut_back1 { c1 with edges := v }
+            ok { covered := v1, contexts := v2 }
+          else
+            let v ←
+              alloc.vec.from_elem_global eval.EdgeId.Insts.CoreCloneClone
+                revoked.edge 1#usize
+            let v1 ←
+              alloc.vec.Vec.push coverage.contexts ({ excluded, edges := v } :
+                eval.Context)
+            let v2 := index_mut_back true
+            ok { covered := v2, contexts := v1 }
+        else
+          let v ←
+            alloc.vec.from_elem_global eval.EdgeId.Insts.CoreCloneClone
+              revoked.edge 1#usize
+          let v1 ←
+            alloc.vec.Vec.push coverage.contexts ({ excluded, edges := v } :
+              eval.Context)
+          let v2 := index_mut_back true
+          ok { covered := v2, contexts := v1 }
+  else ok coverage
+
+/-- [keyline_kernel::eval::coverage]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 217:4-228:5 -/
+@[rust_loop_body]
+def eval.coverage_loop.body
+  (v : alloc.vec.Vec eval.Edge) (revoked : Slice eval.Revoked)
+  (reaches : Slice (alloc.vec.Vec eval.Entry))
+  (admin : alloc.vec.Vec (alloc.vec.Vec eval.Node)) (coverage : eval.Coverage)
+  (i : Std.Usize) :
+  Result (ControlFlow (eval.Coverage × Std.Usize) eval.Coverage)
+  := do
+  let i1 := Slice.len revoked
+  if i < i1
+  then
+    let r ← Slice.index_usize revoked i
+    let i2 := r.edge
+    let edge ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.Edge) v
+        i2
+    let s := alloc.vec.Vec.deref r.revokers
+    let s1 := alloc.vec.Vec.deref admin
+    let excluded ← eval.exclusion edge s s1
+    let i3 := edge.subject
+    let v1 ← Slice.index_usize reaches i3
+    let s2 := alloc.vec.Vec.deref v1
+    let coverage1 ← eval.cover edge r s2 excluded coverage
+    let i4 ← i + 1#usize
+    ok (cont (coverage1, i4))
+  else ok (done coverage)
+
+/-- [keyline_kernel::eval::coverage]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 217:4-228:5 -/
+@[rust_loop]
+def eval.coverage_loop
+  (v : alloc.vec.Vec eval.Edge) (revoked : Slice eval.Revoked)
+  (reaches : Slice (alloc.vec.Vec eval.Entry))
+  (admin : alloc.vec.Vec (alloc.vec.Vec eval.Node)) (coverage : eval.Coverage)
+  (i : Std.Usize) :
+  Result eval.Coverage
+  := do
+  loop
+    (fun (coverage1, i1) => eval.coverage_loop.body v revoked reaches admin
+      coverage1 i1)
+    (coverage, i)
+
+/-- [keyline_kernel::eval::coverage]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 210:0-230:1 -/
+def eval.coverage
+  (g : eval.Graph) (revoked : Slice eval.Revoked)
+  (reaches : Slice (alloc.vec.Vec eval.Entry)) :
+  Result eval.Coverage
+  := do
+  let admin ← eval.admin_reach reaches
+  let i := alloc.vec.Vec.len g.edges
+  let v ← alloc.vec.from_elem_global core.clone.CloneBool false i
+  eval.coverage_loop g.edges revoked reaches admin
+    { covered := v, contexts := (alloc.vec.Vec.new eval.Context) } 0#usize
+
+/-- [keyline_kernel::eval::evaluate]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 151:0-160:1
+    Visibility: public -/
+def eval.evaluate
+  (g : eval.Graph) (revoked : Slice eval.Revoked)
+  (reaches : alloc.vec.Vec (alloc.vec.Vec eval.Entry)) :
+  Result eval.Evaluation
+  := do
+  let s := alloc.vec.Vec.deref reaches
+  let c ← eval.coverage g revoked s
+  let s1 := alloc.vec.Vec.deref c.contexts
+  let s2 := alloc.vec.Vec.deref c.covered
+  let live ← eval.live_set g s1 s2
+  let s3 := alloc.vec.Vec.deref c.contexts
+  let caps ← eval.live_caps g s3 live
+  ok { reaches, covered := c.covered, caps }
+
+/-- [keyline_kernel::eval::powers]: loop body 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 738:4-741:5 -/
+@[rust_loop_body]
+def eval.powers_loop.body
+  (g : eval.Graph) (out : alloc.vec.Vec Std.U8) (h : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.Usize) (alloc.vec.Vec
+    Std.U8))
+  := do
+  let i := alloc.vec.Vec.len g.edges
+  if h < i
+  then
+    let e ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice eval.Edge)
+        g.edges h
+    let out1 ← alloc.vec.Vec.push out e.power
+    let h1 ← h + 1#usize
+    ok (cont (out1, h1))
+  else ok (done out)
+
+/-- [keyline_kernel::eval::powers]: loop 0:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 738:4-741:5 -/
+@[rust_loop]
+def eval.powers_loop
+  (g : eval.Graph) (out : alloc.vec.Vec Std.U8) (h : Std.Usize) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (out1, h1) => eval.powers_loop.body g out1 h1)
+    (out, h)
+
+/-- [keyline_kernel::eval::powers]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 735:0-743:1 -/
+@[reducible]
+def eval.powers (g : eval.Graph) : Result (alloc.vec.Vec Std.U8) := do
+  eval.powers_loop g (alloc.vec.Vec.new Std.U8) 0#usize
+
+/-- [keyline_kernel::eval::positive]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 164:0-168:1
+    Visibility: public -/
+def eval.positive
+  (g : eval.Graph) (roots : Slice eval.Node) :
+  Result (alloc.vec.Vec (alloc.vec.Vec eval.Entry))
+  := do
+  let i := alloc.vec.Vec.len g.about
+  let excluded ← alloc.vec.from_elem_global core.clone.CloneBool false i
+  let caps ← eval.powers g
+  let s := alloc.vec.Vec.deref excluded
+  let s1 := alloc.vec.Vec.deref caps
+  eval.search g roots s s1
+
+/-- [keyline_kernel::eval::live_rows]:
+    Source: 'src/../../../../keyline_memory/src/reference/eval.rs', lines 171:0-175:1
+    Visibility: public -/
+def eval.live_rows
+  (g : eval.Graph) (evaluation : eval.Evaluation) (subject : eval.Node) :
+  Result (alloc.vec.Vec (alloc.vec.Vec eval.Entry))
+  := do
+  let i := alloc.vec.Vec.len g.about
+  let excluded ← alloc.vec.from_elem_global core.clone.CloneBool false i
+  let roots ←
+    alloc.vec.from_elem_global eval.Node.Insts.CoreCloneClone subject 1#usize
+  let s := alloc.vec.Vec.deref roots
+  let s1 := alloc.vec.Vec.deref excluded
+  let s2 := alloc.vec.Vec.deref evaluation.caps
+  eval.search g s s1 s2
+
 /-- [keyline_kernel::NONE]
-    Source: 'src/lib.rs', lines 19:0-19:23
+    Source: 'src/lib.rs', lines 26:0-26:23
     Visibility: public -/
 @[global_simps, irreducible] def NONE : Std.U8 := 0#u8
 
 /-- [keyline_kernel::ADMIN]
-    Source: 'src/lib.rs', lines 22:0-22:24
+    Source: 'src/lib.rs', lines 29:0-29:24
     Visibility: public -/
 @[global_simps, irreducible] def ADMIN : Std.U8 := 4#u8
 
 /-- [keyline_kernel::Edge]
-    Source: 'src/lib.rs', lines 25:0-30:1
+    Source: 'src/lib.rs', lines 32:0-37:1
     Visibility: public -/
 structure Edge where
   issuer : Std.Usize
@@ -40,7 +2278,7 @@ structure Edge where
   cap : Std.U8
 
 /-- [keyline_kernel::meet]:
-    Source: 'src/lib.rs', lines 33:0-39:1
+    Source: 'src/lib.rs', lines 40:0-46:1
     Visibility: public -/
 def meet (a : Std.U8) (b : Std.U8) : Result Std.U8 := do
   if a < b
@@ -48,7 +2286,7 @@ def meet (a : Std.U8) (b : Std.U8) : Result Std.U8 := do
   else ok b
 
 /-- [keyline_kernel::join]:
-    Source: 'src/lib.rs', lines 42:0-48:1
+    Source: 'src/lib.rs', lines 49:0-55:1
     Visibility: public -/
 def join (a : Std.U8) (b : Std.U8) : Result Std.U8 := do
   if a < b
@@ -56,7 +2294,7 @@ def join (a : Std.U8) (b : Std.U8) : Result Std.U8 := do
   else ok a
 
 /-- [keyline_kernel::get]:
-    Source: 'src/lib.rs', lines 51:0-57:1
+    Source: 'src/lib.rs', lines 58:0-64:1
     Visibility: public -/
 def get
   (t : alloc.vec.Vec Std.U8) (n : Std.Usize) (s : Std.Usize) (x : Std.Usize) :
@@ -73,7 +2311,7 @@ def get
   else ok NONE
 
 /-- [keyline_kernel::seed]: loop body 0:
-    Source: 'src/lib.rs', lines 63:4-68:5
+    Source: 'src/lib.rs', lines 70:4-75:5
     Visibility: public -/
 @[rust_loop_body]
 def seed_loop.body
@@ -108,7 +2346,7 @@ def seed_loop.body
   else ok (done t)
 
 /-- [keyline_kernel::seed]: loop 0:
-    Source: 'src/lib.rs', lines 63:4-68:5
+    Source: 'src/lib.rs', lines 70:4-75:5
     Visibility: public -/
 @[rust_loop]
 def seed_loop
@@ -121,7 +2359,7 @@ def seed_loop
     (t, i)
 
 /-- [keyline_kernel::seed]:
-    Source: 'src/lib.rs', lines 60:0-70:1
+    Source: 'src/lib.rs', lines 67:0-77:1
     Visibility: public -/
 @[reducible]
 def seed
@@ -131,7 +2369,7 @@ def seed
   seed_loop n excluded (alloc.vec.Vec.new Std.U8) 0#usize
 
 /-- [keyline_kernel::via_edge]: loop body 0:
-    Source: 'src/lib.rs', lines 1:0-83:5
+    Source: 'src/lib.rs', lines 1:0-90:5
     Visibility: public -/
 @[rust_loop_body]
 def via_edge_loop.body
@@ -167,7 +2405,7 @@ def via_edge_loop.body
   else ok (done acc)
 
 /-- [keyline_kernel::via_edge]: loop 0:
-    Source: 'src/lib.rs', lines 1:0-83:5
+    Source: 'src/lib.rs', lines 1:0-90:5
     Visibility: public -/
 @[rust_loop]
 def via_edge_loop
@@ -181,7 +2419,7 @@ def via_edge_loop
     (acc, i)
 
 /-- [keyline_kernel::via_edge]:
-    Source: 'src/lib.rs', lines 74:0-85:1
+    Source: 'src/lib.rs', lines 81:0-92:1
     Visibility: public -/
 @[reducible]
 def via_edge
@@ -192,7 +2430,7 @@ def via_edge
   via_edge_loop m n edges excluded s x NONE 0#usize
 
 /-- [keyline_kernel::via_member]: loop body 0:
-    Source: 'src/lib.rs', lines 91:4-96:5
+    Source: 'src/lib.rs', lines 98:4-103:5
     Visibility: public -/
 @[rust_loop_body]
 def via_member_loop.body
@@ -216,7 +2454,7 @@ def via_member_loop.body
   else ok (done acc)
 
 /-- [keyline_kernel::via_member]: loop 0:
-    Source: 'src/lib.rs', lines 91:4-96:5
+    Source: 'src/lib.rs', lines 98:4-103:5
     Visibility: public -/
 @[rust_loop]
 def via_member_loop
@@ -229,7 +2467,7 @@ def via_member_loop
     (acc, k)
 
 /-- [keyline_kernel::via_member]:
-    Source: 'src/lib.rs', lines 88:0-98:1
+    Source: 'src/lib.rs', lines 95:0-105:1
     Visibility: public -/
 @[reducible]
 def via_member
@@ -239,7 +2477,7 @@ def via_member
   via_member_loop m n s x NONE 0#usize
 
 /-- [keyline_kernel::round]: loop body 0:
-    Source: 'src/lib.rs', lines 104:4-110:5
+    Source: 'src/lib.rs', lines 111:4-117:5
     Visibility: public -/
 @[rust_loop_body]
 def round_loop.body
@@ -264,7 +2502,7 @@ def round_loop.body
   else ok (done t)
 
 /-- [keyline_kernel::round]: loop 0:
-    Source: 'src/lib.rs', lines 104:4-110:5
+    Source: 'src/lib.rs', lines 111:4-117:5
     Visibility: public -/
 @[rust_loop]
 def round_loop
@@ -277,7 +2515,7 @@ def round_loop
     (t, i)
 
 /-- [keyline_kernel::round]:
-    Source: 'src/lib.rs', lines 101:0-112:1
+    Source: 'src/lib.rs', lines 108:0-119:1
     Visibility: public -/
 @[reducible]
 def round
@@ -288,7 +2526,7 @@ def round
   round_loop m n edges excluded (alloc.vec.Vec.new Std.U8) 0#usize
 
 /-- [keyline_kernel::same]: loop body 0:
-    Source: 'src/lib.rs', lines 120:4-127:1
+    Source: 'src/lib.rs', lines 127:4-134:1
     Visibility: public -/
 @[rust_loop_body]
 def same_loop.body
@@ -309,7 +2547,7 @@ def same_loop.body
   else ok (done true)
 
 /-- [keyline_kernel::same]: loop 0:
-    Source: 'src/lib.rs', lines 120:4-127:1
+    Source: 'src/lib.rs', lines 127:4-134:1
     Visibility: public -/
 @[rust_loop]
 def same_loop
@@ -321,7 +2559,7 @@ def same_loop
     i
 
 /-- [keyline_kernel::same]:
-    Source: 'src/lib.rs', lines 115:0-127:1
+    Source: 'src/lib.rs', lines 122:0-134:1
     Visibility: public -/
 def same
   (a : alloc.vec.Vec Std.U8) (b : alloc.vec.Vec Std.U8) : Result Bool := do
@@ -332,7 +2570,7 @@ def same
   else same_loop a b 0#usize
 
 /-- [keyline_kernel::level]: loop body 0:
-    Source: 'src/lib.rs', lines 134:4-143:1
+    Source: 'src/lib.rs', lines 141:4-150:1
     Visibility: public -/
 @[rust_loop_body]
 def level_loop.body
@@ -352,7 +2590,7 @@ def level_loop.body
   else ok (done m)
 
 /-- [keyline_kernel::level]: loop 0:
-    Source: 'src/lib.rs', lines 134:4-143:1
+    Source: 'src/lib.rs', lines 141:4-150:1
     Visibility: public -/
 @[rust_loop]
 def level_loop
@@ -365,7 +2603,7 @@ def level_loop
     (m, fuel)
 
 /-- [keyline_kernel::level]:
-    Source: 'src/lib.rs', lines 131:0-143:1
+    Source: 'src/lib.rs', lines 138:0-150:1
     Visibility: public -/
 def level
   (n : Std.Usize) (edges : alloc.vec.Vec Edge) (excluded : alloc.vec.Vec Bool)

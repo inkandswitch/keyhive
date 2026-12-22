@@ -56,6 +56,7 @@ flowchart TD
 | `Keyline/Proof/Threshold/Stratum1.lean` | The two forms' stratum 1 and coverage agree                                                                 |
 | `Keyline/Proof/Threshold/Stratum2.lean` | The two forms' stratum 2 agree: same effective power, same live set                                         |
 | `Keyline/Proof/Seniority.lean` | Seniority needs no rule: a revocation that takes no route away is inert, and one off every route takes none away |
+| `Keyline/Proof/Coverage.lean` | A delegation none of whose covered nodes stands over its subject may be treated as unrevoked |
 | `Keyline/Proof/PeerImmunity.lean` | Peer immunity: the admins of one node cannot remove each other, because a third party's revocation of a self-issued Admin delegation is inert |
 | `Keyline/Proof/Rotation.lean` | Rotation escapes an ex-admin: if every Admin route to them runs through the role, their reach is the role's, and a successor routed around it is out of reach |
 | `Keyline/Proof/RouteCheck.lean` | `offRouteCheck` decides the route form of seniority, with one `level` pass over a graph whose every node has a marked copy |

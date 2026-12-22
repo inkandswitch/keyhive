@@ -16,6 +16,7 @@ import Keyline.Proof.Threshold.Level
 import Keyline.Proof.Threshold.Stratum1
 import Keyline.Proof.Threshold.Stratum2
 import Keyline.Proof.Seniority
+import Keyline.Proof.Coverage
 import Keyline.Proof.PeerImmunity
 import Keyline.Proof.RouteCheck
 import Keyline.Proof.Rotation

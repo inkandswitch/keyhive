@@ -1,9 +1,11 @@
-//! The `level` pass of Keyline's value form, over node indices.
+//! The Rust that `formal/aeneas` proves against the Lean model:
+//! `ReferenceKeyline`'s evaluation program ([`eval`]), and a `level` pass
+//! written for the proof.
 //!
-//! A line-for-line transcription of `level` in `formal/lean/Keyline/Value.lean`,
-//! in the subset of Rust that Aeneas translates: `Vec`, indexing and `while`
-//! loops, no iterators, closures or maps. Aeneas turns it into Lean, and
-//! `formal/aeneas` proves the translation equal to the model's `level`.
+//! The pass is Keyline's `level`, over node indices: a line-for-line
+//! transcription of `level` in `formal/lean/Keyline/Value.lean`, in the subset
+//! of Rust that Aeneas translates: `Vec`, indexing and `while` loops, no
+//! iterators, closures or maps.
 //!
 //! A level is a `u8`: 0 is no standing, and 1 to 4 are Relay, Read, Edit and
 //! Admin. On that encoding the model's `meet` is `min` and its `join` is `max`.
@@ -14,6 +16,11 @@
 extern crate alloc;
 
 use alloc::vec::Vec;
+
+/// `ReferenceKeyline`'s evaluation program: the file `keyline_memory` compiles,
+/// not a copy.
+#[path = "../../../../keyline_memory/src/reference/eval.rs"]
+pub mod eval;
 
 /// No standing.
 pub const NONE: u8 = 0;
