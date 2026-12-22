@@ -10,13 +10,15 @@
 //! The evaluation is cached in [`State`] and shared by every query except
 //! `members_for_subset` until the next insert that changes the set.
 //! `members_for_subset` evaluates its subset from scratch, after releasing the
-//! lock. See the [`state`] module for the evaluation program.
+//! lock. The evaluation program is `reference/eval.rs`.
 //!
 //! Every backend must answer as this one does, on every set. It stays simple
 //! so that it is easy to check against the design; [`crate::MemoryKeyline`]
 //! is the one to use.
 
+mod eval;
 pub mod state;
+
 use crate::reference::state::State;
 use alloc::{
     collections::{BTreeMap, BTreeSet},

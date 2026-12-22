@@ -178,7 +178,7 @@ _Changed._ The README now says that a supply at Admin is spared as its own subje
 
 The crate was tied to the model only by differential testing on sampled sets. `formal/aeneas` proves one piece of Rust equal to the model on every input: a kernel of the `level` pass, the fixed point every part of evaluation is built from. Charon and Aeneas translate `formal/aeneas/rust` into Lean, and `keyline_kernel.level.spec` (`formal/aeneas/Refinement/Level.lean`) shows that the translation returns, without panicking or overflowing, a table equal cell for cell to `Keyline.level`, whenever `4 n² + 1` fits in a `usize`. It uses only the standard axioms.
 
-The kernel is written for the proof: `Vec`, indexing and `while` loops, iterating the model's rounds over a table. The crate's backends compute levels with a bucketed widest-path search over maps, which Aeneas does not translate, so they stay tied to the model by testing.
+The kernel is written for the proof: `Vec`, indexing and `while` loops, iterating the model's rounds over a table. The crate's backends compute levels with a bucketed widest-path search, so they stay tied to the model by testing.
 
 _Evidence._ About 700 lines of Lean over the 380 that Aeneas generates, one loop invariant per Rust loop. The proof found no disagreement between the kernel and the model.
 
@@ -187,5 +187,5 @@ _Evidence._ About 700 lines of Lean over the 380 that Aeneas generates, one loop
 > [!NOTE]
 > The models cover Keyline's evaluation and nothing else yet.
 
-- _The crate's evaluator._ Only the `level` kernel of K11 is proven against the model. The backends' widest-path search, and the live set, caps and coverage built on it, are tied to the model by differential testing on sampled sets.
+- _The crate's evaluator._ Only the `level` kernel of K11 is proven against the model. The backends' widest-path search, and the live set, caps and coverage built on it, are tied to the model by differential testing on sampled sets. Aeneas translates `ReferenceKeyline`'s whole program (`keyline_memory/src/reference/eval.rs`); its refinement proof is not written.
 - _Everything outside evaluation._ Keyline's store, encoding and signatures, and the rest of Keyhive.

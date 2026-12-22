@@ -49,7 +49,7 @@ Through the model's own theorems, the kernel's result is therefore the least fix
 ## What Is Trusted
 
 1. _The translation._ Charon and Aeneas turn the Rust into Lean that is meant to have the same behaviour, panics and overflow included. A bug in either, or in Aeneas's model of `Vec` and machine integers, would make the proof about a different program.
-2. _The kernel is not the crate's evaluator._ `ReferenceKeyline` and `MemoryKeyline` compute levels with a bucketed widest-path search over maps, which Aeneas cannot translate. The kernel computes the same function by the model's own method, Jacobi iteration over a table. The proof covers the kernel; the crate's backends stay tied to the model by differential testing.
+2. _The kernel is not the crate's evaluator._ `ReferenceKeyline` and `MemoryKeyline` compute levels with a bucketed widest-path search. The kernel computes the same function by the model's own method, Jacobi iteration over a table. `ReferenceKeyline`'s program (`keyline_memory/src/reference/eval.rs`) is written so that Aeneas translates all of it, but nothing is proven about the translation yet. The proof covers the kernel; the crate's backends stay tied to the model by differential testing.
 3. _Everything [`formal/lean`](../lean/README.md#what-is-trusted) trusts._
 
 ## Running
