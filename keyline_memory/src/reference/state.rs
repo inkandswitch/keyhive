@@ -18,7 +18,7 @@
 //! set. All of this suits an embedded replica holding one document's closure,
 //! and not a relay.
 
-use super::eval::{self, Edge, Entry, Evaluation, Graph, Level, Revoked, Rows};
+use super::eval::{self, Edge, EdgeId, Entry, Evaluation, Graph, Level, Node, Revoked, Rows};
 use crate::collections::Map;
 use alloc::{
     boxed::Box,
@@ -46,12 +46,12 @@ use tracing::{debug, instrument};
 ///
 /// [`Keyline`]: keyline::contract::Keyline
 pub struct State<W> {
-    /// Every identifier a delegation names, as its node: its index in `names`.
-    nodes: Map<Identifier, usize>,
+    /// Every identifier a delegation names, as its node, which indexes `names`.
+    nodes: Map<Identifier, Node>,
     names: Vec<Identifier>,
 
-    /// Every delegation's edge: its index in `delegations` and in the graph.
-    edges: Map<Digest<Delegation>, usize>,
+    /// Every delegation's edge, which indexes `delegations` and the graph.
+    edges: Map<Digest<Delegation>, EdgeId>,
 
     /// Every delegation, verified, by edge: payload, signed form and digest,
     /// held once.
@@ -144,7 +144,7 @@ impl<W> State<W> {
             CertificateId::Delegation(h) => self
                 .edges
                 .get(h)
-                .map(|h| VerifiedCertificate::Delegation(Arc::clone(&self.delegations[*h]))),
+                .map(|h| VerifiedCertificate::Delegation(Arc::clone(&self.delegations[h.0]))),
             CertificateId::Revocation(k) => self
                 .revocations
                 .get(k)
@@ -159,7 +159,7 @@ impl<W> State<W> {
 
     /// The delegation with this digest, if present.
     pub fn delegation(&self, cert: &Digest<Delegation>) -> Option<&Verified<Delegation>> {
-        self.edges.get(cert).map(|h| self.delegations[*h].as_ref())
+        self.edges.get(cert).map(|h| self.delegations[h.0].as_ref())
     }
 
     /// The revocation with this digest, if present.
@@ -188,7 +188,7 @@ impl<W> State<W> {
         audience: Identifier,
     ) -> BTreeMap<Digest<Delegation>, (Identifier, Delegation)> {
         self.about(&subject)
-            .map(|h| &self.delegations[h])
+            .map(|h| &self.delegations[h.0])
             .filter(|v| v.payload().audience == audience)
             .map(|v| (v.digest(), (v.issuer(), *v.payload())))
             .collect()
@@ -211,7 +211,7 @@ impl<W> State<W> {
     pub fn members(&self, subject: Identifier) -> BTreeMap<Identifier, Power> {
         self.live_row(subject)
             .iter()
-            .filter_map(|e| Some((self.names[e.node], power(e.level)?)))
+            .filter_map(|e| Some((self.names[e.node.0], power(e.level)?)))
             .filter(|(id, _)| *id != subject)
             .collect()
     }
@@ -220,7 +220,7 @@ impl<W> State<W> {
     pub fn subjects(&self) -> BTreeSet<Identifier> {
         eval::subjects(&self.graph)
             .into_iter()
-            .map(|s| self.names[s])
+            .map(|s| self.names[s.0])
             .collect()
     }
 
@@ -229,7 +229,7 @@ impl<W> State<W> {
     pub fn is_live(&self, delegation: &Digest<Delegation>) -> bool {
         self.edges
             .get(delegation)
-            .is_some_and(|h| self.evaluation().caps[*h] != eval::NONE)
+            .is_some_and(|h| self.evaluation().caps[h.0] != eval::NONE)
     }
 
     /// The level `delegation` conveys, which is its cap. Returns `None` if it
@@ -239,11 +239,11 @@ impl<W> State<W> {
     pub fn conveyed_power(&self, delegation: &Digest<Delegation>) -> Option<Power> {
         let h = *self.edges.get(delegation)?;
         let Evaluation { covered, caps, .. } = self.evaluation();
-        let cap = power(caps[h])?;
-        if covered[h] {
+        let cap = power(caps[h.0])?;
+        if covered[h.0] {
             return Some(cap);
         }
-        let v = &self.delegations[h];
+        let v = &self.delegations[h.0];
         Some(
             self.effective_power(v.payload().subject, v.issuer())?
                 .min(cap),
@@ -256,7 +256,7 @@ impl<W> State<W> {
         if subject == audience {
             return Some(Power::Admin);
         }
-        let row = &self.evaluation().reaches[self.node(&subject)?];
+        let row = &self.evaluation().reaches[self.node(&subject)?.0];
         power(eval::level_in(row, self.node(&audience)?))
     }
 
@@ -266,8 +266,8 @@ impl<W> State<W> {
         let Some(subject) = self.node(&subject) else {
             return Vec::new();
         };
-        let row = &self.evaluation().reaches[subject];
-        self.in_order(self.certificates_about(row.iter().map(|e| &self.names[e.node])))
+        let row = &self.evaluation().reaches[subject.0];
+        self.in_order(self.certificates_about(row.iter().map(|e| &self.names[e.node.0])))
     }
 
     /// The rows in the positive graph of `subject` and of every subject it
@@ -289,7 +289,7 @@ impl<W> State<W> {
             .map(|(s, row)| {
                 let row = row
                     .iter()
-                    .filter_map(|e| Some((self.names[e.node], power(e.level)?)))
+                    .filter_map(|e| Some((self.names[e.node.0], power(e.level)?)))
                     .collect();
                 (self.names[s], row)
             })
@@ -335,7 +335,7 @@ impl<W> State<W> {
         let mut rows: Rows = Vec::new();
         rows.resize_with(self.names.len(), Vec::new);
         for (s, found) in reaches {
-            let row = &mut rows[node(s)];
+            let row = &mut rows[node(s).0];
             row.extend(found.iter().map(|(n, l)| Entry {
                 node: node(n),
                 level: level(*l),
@@ -355,7 +355,7 @@ impl<W> State<W> {
             .into_iter()
             .flat_map(|n| self.about(n))
             .flat_map(|h| {
-                let digest = self.delegations[h].digest();
+                let digest = self.delegations[h.0].digest();
                 core::iter::once(CertificateId::from(digest)).chain(
                     self.revocations_of
                         .get(&digest)
@@ -416,10 +416,10 @@ impl<W> State<W> {
                     subject: self.intern(d.subject),
                     power: level(d.power),
                 };
-                let h = self.delegations.len();
+                let h = EdgeId(self.delegations.len());
                 let at =
-                    eval::first_from(&self.graph, &self.graph.about[edge.subject], edge.issuer);
-                self.graph.about[edge.subject].insert(at, h);
+                    eval::first_from(&self.graph, &self.graph.about[edge.subject.0], edge.issuer);
+                self.graph.about[edge.subject.0].insert(at, h);
                 self.graph.edges.push(edge);
                 self.edges.insert(v.digest(), h);
                 self.delegations.push(v);
@@ -479,7 +479,7 @@ impl<W> State<W> {
             .iter()
             .filter_map(|(h, revocations)| {
                 let edge = *self.edges.get(h)?;
-                let mut revokers: Vec<usize> = revocations
+                let mut revokers: Vec<Node> = revocations
                     .iter()
                     .filter_map(|r| self.node(&r.issuer()))
                     .collect();
@@ -490,7 +490,7 @@ impl<W> State<W> {
             .collect();
         revoked.sort_unstable_by(|a, b| {
             let spared = |r: &Revoked| {
-                let edge = &self.graph.edges[r.edge];
+                let edge = &self.graph.edges[r.edge.0];
                 (edge.power == eval::ADMIN).then_some(edge.subject)
             };
             (&a.revokers, spared(a), a.edge).cmp(&(&b.revokers, spared(b), b.edge))
@@ -501,27 +501,27 @@ impl<W> State<W> {
     /// `subject`'s live row: every node with standing over it, itself included.
     fn live_row(&self, subject: Identifier) -> Vec<Entry> {
         self.node(&subject).map_or_else(Vec::new, |s| {
-            eval::live_rows(&self.graph, self.evaluation(), s).swap_remove(s)
+            eval::live_rows(&self.graph, self.evaluation(), s).swap_remove(s.0)
         })
     }
 
     /// The edges about `subject`.
-    fn about(&self, subject: &Identifier) -> impl Iterator<Item = usize> + '_ {
+    fn about(&self, subject: &Identifier) -> impl Iterator<Item = EdgeId> + '_ {
         self.node(subject)
             .into_iter()
-            .flat_map(|s| self.graph.about[s].iter().copied())
+            .flat_map(|s| self.graph.about[s.0].iter().copied())
     }
 
-    fn node(&self, id: &Identifier) -> Option<usize> {
+    fn node(&self, id: &Identifier) -> Option<Node> {
         self.nodes.get(id).copied()
     }
 
     /// The node for `id`, made now if no delegation named it yet.
-    fn intern(&mut self, id: Identifier) -> usize {
+    fn intern(&mut self, id: Identifier) -> Node {
         *self.nodes.entry(id).or_insert_with(|| {
             self.names.push(id);
             self.graph.about.push(Vec::new());
-            self.names.len() - 1
+            Node(self.names.len() - 1)
         })
     }
 }

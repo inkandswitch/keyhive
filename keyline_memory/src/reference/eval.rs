@@ -1,7 +1,7 @@
 //! The evaluation program in `design/keyline/implementation.md`, over array
 //! indexes.
 //!
-//! A _node_ is an identifier and an _edge_ is a delegation, each named by its
+//! A [`Node`] is an identifier and an [`EdgeId`] a delegation, each named by its
 //! index. `State` interns them and calls [`evaluate`] for both strata and
 //! [`live_rows`] for each query. Nothing here knows about certificates,
 //! digests or caches.
@@ -69,12 +69,20 @@ pub const RELAY: Level = 1;
 /// `Admin`, the top level.
 pub const ADMIN: Level = 4;
 
+/// An identifier, as its index in every per-node array.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Node(pub usize);
+
+/// A delegation, as its index in every per-edge array.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct EdgeId(pub usize);
+
 /// A delegation between nodes.
 #[derive(Clone)]
 pub struct Edge {
-    pub issuer: usize,
-    pub audience: usize,
-    pub subject: usize,
+    pub issuer: Node,
+    pub audience: Node,
+    pub subject: Node,
     pub power: Level,
 }
 
@@ -84,22 +92,22 @@ pub struct Edge {
 /// `about[s]` lists exactly the edges about `s`, sorted by issuer.
 #[derive(Clone)]
 pub struct Graph {
-    /// The delegations. An edge's index here is its name everywhere else.
+    /// The delegations, by [`EdgeId`].
     pub edges: Vec<Edge>,
 
     /// Per node, the edges about it, sorted by issuer.
-    pub about: Vec<Vec<usize>>,
+    pub about: Vec<Vec<EdgeId>>,
 }
 
 /// A revoked delegation, and the issuers of the revocations naming it.
 pub struct Revoked {
-    pub edge: usize,
-    pub revokers: Vec<usize>,
+    pub edge: EdgeId,
+    pub revokers: Vec<Node>,
 }
 
 /// One node's level in a row.
 pub struct Entry {
-    pub node: usize,
+    pub node: Node,
     pub level: Level,
 }
 
@@ -111,7 +119,7 @@ pub type Rows = Vec<Vec<Entry>>;
 pub struct Context {
     /// Per node, whether the set holds it.
     pub excluded: Vec<bool>,
-    pub edges: Vec<usize>,
+    pub edges: Vec<EdgeId>,
 }
 
 /// Stratum 1's verdict on the revocations.
@@ -153,26 +161,26 @@ pub fn evaluate(g: &Graph, revoked: &[Revoked], reaches: Rows) -> Evaluation {
 
 /// Stratum 1: the positive rows of `roots` and of every subject they reach,
 /// blind to revocations.
-pub fn positive(g: &Graph, roots: &[usize]) -> Rows {
+pub fn positive(g: &Graph, roots: &[Node]) -> Rows {
     let excluded = vec![false; g.about.len()];
     let caps = powers(g);
     search(g, roots, &excluded, &caps)
 }
 
 /// The live rows of `subject` and of every subject it reaches.
-pub fn live_rows(g: &Graph, evaluation: &Evaluation, subject: usize) -> Rows {
+pub fn live_rows(g: &Graph, evaluation: &Evaluation, subject: Node) -> Rows {
     let excluded = vec![false; g.about.len()];
     let roots = vec![subject; 1];
     search(g, &roots, &excluded, &evaluation.caps)
 }
 
 /// Every node some edge is about.
-pub fn subjects(g: &Graph) -> Vec<usize> {
+pub fn subjects(g: &Graph) -> Vec<Node> {
     let mut out = Vec::new();
     let mut s = 0;
     while s < g.about.len() {
         if !g.about[s].is_empty() {
-            out.push(s);
+            out.push(Node(s));
         }
         s += 1;
     }
@@ -180,12 +188,12 @@ pub fn subjects(g: &Graph) -> Vec<usize> {
 }
 
 /// `node`'s level in a row, or [`NONE`].
-pub fn level_in(row: &[Entry], node: usize) -> Level {
+pub fn level_in(row: &[Entry], node: Node) -> Level {
     let mut lo = 0;
     let mut hi = row.len();
     while lo < hi {
         let mid = lo + (hi - lo) / 2;
-        if row[mid].node < node {
+        if row[mid].node.0 < node.0 {
             lo = mid + 1;
         } else {
             hi = mid;
@@ -207,12 +215,12 @@ fn coverage(g: &Graph, revoked: &[Revoked], reaches: &[Vec<Entry>]) -> Coverage 
     };
     let mut i = 0;
     while i < revoked.len() {
-        let edge = &g.edges[revoked[i].edge];
+        let edge = &g.edges[revoked[i].edge.0];
         let excluded = exclusion(edge, &revoked[i].revokers, &admin);
         cover(
             edge,
             &revoked[i],
-            &reaches[edge.subject],
+            &reaches[edge.subject.0],
             excluded,
             &mut coverage,
         );
@@ -245,7 +253,7 @@ fn cover(
     if !touches(row, &excluded) {
         return;
     }
-    coverage.covered[revoked.edge] = true;
+    coverage.covered[revoked.edge.0] = true;
     if contains(&revoked.revokers, edge.audience) || excludes_an_endpoint(edge, &excluded) {
         return;
     }
@@ -261,7 +269,7 @@ fn cover(
 }
 
 /// Per node, the subjects it reaches at Admin, however derived.
-fn admin_reach(reaches: &[Vec<Entry>]) -> Vec<Vec<usize>> {
+fn admin_reach(reaches: &[Vec<Entry>]) -> Vec<Vec<Node>> {
     let mut admin = no_lists(reaches.len());
     let mut s = 0;
     while s < reaches.len() {
@@ -269,7 +277,7 @@ fn admin_reach(reaches: &[Vec<Entry>]) -> Vec<Vec<usize>> {
         while i < reaches[s].len() {
             if reaches[s][i].level == ADMIN {
                 let k = reaches[s][i].node;
-                admin[k].push(s);
+                admin[k.0].push(Node(s));
             }
             i += 1;
         }
@@ -281,20 +289,20 @@ fn admin_reach(reaches: &[Vec<Entry>]) -> Vec<Vec<usize>> {
 /// `covered(h, ·)`: each revoker's admin reach and the revoker itself. A third
 /// party's revocation of an Admin delegation spares the delegation's own
 /// subject.
-fn exclusion(edge: &Edge, revokers: &[usize], admin: &[Vec<usize>]) -> Vec<bool> {
+fn exclusion(edge: &Edge, revokers: &[Node], admin: &[Vec<Node>]) -> Vec<bool> {
     let mut excluded = vec![false; admin.len()];
     let mut i = 0;
     while i < revokers.len() {
         let k = revokers[i];
         let exempt = edge.power == ADMIN && k != edge.issuer && k != edge.audience;
         if !(exempt && k == edge.subject) {
-            excluded[k] = true;
+            excluded[k.0] = true;
         }
         let mut j = 0;
-        while j < admin[k].len() {
-            let n = admin[k][j];
+        while j < admin[k.0].len() {
+            let n = admin[k.0][j];
             if !(exempt && n == edge.subject) {
-                excluded[n] = true;
+                excluded[n.0] = true;
             }
             j += 1;
         }
@@ -307,7 +315,7 @@ fn exclusion(edge: &Edge, revokers: &[usize], admin: &[Vec<usize>]) -> Vec<bool>
 fn touches(row: &[Entry], excluded: &[bool]) -> bool {
     let mut i = 0;
     while i < row.len() {
-        if excluded[row[i].node] {
+        if excluded[row[i].node.0] {
             return true;
         }
         i += 1;
@@ -315,7 +323,7 @@ fn touches(row: &[Entry], excluded: &[bool]) -> bool {
     false
 }
 
-fn contains(nodes: &[usize], node: usize) -> bool {
+fn contains(nodes: &[Node], node: Node) -> bool {
     let mut i = 0;
     while i < nodes.len() {
         if nodes[i] == node {
@@ -334,7 +342,7 @@ fn contains(nodes: &[usize], node: usize) -> bool {
 /// Because the answer cannot change, mutation testing skips this function
 /// (`.cargo/mutants.toml`).
 fn excludes_an_endpoint(edge: &Edge, excluded: &[bool]) -> bool {
-    excluded[edge.issuer] || excluded[edge.subject]
+    excluded[edge.issuer.0] || excluded[edge.subject.0]
 }
 
 /// Whether two exclusion sets are equal. Answering `false` for equal sets
@@ -384,7 +392,7 @@ fn live_set(g: &Graph, contexts: &[Context], covered: &[bool]) -> Vec<Level> {
         }
         let mut i = 0;
         while i < found.len() {
-            usable[found[i]] = g.edges[found[i]].power;
+            usable[found[i].0] = g.edges[found[i].0].power;
             i += 1;
         }
     }
@@ -397,16 +405,16 @@ fn find_live(
     ctx: &Context,
     usable: &[Level],
     base: &[Vec<Entry>],
-    found: &mut Vec<usize>,
+    found: &mut Vec<EdgeId>,
 ) {
     let mut candidates = Vec::new();
     let mut roots = Vec::new();
     let mut i = 0;
     while i < ctx.edges.len() {
         let h = ctx.edges[i];
-        if usable[h] == NONE && issuer_level(g, base, h) != NONE {
+        if usable[h.0] == NONE && issuer_level(g, base, h) != NONE {
             candidates.push(h);
-            roots.push(g.edges[h].subject);
+            roots.push(g.edges[h.0].subject);
         }
         i += 1;
     }
@@ -425,9 +433,9 @@ fn find_live(
 }
 
 /// The level of `h`'s issuer over its subject.
-fn issuer_level(g: &Graph, rows: &[Vec<Entry>], h: usize) -> Level {
-    let edge = &g.edges[h];
-    level_in(&rows[edge.subject], edge.issuer)
+fn issuer_level(g: &Graph, rows: &[Vec<Entry>], h: EdgeId) -> Level {
+    let edge = &g.edges[h.0];
+    level_in(&rows[edge.subject.0], edge.issuer)
 }
 
 /// Each uncovered edge's power, and [`NONE`] for a covered one.
@@ -446,7 +454,7 @@ fn grounded(g: &Graph, usable: &[Level], rows: &[Vec<Entry>]) -> Vec<Level> {
     let mut out = Vec::new();
     let mut h = 0;
     while h < g.edges.len() {
-        let live = issuer_level(g, rows, h) != NONE;
+        let live = issuer_level(g, rows, EdgeId(h)) != NONE;
         out.push(if live { usable[h] } else { NONE });
         h += 1;
     }
@@ -487,10 +495,10 @@ fn live_caps(g: &Graph, contexts: &[Context], live: Vec<Level>) -> Vec<Level> {
 }
 
 /// Start each live edge in `edges` from `Relay`.
-fn lower_caps(edges: &[usize], caps: &mut [Level]) {
+fn lower_caps(edges: &[EdgeId], caps: &mut [Level]) {
     let mut i = 0;
     while i < edges.len() {
-        caps[edges[i]] = weaker(caps[edges[i]], RELAY);
+        caps[edges[i].0] = weaker(caps[edges[i].0], RELAY);
         i += 1;
     }
 }
@@ -502,9 +510,9 @@ fn raise_caps(g: &Graph, ctx: &Context, caps: &[Level], next: &mut [Level]) -> b
     let mut i = 0;
     while i < ctx.edges.len() {
         let h = ctx.edges[i];
-        if caps[h] != NONE {
+        if caps[h.0] != NONE {
             live.push(h);
-            roots.push(g.edges[h].subject);
+            roots.push(g.edges[h.0].subject);
         }
         i += 1;
     }
@@ -516,8 +524,8 @@ fn raise_caps(g: &Graph, ctx: &Context, caps: &[Level], next: &mut [Level]) -> b
     let mut i = 0;
     while i < live.len() {
         let h = live[i];
-        let level = weaker(g.edges[h].power, issuer_level(g, &rows, h));
-        raised = raise(&mut next[h], level) || raised;
+        let level = weaker(g.edges[h.0].power, issuer_level(g, &rows, h));
+        raised = raise(&mut next[h.0], level) || raised;
         i += 1;
     }
     raised
@@ -541,7 +549,7 @@ fn raise(cap: &mut Level, level: Level) -> bool {
 /// Each round recomputes every row in place, so later rows see earlier rows'
 /// updates within the round, and stops when a whole round changes none. Levels
 /// only grow and rows are only added, so it must stop.
-fn search(g: &Graph, roots: &[usize], excluded: &[bool], caps: &[Level]) -> Rows {
+fn search(g: &Graph, roots: &[Node], excluded: &[bool], caps: &[Level]) -> Rows {
     let n = g.about.len();
     let mut rows = no_rows(n);
     let mut queued = vec![false; n];
@@ -557,9 +565,9 @@ fn search(g: &Graph, roots: &[usize], excluded: &[bool], caps: &[Level]) -> Rows
         while i < order.len() {
             let root = order[i];
             let row = widest(g, root, excluded, caps, &rows);
-            if !same_row(&row, &rows[root]) {
+            if !same_row(&row, &rows[root.0]) {
                 discover(g, &row, &mut queued, &mut order);
-                rows[root] = row;
+                rows[root.0] = row;
                 changed = true;
             }
             i += 1;
@@ -572,20 +580,20 @@ fn search(g: &Graph, roots: &[usize], excluded: &[bool], caps: &[Level]) -> Rows
 
 /// Queue every subject in `row`. Any other node's row is itself alone, which
 /// composes to nothing new.
-fn discover(g: &Graph, row: &[Entry], queued: &mut [bool], order: &mut Vec<usize>) {
+fn discover(g: &Graph, row: &[Entry], queued: &mut [bool], order: &mut Vec<Node>) {
     let mut i = 0;
     while i < row.len() {
         let node = row[i].node;
-        if !g.about[node].is_empty() {
+        if !g.about[node.0].is_empty() {
             enqueue(node, queued, order);
         }
         i += 1;
     }
 }
 
-fn enqueue(node: usize, queued: &mut [bool], order: &mut Vec<usize>) {
-    if !queued[node] {
-        queued[node] = true;
+fn enqueue(node: Node, queued: &mut [bool], order: &mut Vec<Node>) {
+    if !queued[node.0] {
+        queued[node.0] = true;
         order.push(node);
     }
 }
@@ -602,7 +610,7 @@ fn enqueue(node: usize, queued: &mut [bool], order: &mut Vec<usize>) {
 /// expanded at most once, which bounds the loop.
 fn widest(
     g: &Graph,
-    root: usize,
+    root: Node,
     excluded: &[bool],
     caps: &[Level],
     rows: &[Vec<Entry>],
@@ -616,11 +624,11 @@ fn widest(
         let mut i = 0;
         while i < queues[level as usize].len() {
             let node = queues[level as usize][i];
-            if best[node] == NONE {
-                best[node] = level;
+            if best[node.0] == NONE {
+                best[node.0] = level;
                 step_along_edges(g, root, node, level, excluded, caps, &mut queues);
                 if node != root {
-                    step_into_members(&rows[node], level, excluded, &mut queues);
+                    step_into_members(&rows[node.0], level, excluded, &mut queues);
                 }
             }
             i += 1;
@@ -634,21 +642,21 @@ fn widest(
 /// `level`, issued.
 fn step_along_edges(
     g: &Graph,
-    root: usize,
-    node: usize,
+    root: Node,
+    node: Node,
     level: Level,
     excluded: &[bool],
     caps: &[Level],
-    queues: &mut [Vec<usize>],
+    queues: &mut [Vec<Node>],
 ) {
-    let about = &g.about[root];
+    let about = &g.about[root.0];
     let mut i = first_from(g, about, node);
-    while i < about.len() && g.edges[about[i]].issuer == node {
+    while i < about.len() && g.edges[about[i].0].issuer == node {
         let h = about[i];
         relax(
             excluded,
-            g.edges[h].audience,
-            weaker(level, caps[h]),
+            g.edges[h.0].audience,
+            weaker(level, caps[h.0]),
             queues,
         );
         i += 1;
@@ -656,12 +664,7 @@ fn step_along_edges(
 }
 
 /// Queue every member of a node settled at `level`.
-fn step_into_members(
-    members: &[Entry],
-    level: Level,
-    excluded: &[bool],
-    queues: &mut [Vec<usize>],
-) {
+fn step_into_members(members: &[Entry], level: Level, excluded: &[bool], queues: &mut [Vec<Node>]) {
     let mut i = 0;
     while i < members.len() {
         relax(
@@ -675,20 +678,20 @@ fn step_into_members(
 }
 
 /// Queue `node` at `level`, unless it is excluded.
-fn relax(excluded: &[bool], node: usize, level: Level, queues: &mut [Vec<usize>]) {
-    if !excluded[node] {
+fn relax(excluded: &[bool], node: Node, level: Level, queues: &mut [Vec<Node>]) {
+    if !excluded[node.0] {
         queues[level as usize].push(node);
     }
 }
 
 /// The position in `about`, sorted by issuer, of the first edge whose issuer
 /// is not below `issuer`.
-pub fn first_from(g: &Graph, about: &[usize], issuer: usize) -> usize {
+pub fn first_from(g: &Graph, about: &[EdgeId], issuer: Node) -> usize {
     let mut lo = 0;
     let mut hi = about.len();
     while lo < hi {
         let mid = lo + (hi - lo) / 2;
-        if g.edges[about[mid]].issuer < issuer {
+        if g.edges[about[mid].0].issuer.0 < issuer.0 {
             lo = mid + 1;
         } else {
             hi = mid;
@@ -704,7 +707,10 @@ fn to_row(best: &[Level]) -> Vec<Entry> {
     while node < best.len() {
         let level = best[node];
         if level != NONE {
-            row.push(Entry { node, level });
+            row.push(Entry {
+                node: Node(node),
+                level,
+            });
         }
         node += 1;
     }
@@ -744,7 +750,7 @@ fn weaker(a: Level, b: Level) -> Level {
     }
 }
 
-fn no_lists(n: usize) -> Vec<Vec<usize>> {
+fn no_lists(n: usize) -> Vec<Vec<Node>> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < n {
