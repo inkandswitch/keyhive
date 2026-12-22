@@ -101,6 +101,18 @@ Kernel-checked about the value form, and through K2 about the threshold form:
 | Peer immunity: admins of one node cannot remove each other | `self_issued_admin_answers_only_to_its_parties`        |
 | Rotating a role escapes its removed admins, if the role held at most Edit over its subjects | `rotation_escapes_frozen_reach`, `Cut.within` |
 
+_Consequence: a delegation can wake a dormant revocation._ `covered` reads the revoker's reach over the whole set, and reach only grows (`reaches_mono`). So a revocation that covers nothing when it is signed can take effect once its issuer gains Admin:
+
+```certflow
+(Doc)-[edit(Doc)]->(Members)        : Members holds Edit over Doc
+(Members)-[admin(Members)]->(Alice) : Alice administers Members
+bob: (Alice)-[edit(Members)]->(Bob) : Alice adds Bob to Members
+(Carol)-<revoke>-x[bob]             : Carol is an outsider, so this does nothing yet
+(Alice)-[admin(Members)]->(Carol)   : Members enters Carol's reach, and Bob is out
+```
+
+Removing Carol does not bring Bob back (`covered_permanent`); re-issuing his membership does. This is order independence at work: the same certificates with the promotion first give the same answer. The README accepts it (§ Admin Reach), since growing coverage only removes access. An Admin membership for Bob would be spared by peer immunity (K9).
+
 ### K7. The generator rarely built the shapes behind the design's claims
 
 The sets every law and the Lean differential test check come from one generator (`keyline/src/test_utils/conformance/gen.rs`). Measured over 2000 sets by `generator_coverage`, a duel between two admins occurred in 1.2% of them and a delegation revoked by two third parties in 5%, and no shape was planted for seniority (a role admin against the supply into its role) or for rotation away from an ex-admin. These are the kinds of claim past design bugs broke.
@@ -162,10 +174,18 @@ The README (§ The Ex-Admin Sharp Edge) claims that rotating a role escapes an e
 
 _Changed._ The README now says that a supply at Admin is spared as its own subject. It had said that every supply into an in-reach document stays revocable.
 
+### K11. A Rust `level` pass computes the model's
+
+The crate was tied to the model only by differential testing on sampled sets. `formal/aeneas` proves one piece of Rust equal to the model on every input: a kernel of the `level` pass, the fixed point every part of evaluation is built from. Charon and Aeneas translate `formal/aeneas/rust` into Lean, and `keyline_kernel.level.spec` (`formal/aeneas/Refinement/Level.lean`) shows that the translation returns, without panicking or overflowing, a table equal cell for cell to `Keyline.level`, whenever `4 n² + 1` fits in a `usize`. It uses only the standard axioms.
+
+The kernel is written for the proof: `Vec`, indexing and `while` loops, iterating the model's rounds over a table. The crate's backends compute levels with a bucketed widest-path search over maps, which Aeneas does not translate, so they stay tied to the model by testing.
+
+_Evidence._ About 700 lines of Lean over the 380 that Aeneas generates, one loop invariant per Rust loop. The proof found no disagreement between the kernel and the model.
+
 ## Not Yet Formalized
 
 > [!NOTE]
 > The models cover Keyline's evaluation and nothing else yet.
 
-- _The link to the Rust._ The crate is tied to the model by differential testing on sampled sets, not by proof. A refinement proof of a small kernel (Aeneas or hax) would close that for the code it covers.
+- _The crate's evaluator._ Only the `level` kernel of K11 is proven against the model. The backends' widest-path search, and the live set, caps and coverage built on it, are tied to the model by differential testing on sampled sets.
 - _Everything outside evaluation._ Keyline's store, encoding and signatures, and the rest of Keyhive.
