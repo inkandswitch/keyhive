@@ -22,13 +22,16 @@ theorem round_get {n : Nat} {E : List Edge} {ex : Node → Bool} {t : Table} {s 
   rw [Table.get_tabulate_in hs hx]
   rfl
 
+/-- A round keeps the size of the table. -/
 theorem round_n {n : Nat} {E : List Edge} {ex : Node → Bool} {t : Table} :
     (round n E ex t).n = n := rfl
 
+/-- The row of cell `s * n + x` is `s`. -/
 theorem cell_div {n s x : Nat} (hx : x < n) : (s * n + x) / n = s := by
   have hn : 0 < n := by omega
   rw [Nat.add_comm, Nat.add_mul_div_right _ _ hn, Nat.div_eq_of_lt hx, Nat.zero_add]
 
+/-- The column of cell `s * n + x` is `x`. -/
 theorem cell_mod {n s x : Nat} (hx : x < n) : (s * n + x) % n = x := by
   rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hx]
 
@@ -38,6 +41,7 @@ namespace keyline_kernel
 
 open Keyline Keyline.Refinement
 
+/-- `round`'s loop: if the cells written so far are the model's, the finished table is. -/
 theorem round_loop.spec (m : alloc.vec.Vec U8) (n : Usize) (edges : alloc.vec.Vec Edge)
     (ex : alloc.vec.Vec Bool) (mt : Table)
     (hv : Agrees n.val m mt) (hn : n.val * n.val ≤ Usize.max)

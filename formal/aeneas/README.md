@@ -4,7 +4,7 @@ Proofs that Rust code computes what the Lean model of Keyline specifies. [Charon
 
 Two pieces of Rust are covered:
 
-- _The coverage pass of `ReferenceKeyline`._ `keyline_memory/src/reference/eval.rs` is included by path, so the proof is about the file the crate compiles. A revocation _covers_ the revoker and its admin reach, and a delegation is live only if a route for it avoids every covered node. The pass decides which revocations can matter, and groups the revoked delegations that share a search. The rest of `eval.rs` is translated but not proven.
+- _The first stratum of `ReferenceKeyline`:_ its search and its coverage pass. `keyline_memory/src/reference/eval.rs` is included by path, so the proof is about the file the crate compiles. The search computes who has what level over whom, and every later pass uses it. A revocation _covers_ the revoker and its admin reach, and a delegation is live only if a route for it avoids every covered node. The coverage pass decides which revocations can matter, and groups the revoked delegations that share a search. The live set and caps are translated but not proven.
 - _A `level` pass written for the proof._ Rules 1–3 of `level(s, x, h, l)` for one exclusion set, iterated to a fixed point as the model does it. No backend runs it.
 
 ```mermaid
@@ -14,7 +14,7 @@ flowchart LR
   llbc["keyline_kernel.llbc"]
   gen["Kernel/KeylineKernel.lean"]
   model["formal/lean: the model"]
-  proof["Refinement: coverage.spec, level.spec"]
+  proof["Refinement: search.spec, stratum1.spec, level.spec"]
 
   eval -- "#[path]" --> rust
   rust -- charon --> llbc
@@ -37,8 +37,36 @@ flowchart LR
 | `Refinement/Exclusion.lean`   | `eval.rs`: `admin_reach`, `exclusion`, and the small functions `cover` calls                    |
 | `Refinement/Coverage.lean`    | `eval.rs`: `cover` and `coverage`, against the model's `covered`; `coverage.spec`               |
 | `Refinement/CoverageExample.lean` | An input that meets `coverage.spec`'s assumptions                                           |
+| `Refinement/Derivation.lean`  | What a search should find, over indexes: `Derives` across subjects, `Path` within one          |
+| `Refinement/Queues.lean`      | `eval.rs`: `relax`, `to_row`, and the steps along an edge and into members                      |
+| `Refinement/Widest.lean`      | `eval.rs`: `widest`, the bucketed widest-path pass over one subject                             |
+| `Refinement/Search.lean`      | `eval.rs`: `enqueue`, `discover` and `search`; `search.spec`                                    |
+| `Refinement/Positive.lean`    | `eval.rs`: `subjects`, `powers` and `positive`, against the model's `reaches`; `stratum1.spec`  |
+| `Refinement/PositiveExample.lean` | An input that meets `stratum1.spec`'s assumptions                                           |
 
 ## What Is Proven
+
+### Search
+
+```lean
+theorem eval.search.spec (g : eval.Graph) (roots : Slice eval.Node) (excluded : Slice Bool)
+    (caps : Slice U8) (inp : SearchInput g roots.val excluded.val caps.val) :
+    eval.search g roots excluded caps
+      ⦃ r => Found g excluded.val caps.val roots.val r.val ⦄
+```
+
+For any caps and any exclusion set, `search` stops, does not panic, and returns rows (`Found`) in which:
+
+- every level is derivable by rules 1–3;
+- the rows of the roots, and of every subject with edges that a root reaches, hold every level that is.
+
+`Found.level_eq` restates this against the model: such a row is the model's `level`, node for node. The search passes over its subjects again until no row changes. It stops because rows only rise.
+
+`SearchInput` asks for a graph as `State` keeps it (`GraphWf`: each subject's list names its edges once, sorted by issuer), and for `1 + edges + standings` to fit in a `usize`, where `standings` counts the pairs of a subject and a node with standing over it. That is the most a pass can queue.
+
+### Stratum 1
+
+`stratum1.spec`: on a well-formed graph, `subjects`, then `positive`, then `coverage` computes the model's `covered`. It joins the search to the theorem below, whose `Holds` it proves (`eval.positive.spec`). `PositiveExample.lean` shows that its assumptions can be met.
 
 ### Coverage
 
@@ -77,8 +105,8 @@ Through the model's own theorems, the kernel's result is therefore the least fix
 ## What Is Trusted
 
 1. _The translation._ Charon and Aeneas turn the Rust into Lean that is meant to have the same behaviour, panics and overflow included. A bug in either, or in Aeneas's model of `Vec` and machine integers, would make the proof about a different program.
-2. _The coverage proof's assumptions._ `Represents` is `State`'s job: it interns identifiers and delegations and lists the revokers. `Holds` is the search's: it computes the rows. Neither is proven.
-3. _The rest of the evaluators._ The search, live set and caps of `eval.rs`, and all of `MemoryKeyline`, are tied to the model by differential testing. The `level` pass proves nothing about them: they use a bucketed widest-path search, and it iterates over a table.
+2. _`State`._ `Represents` and `GraphWf` are its job: it interns identifiers and delegations, keeps each subject's edges in order and lists the revokers. That is tested, not proven, and so is the order in which `State` calls the passes, which `stratum1.spec` writes out by hand.
+3. _The rest of the evaluators._ The live set and caps of `eval.rs`, and all of `MemoryKeyline`, are tied to the model by differential testing. The `level` pass proves nothing about them.
 4. _Everything [`formal/lean`](../lean/README.md#what-is-trusted) trusts._
 
 ## Running

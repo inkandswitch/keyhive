@@ -22,6 +22,7 @@ theorem cell_lt {n s x : Nat} (hs : s < n) (hx : x < n) : s * n + x < n * n := b
   rw [Nat.succ_mul] at this
   omega
 
+/-- The model's table has no standing outside its bounds. -/
 theorem get_out {t : Table} {s x : Nat} (h : ¬(s < t.n ∧ x < t.n)) : t.get s x = none := by
   simp [Table.get, h]
 
@@ -31,6 +32,7 @@ namespace keyline_kernel
 
 open Keyline Keyline.Refinement
 
+/-- The kernel's `get` reads the model's cell, and does not panic outside the bounds. -/
 @[step]
 theorem get.spec (v : alloc.vec.Vec U8) (n s x : Usize) (t : Table) (hv : Agrees n.val v t)
     (hn : n.val * n.val ≤ Usize.max) :

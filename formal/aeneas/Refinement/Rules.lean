@@ -11,8 +11,10 @@ open Aeneas Aeneas.Std Result
 
 namespace Keyline.Refinement
 
+/-- Joining with no standing changes nothing. -/
 theorem join_none (a : Option Power) : join a none = a := by cases a <;> rfl
 
+/-- A join over one more index joins that index's value on. -/
 theorem joinOver_range_succ {v : Nat → Option Power} (k : Nat) :
     joinOver (List.range (k + 1)) v = join (joinOver (List.range k) v) (v k) := by
   simp [joinOver, List.range_succ, List.foldl_append]
@@ -21,6 +23,7 @@ theorem joinOver_range_succ {v : Nat → Option Power} (k : Nat) :
 def capPower (c : U8) : Power :=
   if c.val ≤ 1 then .relay else if c.val = 2 then .read else if c.val = 3 then .edit else .admin
 
+/-- A cap from 1 to 4 encodes the power it stands for. -/
 theorem enc_capPower {c : U8} (h1 : 1 ≤ c.val) (h4 : c.val ≤ 4) :
     enc (some (capPower c)) = c.val := by
   unfold capPower
@@ -46,6 +49,7 @@ def edgeAt (t : Table) (excluded : Node → Bool) (s x : Nat) (e : Edge) : Optio
     meet (t.get s e.1.issuer) (some e.2)
   else none
 
+/-- A join over a list with one more element joins that element's value on. -/
 theorem joinOver_append {β : Type} (L : List β) (b : β) (v : β → Option Power) :
     joinOver (L ++ [b]) v = join (joinOver L v) (v b) := by
   simp [joinOver, List.foldl_append]
@@ -60,6 +64,8 @@ namespace keyline_kernel
 
 open Keyline Keyline.Refinement
 
+/-- `via_member`'s loop: from the join over the first `k` members, it returns the join
+over all of them. -/
 theorem via_member_loop.spec (m : alloc.vec.Vec U8) (n s x : Usize) (t : Table)
     (hv : Agrees n.val m t) (hn : n.val * n.val ≤ Usize.max) (acc : U8) (k : Usize)
     (hk : k.val ≤ n.val)
@@ -98,11 +104,14 @@ theorem via_member_loop.spec (m : alloc.vec.Vec U8) (n s x : Usize) (t : Table)
       simpa using hacc
   · exact ⟨hk, hacc⟩
 
+/-- The first `i + 1` edges, as the model's, are the first `i` and then edge `i`. -/
 theorem take_succ_map {l : List keyline_kernel.Edge} {i : Nat} (h : i < l.length) :
     (l.take (i + 1)).map toModel = (l.take i).map toModel ++ [toModel l[i]] := by
   rw [List.take_add_one, List.getElem?_eq_getElem h, List.map_append]
   rfl
 
+/-- `via_edge`'s loop: from the join over the first `i` edges, it returns the join over
+all of them. -/
 theorem via_edge_loop.spec (m : alloc.vec.Vec U8) (n : Usize) (edges : alloc.vec.Vec Edge)
     (ex : alloc.vec.Vec Bool) (s x : Usize) (t : Table)
     (hv : Agrees n.val m t) (hn : n.val * n.val ≤ Usize.max)
@@ -171,6 +180,7 @@ theorem via_edge_loop.spec (m : alloc.vec.Vec U8) (n : Usize) (edges : alloc.vec
       simpa [WP.spec_ok] using hacc
   · exact ⟨hi, hacc⟩
 
+/-- The kernel's `via_edge` is rule 2 of the model at one cell. -/
 @[step]
 theorem via_edge.spec (m : alloc.vec.Vec U8) (n : Usize) (edges : alloc.vec.Vec Edge)
     (ex : alloc.vec.Vec Bool) (s x : Usize) (t : Table)
@@ -183,6 +193,7 @@ theorem via_edge.spec (m : alloc.vec.Vec U8) (n : Usize) (edges : alloc.vec.Vec 
   · simp
   · simp [NONE, joinOver, enc]
 
+/-- The kernel's `via_member` is rule 3 of the model at one cell. -/
 @[step]
 theorem via_member.spec (m : alloc.vec.Vec U8) (n s x : Usize) (t : Table)
     (hv : Agrees n.val m t) (hn : n.val * n.val ≤ Usize.max) :

@@ -61,6 +61,10 @@ namespace keyline_kernel
 
 open Keyline Keyline.Refinement
 
+/-- A vector's slice holds the vector's elements. -/
+theorem deref_val {α : Type} (v : alloc.vec.Vec α) : v.deref.val = v.val := by
+  simp [alloc.vec.Vec.deref]
+
 /-- `Node`'s `==` compares indexes. -/
 @[step]
 theorem eval.Node.eq.spec (a b : eval.Node) :

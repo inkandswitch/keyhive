@@ -25,10 +25,6 @@ namespace keyline_kernel
 
 open Keyline Keyline.Refinement
 
-/-- A vector's slice holds the vector's elements. -/
-theorem deref_val {α : Type} (v : alloc.vec.Vec α) : v.deref.val = v.val := by
-  simp [alloc.vec.Vec.deref]
-
 /-- Some context with exclusion set `ex` holds edge `i`. -/
 def Grouped (cs : List eval.Context) (i : Nat) (ex : List Bool) : Prop :=
   ∃ c ∈ cs, c.excluded.val = ex ∧ ∃ e ∈ c.edges.val, e.val = i

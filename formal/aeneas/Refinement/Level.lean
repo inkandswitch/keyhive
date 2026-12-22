@@ -47,9 +47,12 @@ theorem agrees_of_val {n : Nat} {v v' : alloc.vec.Vec U8} {t : Table} (hval : v.
   ⟨h.1, by show v'.val.length = _; rw [← hval]; exact h.2.1,
     fun s x hs hx => by rw [← hval]; exact h.2.2 s x hs hx⟩
 
+/-- One step of the model's fixed-point iteration: stop if nothing changed. -/
 theorem iterate_succ {α : Type} [BEq α] (f : α → α) (k : Nat) (x : α) :
     iterate f (k + 1) x = if f x == x then x else iterate f k (f x) := rfl
 
+/-- The model's starting table gives each node that is not excluded Admin over itself,
+and nothing else. -/
 theorem seed_get {n : Nat} {ex : Node → Bool} {s x : Nat} (hs : s < n) (hx : x < n) :
     (seed n ex).get s x = if s = x ∧ !ex s then some .admin else none := by
   unfold seed
@@ -61,6 +64,7 @@ namespace keyline_kernel
 
 open Keyline Keyline.Refinement
 
+/-- The kernel's `round` is one round of the model, cell for cell. -/
 @[step]
 theorem round.spec (m : alloc.vec.Vec U8) (n : Usize) (edges : alloc.vec.Vec Edge)
     (ex : alloc.vec.Vec Bool) (mt : Table)
@@ -98,6 +102,7 @@ macro "seed_push " c:term : tactic => `(tactic| (
       simp only [htl, Nat.sub_self, List.getElem_cons_zero]
       rw [← hs, ← hx, hc]))
 
+/-- `seed`'s loop: if the cells written so far are the model's, the finished table is. -/
 theorem seed_loop.spec (n : Usize) (ex : alloc.vec.Vec Bool) (hex : ex.length = n.val)
     (hn : n.val * n.val ≤ Usize.max)
     (t : alloc.vec.Vec U8) (i : Usize) (hi : i.val ≤ n.val * n.val) (ht : t.length = i.val)
@@ -153,6 +158,7 @@ theorem seed_loop.spec (n : Usize) (ex : alloc.vec.Vec Bool) (hex : ex.length = 
       rw [hcells (s * n.val + x) (by rw [hin]; exact cell_lt hs hx), cell_div hx, cell_mod hx]
   · exact ⟨hi, ht, hcells⟩
 
+/-- `same`'s loop: if two tables agree so far, it returns whether they agree throughout. -/
 theorem same_loop.spec (a b : alloc.vec.Vec U8) (hl : a.val.length = b.val.length)
     (i : Usize) (hi : i.val ≤ a.val.length) (hpre : ∀ j, j < i.val → a.val[j]! = b.val[j]!) :
     same_loop a b i ⦃ r => (r = true ↔ a.val = b.val) ⦄ := by
@@ -195,6 +201,7 @@ theorem same_loop.spec (a b : alloc.vec.Vec U8) (hl : a.val.length = b.val.lengt
       exact hpre j (by omega)
   · exact ⟨hi, hpre⟩
 
+/-- The kernel's `same` returns whether two tables are equal. -/
 @[step]
 theorem same.spec (a b : alloc.vec.Vec U8) : same a b ⦃ r => (r = true ↔ a.val = b.val) ⦄ := by
   unfold same
@@ -215,6 +222,7 @@ theorem same.spec (a b : alloc.vec.Vec U8) : same a b ⦃ r => (r = true ↔ a.v
     · simp
     · intro j hj; simp at hj
 
+/-- The kernel's `seed` is the model's starting table. -/
 @[step]
 theorem seed.spec (n : Usize) (ex : alloc.vec.Vec Bool) (hex : ex.length = n.val)
     (hn : n.val * n.val ≤ Usize.max) :
@@ -225,6 +233,8 @@ theorem seed.spec (n : Usize) (ex : alloc.vec.Vec Bool) (hex : ex.length = n.val
   · simp
   · intro j hj; simp at hj
 
+/-- The fixed-point loop: from tables that agree, the kernel and the model still agree
+after iterating with the same fuel. -/
 theorem level_loop.spec (n : Usize) (edges : alloc.vec.Vec Edge) (ex : alloc.vec.Vec Bool)
     (hn : n.val * n.val ≤ Usize.max)
     (he : ∀ e ∈ edges.val, e.audience.val < ex.length ∧ 1 ≤ e.cap.val ∧ e.cap.val ≤ 4)
