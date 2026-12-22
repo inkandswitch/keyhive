@@ -206,10 +206,22 @@ The statement has a size limit, `1 + edges + standings ≤ usize::MAX`, for the 
 
 _Evidence._ About 2,200 lines of Lean, on the standard axioms only. An example input meets the assumptions. The proof found no disagreement between the search and the model.
 
+### K14. `ReferenceKeyline`'s evaluator computes the model's evaluation
+
+`query.spec` (`aeneas/Refinement/Evaluate.lean`) covers `eval.rs` from end to end. Given a certificate set's edges and revocations, the evaluator stops, does not panic, and gives every node the level over a subject that the model does. `Evaluated.is_live` and `Evaluated.conveyed` say the same of `is_live` and `conveyed_power`. With K12 and K13 this proves all five shortcuts that `eval.rs` documents.
+
+Two of the shortcuts are about the live set and the caps. The model grows the live set from nothing, one round per link of the longest chain. The evaluator makes every uncovered delegation usable from the first round, even one that turns out to be dead, and gives it its full power as a cap. `levels_of_sound_closed` (`lean/Keyline/Proof/Shortcuts.lean`) shows why no answer changes. A derivation steps along an edge only from an issuer it has already reached, and for an uncovered delegation that alone makes it live. So a dead one in the list is never used, and a cap that is too high is clamped by the level its issuer arrives with.
+
+The argument fails for a covered delegation, because its issuer must be reached on a route that avoids the covered nodes. Those still need the fixed point from below, and the evaluator computes it only for them.
+
+The assumptions are `State`'s part: the graph is well-formed and stands for the certificate set, the passes run in the order the theorem writes out, and the queues fit in memory.
+
+_Evidence._ About 2,200 lines of Lean over `eval.rs`'s translation and 260 on the model, on the standard axioms only. An example input meets the assumptions, and the theorem gives its answer. The proof found no disagreement between the evaluator and the model.
+
 ## Not Yet Formalized
 
 > [!NOTE]
 > The models cover Keyline's evaluation and nothing else yet.
 
-- _The crate's evaluator._ Of `ReferenceKeyline`, the search and the coverage pass are proven against the model (K12, K13). Its live set and caps, the interning in `State`, and all of `MemoryKeyline` are tied to the model by differential testing on sampled sets. Aeneas translates all of `keyline_memory/src/reference/eval.rs`; the rest of its proof is not written.
+- _The rest of the crate._ `ReferenceKeyline`'s evaluator is proven against the model (K12 to K14). The interning in its `State`, and all of `MemoryKeyline`, are tied to the model by differential testing on sampled sets.
 - _Everything outside evaluation._ Keyline's store, encoding and signatures, and the rest of Keyhive.

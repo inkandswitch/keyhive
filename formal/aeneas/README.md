@@ -4,7 +4,7 @@ Proofs that Rust code computes what the Lean model of Keyline specifies. [Charon
 
 Two pieces of Rust are covered:
 
-- _The first stratum of `ReferenceKeyline`:_ its search and its coverage pass. `keyline_memory/src/reference/eval.rs` is included by path, so the proof is about the file the crate compiles. The search computes who has what level over whom, and every later pass uses it. A revocation _covers_ the revoker and its admin reach, and a delegation is live only if a route for it avoids every covered node. The coverage pass decides which revocations can matter, and groups the revoked delegations that share a search. The live set and caps are translated but not proven.
+- _`ReferenceKeyline`'s evaluator,_ `keyline_memory/src/reference/eval.rs`, included by path so that the proof is about the file the crate compiles. It has four parts. The _search_ computes who has what level over whom, and the others use it. A revocation _covers_ the revoker and its admin reach, and a delegation is live only if a route for it avoids every covered node: the _coverage_ pass decides which revocations can matter, and groups the revoked delegations that share a search. The _live set_ and the _caps_ then say which delegations count, and for how much.
 - _A `level` pass written for the proof._ Rules 1–3 of `level(s, x, h, l)` for one exclusion set, iterated to a fixed point as the model does it. No backend runs it.
 
 ```mermaid
@@ -14,7 +14,7 @@ flowchart LR
   llbc["keyline_kernel.llbc"]
   gen["Kernel/KeylineKernel.lean"]
   model["formal/lean: the model"]
-  proof["Refinement: search.spec, stratum1.spec, level.spec"]
+  proof["Refinement: stratum2.spec, query.spec, level.spec"]
 
   eval -- "#[path]" --> rust
   rust -- charon --> llbc
@@ -42,9 +42,36 @@ flowchart LR
 | `Refinement/Widest.lean`      | `eval.rs`: `widest`, the bucketed widest-path pass over one subject                             |
 | `Refinement/Search.lean`      | `eval.rs`: `enqueue`, `discover` and `search`; `search.spec`                                    |
 | `Refinement/Positive.lean`    | `eval.rs`: `subjects`, `powers` and `positive`, against the model's `reaches`; `stratum1.spec`  |
-| `Refinement/PositiveExample.lean` | An input that meets `stratum1.spec`'s assumptions                                           |
+| `Refinement/Issuers.lean`     | `eval.rs`: `level_in`, `issuer_level`, `uncovered`, `grounded`, `lower_caps` and `raise`        |
+| `Refinement/Conveyed.lean`    | A list of caps as the model's edges; sound and closed caps, edge by edge                        |
+| `Refinement/LiveSet.lean`     | `eval.rs`: `find_live` and `live_set`, against the model's live set                             |
+| `Refinement/LiveCaps.lean`    | `eval.rs`: `raise_caps` and `live_caps`, against the model's caps                               |
+| `Refinement/Evaluate.lean`    | `eval.rs`: `evaluate` and `live_rows`; `stratum2.spec` and `query.spec`                         |
+| `Refinement/EvaluateExample.lean` | An input that meets the end-to-end theorems' assumptions, and its answer                    |
 
 ## What Is Proven
+
+### The Whole Evaluation
+
+```lean
+theorem query.spec {g : eval.Graph} {S : CertSet} (st : Stands g S)
+    (revoked : Slice eval.Revoked) (rep : Represents g revoked.val S) (subject : eval.Node)
+    (hs : subject.val < g.about.val.length) :
+    (do let roots ← eval.subjects g
+        let rows ← eval.positive g roots.deref
+        let r ← eval.evaluate g revoked rows
+        eval.live_rows g r subject) ⦃ rows => ∀ x : Nat, lev (row rows.val subject.val) x =
+      enc ((Keyline.evaluate S).levels.get subject.val x) ⦄
+```
+
+If the graph and revocations stand for the certificate set `S`, then the evaluator stops, does not panic, and gives every node the level over `subject` that the model does. `stratum2.spec` is the same without the query, and says what `evaluate` returns (`Evaluated`). Two more answers follow from it:
+
+- `Evaluated.is_live`: an edge has a cap exactly when the model holds its delegation live;
+- `Evaluated.conveyed`: the level a delegation conveys, read as `State::conveyed_power` reads it, is the model's.
+
+The evaluator takes shortcuts that the model does not. An uncovered edge is usable from the first round, and its cap is its power. `formal/lean/Keyline/Proof/Shortcuts.lean` says why the answers are the same: any caps that convey nothing the model does not (_sound_), and that a further round would not raise (_closed_), give the model's levels.
+
+`EvaluateExample.lean` shows that the assumptions can be met, and reads off an answer: a document that revokes its delegation to Alice gives Alice no level.
 
 ### Search
 
@@ -66,7 +93,7 @@ For any caps and any exclusion set, `search` stops, does not panic, and returns 
 
 ### Stratum 1
 
-`stratum1.spec`: on a well-formed graph, `subjects`, then `positive`, then `coverage` computes the model's `covered`. It joins the search to the theorem below, whose `Holds` it proves (`eval.positive.spec`). `PositiveExample.lean` shows that its assumptions can be met.
+`stratum1.spec`: on a well-formed graph, `subjects`, then `positive`, then `coverage` computes the model's `covered`. It joins the search to the theorem below, whose `Holds` it proves (`eval.positive.spec`).
 
 ### Coverage
 
@@ -105,8 +132,8 @@ Through the model's own theorems, the kernel's result is therefore the least fix
 ## What Is Trusted
 
 1. _The translation._ Charon and Aeneas turn the Rust into Lean that is meant to have the same behaviour, panics and overflow included. A bug in either, or in Aeneas's model of `Vec` and machine integers, would make the proof about a different program.
-2. _`State`._ `Represents` and `GraphWf` are its job: it interns identifiers and delegations, keeps each subject's edges in order and lists the revokers. That is tested, not proven, and so is the order in which `State` calls the passes, which `stratum1.spec` writes out by hand.
-3. _The rest of the evaluators._ The live set and caps of `eval.rs`, and all of `MemoryKeyline`, are tied to the model by differential testing. The `level` pass proves nothing about them.
+2. _`State`._ `Represents` and `GraphWf` are its job: it interns identifiers and delegations, keeps each subject's edges in order and lists the revokers. That is tested, not proven, and so is the order in which `State` calls the passes, which `query.spec` writes out by hand. `Stands` also assumes that the graph has no node the certificates do not name, and that a search's queues fit in memory.
+3. _The other backend._ `MemoryKeyline` is tied to the model by differential testing. These proofs say nothing about its own evaluator.
 4. _Everything [`formal/lean`](../lean/README.md#what-is-trusted) trusts._
 
 ## Running

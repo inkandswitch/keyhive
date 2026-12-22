@@ -29,6 +29,26 @@ open Keyline Keyline.Refinement
 def Grouped (cs : List eval.Context) (i : Nat) (ex : List Bool) : Prop :=
   ∃ c ∈ cs, c.excluded.val = ex ∧ ∃ e ∈ c.edges.val, e.val = i
 
+/-- How many edges the contexts hold in all. -/
+def held (cs : List eval.Context) : Nat := (cs.map (·.edges.val.length)).sum
+
+/-- Appending a context adds the edges it holds. -/
+theorem held_append {cs : List eval.Context} {c : eval.Context} :
+    held (cs ++ [c]) = held cs + c.edges.val.length := by simp [held]
+
+/-- No context holds more edges than all of them do. -/
+theorem le_held {cs : List eval.Context} {c : eval.Context} (m : c ∈ cs) :
+    c.edges.val.length ≤ held cs :=
+  List.le_sum_of_mem (List.mem_map_of_mem (f := fun c : eval.Context => c.edges.val.length) m)
+
+/-- Adding an edge to one context adds one to the total. -/
+theorem held_set {c : eval.Context} : ∀ {cs : List eval.Context} {n : Nat} (hn : n < cs.length),
+    c.edges.val.length = cs[n].edges.val.length + 1 → held (cs.set n c) = held cs + 1
+  | _ :: _, 0, _, h => by simp [held] at h ⊢; omega
+  | _ :: cs, n + 1, hn, h => by
+    have := held_set (cs := cs) (n := n) (by simpa using hn) (by simpa using h)
+    simp [held] at this ⊢; omega
+
 /-- Appending a context adds that context's edges. -/
 theorem grouped_append {cs : List eval.Context} {c : eval.Context} {i : Nat} {ex : List Bool} :
     Grouped (cs ++ [c]) i ex ↔
@@ -104,8 +124,7 @@ theorem eval.cover.spec (edge : eval.Edge) (revoked : eval.Revoked) (es : Slice 
           flag excluded.val edge.issuer.val = false ∧
           flag excluded.val edge.subject.val = false)) ∧
       r.contexts.val.length ≤ c.contexts.val.length + 1 ∧
-      ∀ M, (∀ x ∈ c.contexts.val, x.edges.val.length ≤ M) →
-        ∀ x ∈ r.contexts.val, x.edges.val.length ≤ M + 1 ⦄ := by
+      held r.contexts.val ≤ held c.contexts.val + 1 ⦄ := by
   unfold eval.cover
   dsimp only
   have hrow' : ∀ e ∈ es.val, e.node.val < excluded.deref.length := by
@@ -132,11 +151,10 @@ theorem eval.cover.spec (edge : eval.Edge) (revoked : eval.Revoked) (es : Slice 
     · rename_i h1
       rw [WP.spec_ok]
       have A := hb1.mp h1
-      refine ⟨hlen, hflag, fun i ex => ⟨.inl, ?_⟩, by simp, fun M hM x mx => ?_⟩
+      refine ⟨hlen, hflag, fun i ex => ⟨.inl, ?_⟩, by simp, by simp⟩
       · rintro (g | ⟨_, _, _, nA, _⟩)
         · exact g
         · exact absurd A nA
-      · have := hM x mx; omega
     · rename_i h1
       have A : edge.audience ∉ revoked.revokers.val := fun m => h1 (hb1.mpr m)
       step as ⟨b2, hb2⟩
@@ -145,13 +163,12 @@ theorem eval.cover.spec (edge : eval.Edge) (revoked : eval.Revoked) (es : Slice 
       · rename_i h2
         rw [WP.spec_ok]
         have E := hb2.mp h2
-        refine ⟨hlen, hflag, fun i ex => ⟨.inl, ?_⟩, by simp, fun M hM x mx => ?_⟩
+        refine ⟨hlen, hflag, fun i ex => ⟨.inl, ?_⟩, by simp, by simp⟩
         · rintro (g | ⟨_, _, _, _, e1, e2⟩)
           · exact g
           · rcases E with E | E
             · rw [E] at e1; cases e1
             · rw [E] at e2; cases e2
-        · have := hM x mx; omega
       · rename_i h2
         have E : flag excluded.val edge.issuer.val = false ∧
             flag excluded.val edge.subject.val = false := by
@@ -164,10 +181,9 @@ theorem eval.cover.spec (edge : eval.Edge) (revoked : eval.Revoked) (es : Slice 
             (∀ i ex, Grouped cs.val i ex ↔ Grouped c.contexts.val i ex ∨
               (i = revoked.edge.val ∧ ex = excluded.val)) ∧
             cs.val.length ≤ c.contexts.val.length + 1 ∧
-            ∀ M, (∀ x ∈ c.contexts.val, x.edges.val.length ≤ M) →
-              ∀ x ∈ cs.val, x.edges.val.length ≤ M + 1 := by
+            held cs.val ≤ held c.contexts.val + 1 := by
           intro v cs hv hcs'
-          refine ⟨fun i ex => ?_, by rw [hcs']; simp, fun M hM x mx => ?_⟩
+          refine ⟨fun i ex => ?_, by rw [hcs']; simp, by rw [hcs', held_append]; simp [hv]⟩
           · rw [hcs', grouped_append, hv]
             simp only [List.replicate_one, List.mem_singleton, exists_eq_left]
             constructor
@@ -177,10 +193,6 @@ theorem eval.cover.spec (edge : eval.Edge) (revoked : eval.Revoked) (es : Slice 
             · rintro (g | ⟨h1, h2⟩)
               · exact .inl g
               · exact .inr ⟨h2.symm, h1.symm⟩
-          · rw [hcs', List.mem_append, List.mem_singleton] at mx
-            rcases mx with mx | rfl
-            · have := hM x mx; omega
-            · simp [hv]
         split
         · rename_i hn
           have hpos : 0 < c.contexts.val.length := by scalar_tac
@@ -199,15 +211,13 @@ theorem eval.cover.spec (edge : eval.Edge) (revoked : eval.Revoked) (es : Slice 
             have : last1 ∈ c.contexts.val := by rw [hl1]; exact List.getElem_mem _
             have := hes _ this
             step as ⟨v, hv⟩
-            refine ⟨hlen, hflag, fun i ex => ?_, by simp [hback1], fun M hM x mx => ?_⟩
+            refine ⟨hlen, hflag, fun i ex => ?_, by simp [hback1], ?_⟩
             · simp only [hback1, alloc.vec.Vec.set_val_eq]
               rw [grouped_set hlast (id := revoked.edge) (by rw [hl1]) (by simp only [hv, hl1])]
               simp only [T, A, E, not_false_eq_true, and_true, ← hl1, same]
-            · simp only [hback1, alloc.vec.Vec.set_val_eq] at mx
-              rcases List.mem_or_eq_of_mem_set mx with mx | rfl
-              · have := hM x mx; omega
-              · have := hM last1 (by rw [hl1]; exact List.getElem_mem _)
-                simp only [hv, List.length_append, List.length_singleton]; omega
+            · simp only [hback1, alloc.vec.Vec.set_val_eq]
+              rw [held_set hlast (by
+                simp only [hv, List.length_append, List.length_singleton, ← hl1])]
           · step as ⟨v, hv⟩
             step as ⟨cs, hcs'⟩
             obtain ⟨h1, h2, h3⟩ := opened v cs hv hcs'
@@ -221,14 +231,13 @@ theorem eval.cover.spec (edge : eval.Edge) (revoked : eval.Revoked) (es : Slice 
   · rename_i h
     rw [WP.spec_ok]
     have T := fun t => h (hb.mpr t)
-    refine ⟨rfl, fun i => ⟨.inl, ?_⟩, fun i ex => ⟨.inl, ?_⟩, by simp, fun M hM x mx => ?_⟩
+    refine ⟨rfl, fun i => ⟨.inl, ?_⟩, fun i ex => ⟨.inl, ?_⟩, by simp, by simp⟩
     · rintro (g | ⟨_, t⟩)
       · exact g
       · exact absurd t T
     · rintro (g | ⟨_, _, t, _⟩)
       · exact g
       · exact absurd t T
-    · have := hM x mx; omega
 
 /-! ## Against the model -/
 
@@ -292,6 +301,7 @@ theorem eq_mask {S : CertSet} {n : Nat} {h : Delegation} {ex : List Bool} (hl : 
   away.
 - `contexts`: a flagged edge is in a context exactly when it could still be
   live, and the context's exclusion set is the nodes covered for it.
+- `room`: a list of every context's edges fits in memory.
 
 `Covers.dead` and `Covers.unflagged` say why that is enough. -/
 structure Covers (g : eval.Graph) (S : CertSet) (c : eval.Coverage) : Prop where
@@ -303,6 +313,7 @@ structure Covers (g : eval.Graph) (S : CertSet) (c : eval.Coverage) : Prop where
       covered S.revocations (reaches S) h h.subject = false ∧
       ex = mask S g.about.val.length h)
   within : ∀ i ex, Grouped c.contexts.val i ex → i < g.edges.val.length
+  room : held c.contexts.val ≤ Usize.max
 
 section
 variable {g : eval.Graph} {revoked : List eval.Revoked} {S : CertSet}
@@ -455,7 +466,7 @@ structure CoversUpTo (g : eval.Graph) (revoked : List eval.Revoked) (S : CertSet
       covered S.revocations (reaches S) h h.subject = false ∧
       ex = mask S g.about.val.length h)
   within : ∀ i ex, Grouped c.contexts.val i ex → i < g.edges.val.length
-  room : c.contexts.val.length ≤ j ∧ ∀ x ∈ c.contexts.val, x.edges.val.length ≤ j
+  room : c.contexts.val.length ≤ j ∧ held c.contexts.val ≤ j
 
 /-- _`coverage` refines the model._ Given stratum 1's rows, it flags exactly the
 revoked edges whose revocations could take a route away, and puts exactly those
@@ -513,7 +524,7 @@ theorem eval.coverage.spec (g : eval.Graph) (revoked : Slice eval.Revoked)
       have hcs : c.contexts.val.length < Usize.max := by
         have := hroom.1; scalar_tac
       have hes : ∀ x ∈ c.contexts.val, x.edges.val.length < Usize.max := fun x mx => by
-        have := hroom.2 x mx; scalar_tac
+        have := le_held mx; have := hroom.2; scalar_tac
       step with eval.cover.spec as ⟨c1, h1, h2, h3, h4, h5⟩
       · intro en men
         rw [deref_val, hvr] at men
@@ -553,11 +564,12 @@ theorem eval.coverage.spec (g : eval.Graph) (revoked : Slice eval.Revoked)
       · rcases (h3 i ex').mp g with g | ⟨rfl, _⟩
         · exact inv.within i ex' g
         · exact hre
-      · rw [hj1]; exact h5 j.val hroom.2
+      · rw [hj1]; have := hroom.2; omega
     · rename_i hend
       rw [WP.spec_ok]
       have all : revoked.val.take j.val = revoked.val := List.take_of_length_le (by scalar_tac)
-      refine ⟨inv.len, fun i h hh => ?_, fun i h ex hh => ?_, inv.within⟩
+      refine ⟨inv.len, fun i h hh => ?_, fun i h ex hh => ?_, inv.within,
+        by have := inv.room.2; scalar_tac⟩
       · rw [Bool.eq_iff_iff, inv.flags i h hh, all]
         exact ⟨fun t => t.2, fun t => ⟨listed_of_touched rep holds hh t, t⟩⟩
       · rw [inv.contexts i h ex hh, all]
@@ -566,7 +578,7 @@ theorem eval.coverage.spec (g : eval.Graph) (revoked : Slice eval.Revoked)
     · simp [hcov0, flag_replicate]
     · simp [Grouped]
     · simp [Grouped]
-    · simp
+    · simp [held]
 
 /-! ## What the later passes may assume -/
 
