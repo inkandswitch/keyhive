@@ -39,8 +39,12 @@ jobs:
         # ci-wasm-node / ci-browser / ci-e2e are the only jobs that EXECUTE
         # wasm-target tests; ci-test compiles them away and reports
         # "running 0 tests". Without them those suites are ornamental.
+        #
+        # ci-aeneas builds Charon and Aeneas from source whenever their pin
+        # moves; Cachix serves them after that.
         check:
           [
+            ci-aeneas,
             ci-fmt,
             ci-clippy,
             ci-test,

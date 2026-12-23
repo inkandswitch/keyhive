@@ -138,21 +138,20 @@ Through the model's own theorems, the kernel's result is therefore the least fix
 
 ## Running
 
-The tools come from Aeneas's flake, pinned to the commit the Lean library is pinned to in `lakefile.lean`:
+From the repository's root:
 
 ```sh
-rev=6aaefc2be07fd1dc53a4074c383c29b33ff369fb
-nix build "github:AeneasVerif/aeneas/$rev#charon" "github:AeneasVerif/aeneas/$rev#aeneas"
-
-# Regenerate Kernel/KeylineKernel.lean after changing rust/ or eval.rs
-(cd rust && charon cargo --preset=aeneas --dest-file ../keyline_kernel.llbc)
-aeneas -backend lean keyline_kernel.llbc -dest Kernel
-
-lake exe cache get   # Mathlib's prebuilt files
-lake build --wfail
+nix run .#ci-aeneas         # what CI runs
+nix run .#aeneas-generate   # rewrite Kernel/KeylineKernel.lean from the Rust
 ```
 
-The Aeneas Lean library pins Lean 4.36.0 and Mathlib, so this package has its own toolchain and imports the Keyline model from `../lean`.
+`ci-aeneas` fails if `Kernel/` is not what the Rust translates to, if a proof does not build without warnings, or if a theorem uses an axiom beyond Lean's three ([`AxiomAudit.lean`](./AxiomAudit.lean)). So a change to `eval.rs` that alters its translation needs `aeneas-generate`, and then whatever repairs the proofs need. The Rust line numbers in `Kernel/` are not compared, so a change to comments needs neither.
+
+The first run builds Charon and Aeneas from source. For that reason neither command is in the dev shell or in `nix run .#ci`.
+
+To work on the proofs, run `lake exe cache get` once in this directory for Mathlib's prebuilt files, then `lake build`.
+
+The Aeneas Lean library pins its own Lean and Mathlib, so this package has its own toolchain and imports the Keyline model from `../lean`. Building here rebuilds that package with this toolchain: run `lake build` there afterwards. To move to another Aeneas, change the commit in `lakefile.lean` and in the repository's `flake.nix`, then update both lock files; `ci-aeneas` checks that the two agree.
 
 [Aeneas]: https://github.com/AeneasVerif/aeneas
 [Charon]: https://github.com/AeneasVerif/charon
