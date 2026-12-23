@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="rain-diagram certflow" viewBox="0 0 986 905" width="986" height="905" font-family="system-ui, sans-serif" font-size="13"><style>
+.rain-diagram text { fill: #1d1c1a; }
+.rain-diagram .title { font-size: 16px; font-weight: 600; }
+.rain-diagram .notes text { fill: #6b6760; }
+/* Caveats sit under their label, haloed so lines behind stay readable */
+.rain-diagram text.caveat { fill: #6b6760; font-size: 11px; font-style: italic; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+.rain-diagram .head, .rain-diagram .node { fill: #fff; stroke-width: 2; }
+.rain-diagram .lifeline { stroke-width: 1.5; }
+.rain-diagram .event line, .rain-diagram .event .wire { fill: none; stroke-width: 1.5; }
+.rain-diagram .chevron { fill: none; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.rain-diagram .event line.double { stroke-width: 5; }
+.rain-diagram .event line.double-inner { stroke: #fff; stroke-width: 2; }
+.rain-diagram .pill { fill: #fff; }
+.rain-diagram .tint { fill-opacity: 0.14; stroke-width: 1.75; }
+.rain-diagram .inner { fill: none; stroke-width: 1.25; }
+.rain-diagram .handle, .rain-diagram .root { fill: #fff; stroke-width: 1.75; }
+.rain-diagram .powerline { fill: none; stroke-width: 1.5; stroke-dasharray: 5 4; }
+/* Authority flows: dashes march from source to consumer (two whole dash
+   periods per loop, so it's seamless) */
+.rain-diagram .powerline { animation: rain-flow 1.4s linear infinite; }
+@keyframes rain-flow { to { stroke-dashoffset: -18; } }
+.rain-diagram .powerline.void, .rain-diagram .powerline.revoked { animation: none; }
+@media (prefers-reduced-motion: reduce) { .rain-diagram .powerline { animation: none; } }
+.rain-diagram .revocation, .rain-diagram .cross { fill: none; stroke: #d33; stroke-width: 1.75; }
+.rain-diagram .diamond { fill: #fde8e8; stroke: #d33; stroke-width: 1.75; }
+.rain-diagram .revoke text { fill: #b3261e; font-size: 12px; }
+.rain-diagram .region-box { fill-opacity: 0.06; stroke-opacity: 0.6; stroke-width: 1.5; pointer-events: none; }
+.rain-diagram .region text.region-caption { fill: #fff; font-size: 11px; font-weight: 600; }
+.rain-diagram .now-line { stroke: #9a958c; stroke-width: 1.5; stroke-dasharray: 1 5; stroke-linecap: round; }
+/* Invisible hit areas, so rows and the now line are easy to grab */
+.rain-diagram .hit { fill: transparent; }
+.rain-diagram .now-handle text { font-size: 16px; }
+.rain-diagram .future { opacity: 0.18; }
+.rain-diagram .revoked, .rain-diagram .void { opacity: 0.4; }
+.rain-diagram .revoked .tint { stroke-dasharray: 3 2; }
+.rain-diagram .unauthorized .tint { stroke: #d33; stroke-dasharray: 2 2; }
+.rain-diagram .revoke.unauthorized .revocation, .rain-diagram .revoke.unauthorized .diamond { stroke-dasharray: 4 3; opacity: 0.55; }
+/* Dark: follows the system unless a host page adds a `light` or `dark` class
+   to the root element (the preview's theme toggle does). No angle brackets
+   in here: inline SVG styles are parsed as markup, not raw text */
+@media (prefers-color-scheme: dark) {
+  .rain-diagram:not(.light) text { fill: #ecebe8; }
+  .rain-diagram:not(.light) .notes text { fill: #9a958c; }
+  .rain-diagram:not(.light) text.caveat { fill: #9a958c; stroke: #1f1e1c; }
+  .rain-diagram:not(.light) :is(.head, .node, .pill, .handle, .root) { fill: #1f1e1c; }
+  .rain-diagram:not(.light) .event line.double-inner { stroke: #1f1e1c; }
+  .rain-diagram:not(.light) .diamond { fill: #3a1f1f; }
+  .rain-diagram:not(.light) .revoke text { fill: #f2867c; }
+}
+.rain-diagram.dark text { fill: #ecebe8; }
+.rain-diagram.dark .notes text { fill: #9a958c; }
+.rain-diagram.dark text.caveat { fill: #9a958c; stroke: #1f1e1c; }
+.rain-diagram.dark :is(.head, .node, .pill, .handle, .root) { fill: #1f1e1c; }
+.rain-diagram.dark .event line.double-inner { stroke: #1f1e1c; }
+.rain-diagram.dark .diamond { fill: #3a1f1f; }
+.rain-diagram.dark .revoke text { fill: #f2867c; }
+</style><text class="title" x="24" y="28">A forwarder: what is shared with Team reaches every member</text><g class="powerlines"><path class="powerline valid" data-to="0" d="M441.2,114.3 Q463.0,173.0 409.4,205.3" stroke="#3d7dd8"/><path class="powerline valid" data-to="1" d="M109.0,272.6 Q124.2,321.4 168.4,295.7" stroke="#e8892b"/><path class="powerline valid" data-to="2" d="M418.4,631.3 Q418.6,698.3 354.5,717.8" stroke="#8a5cc9"/><path class="powerline valid" data-to="3" d="M465.8,617.7 Q521.3,596.7 547.5,650.0" stroke="#8a5cc9"/><path class="powerline valid" data-from="0" data-to="4" d="M402.9,227.3 Q293.7,338.4 340.3,486.9" stroke="#3d7dd8"/><path class="powerline valid" data-from="3" data-to="5" d="M597.4,672.0 Q667.4,781.6 797.0,771.4" stroke="#8a5cc9"/><path class="powerline valid" data-from="1" data-to="6" d="M215.0,317.7 Q282.8,444.4 426.5,444.1" stroke="#e8892b"/></g><g class="event delegate valid" data-event="0" data-cert="doc-carol"><path class="wire" d="M441.2,114.3 L409.4,205.3 M400.1,227.3 L352.9,323.2" stroke="#3d7dd8"/><path class="chevron" d="M352.4,312.9 L352.9,323.2 L361.4,317.3" stroke="#3d7dd8"/><rect class="pill" x="365.7" y="205.3" width="79.6" height="22" rx="4"/><rect class="tint" x="365.7" y="205.3" width="79.6" height="22" rx="4" fill="#3d7dd8" stroke="#3d7dd8"/><text x="405.5" y="216.3" text-anchor="middle" dominant-baseline="central">👑 Admin</text><title>doc-carol: Doc grants Carol admin over Doc</title></g><g class="event delegate valid" data-event="1" data-cert="other-doc-carol"><path class="wire" d="M109.0,272.6 L168.4,295.7 M232.8,317.7 L310.9,341.4" stroke="#e8892b"/><path class="chevron" d="M300.9,343.6 L310.9,341.4 L303.8,334.0" stroke="#e8892b"/><rect class="pill" x="156.7" y="295.7" width="79.6" height="22" rx="4"/><rect class="tint" x="156.7" y="295.7" width="79.6" height="22" rx="4" fill="#e8892b" stroke="#e8892b"/><text x="196.6" y="306.7" text-anchor="middle" dominant-baseline="central">👑 Admin</text><title>other-doc-carol: Other Doc grants Carol admin over Other Doc</title></g><g class="event delegate valid" data-event="2" data-cert="team-alice"><path class="wire" d="M418.4,631.3 L354.5,717.8 M338.0,739.8 L279.9,816.3" stroke="#8a5cc9"/><path class="chevron" d="M281.3,806.1 L279.9,816.3 L289.3,812.2" stroke="#8a5cc9"/><rect class="pill" x="306.5" y="717.8" width="79.6" height="22" rx="4"/><rect class="tint" x="306.5" y="717.8" width="79.6" height="22" rx="4" fill="#8a5cc9" stroke="#8a5cc9"/><text x="346.3" y="728.8" text-anchor="middle" dominant-baseline="central">👑 Admin</text><title>team-alice: Team grants Alice admin over Team</title></g><g class="event delegate valid" data-event="3" data-cert="team-bob"><path class="wire" d="M465.8,617.7 L547.5,650.0 M599.0,672.0 L673.5,706.6" stroke="#8a5cc9"/><path class="chevron" d="M663.2,707.3 L673.5,706.6 L667.4,698.3" stroke="#8a5cc9"/><rect class="pill" x="535.5" y="650.0" width="79.6" height="22" rx="4"/><rect class="tint" x="535.5" y="650.0" width="79.6" height="22" rx="4" fill="#8a5cc9" stroke="#8a5cc9"/><text x="575.3" y="661.0" text-anchor="middle" dominant-baseline="central">👑 Admin</text><title>team-bob: Team grants Bob admin over Team</title></g><g class="event delegate valid" data-event="4" data-cert="carol-team"><path class="wire" d="M339.2,380.1 L337.8,486.9 M347.7,508.9 L415.9,583.4" stroke="#3d7dd8"/><path class="chevron" d="M406.1,580.1 L415.9,583.4 L413.5,573.3" stroke="#3d7dd8"/><rect class="pill" x="297.8" y="486.9" width="79.6" height="22" rx="4"/><rect class="tint" x="297.8" y="486.9" width="79.6" height="22" rx="4" fill="#3d7dd8" stroke="#3d7dd8"/><text x="337.6" y="497.9" text-anchor="middle" dominant-baseline="central">👑 Admin</text><title>carol-team: Carol grants Team admin over Doc</title></g><g class="event delegate valid" data-event="5" data-cert="bob-dan"><path class="wire" d="M727.2,733.3 L798.4,771.4 M837.1,793.4 L906.3,835.4" stroke="#8a5cc9"/><path class="chevron" d="M896.0,835.0 L906.3,835.4 L901.2,826.5" stroke="#8a5cc9"/><rect class="pill" x="779.2" y="771.4" width="79.6" height="22" rx="4"/><rect class="tint" x="779.2" y="771.4" width="79.6" height="22" rx="4" fill="#8a5cc9" stroke="#8a5cc9"/><text x="819.0" y="782.4" text-anchor="middle" dominant-baseline="central">👑 Admin</text><title>bob-dan: Bob grants Dan admin over Team</title></g><g class="event delegate valid" data-event="6" data-cert="carol-team"><path class="wire" d="M360.9,371.3 L433.9,444.1 M444.4,466.1 L438.5,575.2" stroke="#e8892b"/><path class="chevron" d="M434.0,566.0 L438.5,575.2 L444.0,566.5" stroke="#e8892b"/><rect class="pill" x="411.8" y="444.1" width="66.2" height="22" rx="4"/><rect class="tint" x="411.8" y="444.1" width="66.2" height="22" rx="4" fill="#e8892b" stroke="#e8892b"/><text x="444.9" y="455.1" text-anchor="middle" dominant-baseline="central">✏️ Edit</text><title>carol-team: Carol grants Team edit over Other Doc</title></g><g class="principals"><g class="principal" data-principal="doc"><circle class="node" cx="451.1" cy="86.0" r="30.0" stroke="#3d7dd8"/><text x="451.1" y="86.0" text-anchor="middle" dominant-baseline="central">Doc</text></g><g class="principal" data-principal="other-doc"><circle class="node" cx="68.0" cy="256.6" r="44.0" stroke="#e8892b"/><text x="68.0" y="256.6" text-anchor="middle" dominant-baseline="central">Other Doc</text></g><g class="principal" data-principal="carol"><circle class="node" cx="339.6" cy="350.1" r="30.0" stroke="#3f9b5a"/><text x="339.6" y="350.1" text-anchor="middle" dominant-baseline="central">Carol</text></g><g class="principal" data-principal="team"><circle class="node" cx="436.9" cy="606.3" r="31.1" stroke="#8a5cc9"/><text x="436.9" y="606.3" text-anchor="middle" dominant-baseline="central">Team</text></g><g class="principal" data-principal="alice"><circle class="node" cx="261.7" cy="840.2" r="30.0" stroke="#c2553a"/><text x="261.7" y="840.2" text-anchor="middle" dominant-baseline="central">Alice</text></g><g class="principal" data-principal="bob"><circle class="node" cx="700.7" cy="719.2" r="30.0" stroke="#2a9d96"/><text x="700.7" y="719.2" text-anchor="middle" dominant-baseline="central">Bob</text></g><g class="principal" data-principal="dan"><circle class="node" cx="932.0" cy="851.0" r="30.0" stroke="#c94f8a"/><text x="932.0" y="851.0" text-anchor="middle" dominant-baseline="central">Dan</text></g></g></svg>

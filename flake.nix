@@ -2,6 +2,17 @@
   description = "keyhive";
 
   inputs = {
+    # Translates Rust to Lean for `formal/aeneas`. The Lean library that the
+    # proofs import must come from the same commit, so `ci-aeneas` compares this
+    # one with `formal/aeneas/lake-manifest.json`. Pinned by commit so that
+    # `nix flake update` leaves it alone. The two emptied inputs serve Aeneas's
+    # F* and HOL4 backends only.
+    aeneas = {
+      url = "github:AeneasVerif/aeneas/6aaefc2be07fd1dc53a4074c383c29b33ff369fb";
+      inputs.fstar.follows = "";
+      inputs.nixpkgs-hol4.follows = "";
+    };
+
     command-utils = {
       url = "git+https://tangled.sh/@expede.wtf/nix-command-utils";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -24,6 +35,7 @@
 
   outputs = {
     self,
+    aeneas,
     command-utils,
     flake-utils,
     nixos-unstable,
@@ -293,7 +305,8 @@
 
           # The Lean model of Keyline: build it with warnings as errors (which
           # runs the scenario checks), audit every theorem's axioms, then check
-          # the compiled model against the crate's oracles on generated sets.
+          # the compiled model against the crate's oracles on generated sets
+          # and run the conformance scenarios against it.
           ci-lean = pkgs.writeShellApplication {
             name = "keyhive-ci-lean";
             runtimeInputs = ci-env ++ [ lean4 pkgs.stdenv.cc ];
@@ -301,8 +314,9 @@
               set -x
               export BOLERO_RANDOM_ITERATIONS="''${BOLERO_RANDOM_ITERATIONS:-1000}"
               (cd formal/lean && lake build --wfail && lake env lean AxiomAudit.lean)
-              KEYLINE_LEAN_ORACLE="$PWD/formal/lean/.lake/build/bin/keyline-oracle" \
-                cargo test -p keyline --features test_utils --test lean_oracle -- --ignored
+              export KEYLINE_LEAN_ORACLE="$PWD/formal/lean/.lake/build/bin/keyline-oracle"
+              cargo test -p keyline --features test_utils --test lean_oracle -- --ignored
+              cargo test -p keyline_memory --features test_utils --test lean_conformance -- --ignored
             '';
           };
 
@@ -345,6 +359,99 @@
             cargo test --profile bolero --workspace --exclude keyhive_wasm --features test_utils --tests
           '';
 
+        };
+
+        # Charon reads Rust, and Aeneas turns what it read into Lean. On Linux
+        # both are repackaged for size. Upstream's Charon brings a toolchain with
+        # `rustc-dev` for eight targets, but this repository extracts for the host
+        # alone, so it gets the same nightly's minimal toolchain. Upstream's
+        # Aeneas brings its OCaml build inputs. Without the full toolchain Charon
+        # warns that `cargo miri setup` failed, and reads the standard library
+        # from rustc's own sysroot.
+        charon-system = aeneas.inputs.charon.packages.${system};
+        charon-channel =
+          (builtins.fromTOML (builtins.readFile "${aeneas.inputs.charon}/rust-toolchain")).toolchain.channel;
+        charon-toolchain =
+          pkgs.rust-bin.nightly.${pkgs.lib.removePrefix "nightly-" charon-channel}.minimal;
+
+        charon =
+          if pkgs.stdenv.hostPlatform.isLinux
+          then
+            pkgs.runCommand "charon-host" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
+              makeWrapper ${charon-system.charon-unwrapped}/bin/charon $out/bin/charon \
+                --set CHARON_TOOLCHAIN_IS_IN_PATH 1 \
+                --prefix LD_LIBRARY_PATH : ${charon-toolchain}/lib \
+                --prefix PATH : ${charon-toolchain}/bin
+            ''
+          else charon-system.charon;
+
+        aeneas-bin = pkgs.runCommand "aeneas-bin" { } ''
+          install -D ${aeneas.packages.${system}.aeneas}/bin/aeneas $out/bin/aeneas
+        '';
+
+        # Regenerates the Lean that `formal/aeneas` proves things about, from
+        # `keyline_memory/src/reference/eval.rs` and `formal/aeneas/rust`.
+        aeneas-generate = pkgs.writeShellApplication {
+          name = "keyhive-aeneas-generate";
+          runtimeInputs = [ aeneas-bin charon pkgs.coreutils ];
+          text = ''
+            dest="$(realpath -m "''${1:-formal/aeneas/Kernel}")"
+            work="$(mktemp -d)"
+            trap 'rm -rf "$work"' EXIT
+            export CARGO_TARGET_DIR="$work/target"
+            (cd formal/aeneas/rust && charon cargo --preset=aeneas --dest-file "$work/keyline_kernel.llbc")
+            aeneas -backend lean "$work/keyline_kernel.llbc" -dest "$dest"
+          '';
+        };
+
+        # The Rust still satisfies its proof: regenerate the Lean and compare it
+        # with the committed copy, build the proofs with warnings as errors, and
+        # audit their axioms. Not in the `ci` aggregate or the dev shell, which
+        # would then build Charon and Aeneas from source.
+        #
+        # elan reads `formal/aeneas/lean-toolchain`: Aeneas's library needs a
+        # different Lean from `formal/lean`, and Mathlib's cache serves only the
+        # official release's files. The cache fetches just the modules that
+        # Aeneas's library imports, about a sixth of Mathlib.
+        ci-aeneas = pkgs.writeShellApplication {
+          name = "keyhive-ci-aeneas";
+          runtimeInputs = [
+            aeneas-generate
+            pkgs.coreutils
+            pkgs.curl
+            pkgs.diffutils
+            pkgs.elan
+            pkgs.git
+            pkgs.gnugrep
+            pkgs.jq
+          ];
+          text = ''
+            library="$(jq -r '.packages[] | select(.name == "aeneas") | .rev' formal/aeneas/lake-manifest.json)"
+            if [ "$library" != "${aeneas.rev}" ]; then
+              echo "formal/aeneas builds against Aeneas $library but flake.nix pins ${aeneas.rev}; align them" >&2
+              exit 1
+            fi
+
+            generated="$(mktemp -d)"
+            trap 'rm -rf "$generated"' EXIT
+            keyhive-aeneas-generate "$generated"
+            # Aeneas notes the Rust line numbers of each definition. Ignoring them
+            # lets code move and comments change without a regeneration.
+            if ! diff -ru -I "^ *Source: '" formal/aeneas/Kernel "$generated"; then
+              echo "formal/aeneas/Kernel is not what the Rust translates to; run 'nix run .#aeneas-generate' and repair the proofs" >&2
+              exit 1
+            fi
+
+            mapfile -t mathlib < <(
+              grep -rhoE --include='*.lean' '^[a-z ]*import (all )?Mathlib[A-Za-z0-9_.]*' ${aeneas}/backends/lean \
+                | grep -oE 'Mathlib[A-Za-z0-9_.]*$' | sort -u
+            )
+            set -x
+            cd formal/aeneas
+            lake exe cache get "''${mathlib[@]}"
+            lake build --wfail
+            lake env lean AxiomAudit.lean
+          '';
         };
 
         # Executes the wasm-bindgen-test suites under Node. `.cargo/config.toml`
@@ -500,7 +607,9 @@
             # away, so without these a green board reads as full coverage
             # while the wasm suites went unexecuted.
             echo
-            echo "NOT RUN here (hosted CI runs them in ci.yml / test-bolero.yml): ci-wasm-node, ci-browser, ci-e2e, ci-mutants"
+            echo "NOT RUN here (hosted CI runs them in ci.yml / test-bolero.yml): ci-aeneas, ci-wasm-node, ci-browser, ci-e2e, ci-mutants"
+            echo "  nix run .#ci-aeneas     # Rust evaluator against its Lean proof (slow"
+            echo "                          # the first time: builds Charon and Aeneas)"
             echo "  nix run .#ci-wasm-node  # wasm-bindgen-test suites under Node"
             echo "  nix run .#ci-browser    # same suites in Chromium + Firefox"
             echo "  nix run .#ci-e2e        # Playwright against the web build"
@@ -670,7 +779,7 @@
           })
           (ci-checks // {
             ci = ci-all;
-            inherit ci-browser ci-e2e ci-mutants ci-wasm-node;
+            inherit aeneas-generate ci-aeneas ci-browser ci-e2e ci-mutants ci-wasm-node;
           });
 
         formatter = pkgs.alejandra;

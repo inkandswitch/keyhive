@@ -45,7 +45,8 @@ theorem issuer_revocation_is_total (S : CertSet) {h : Delegation} {r : Revocatio
     (mr : r ∈ S.revocations) (hr : r.revoke = h) (hi : r.issuer = h.issuer) :
     (evaluate S).isLive h = false := by
   have covers : covered S.revocations (reaches S) h h.issuer = true :=
-    (Threshold.covered_eq S h h.issuer).mpr ⟨r, mr, hr, by simp [adminReach, hi]⟩
+    (Threshold.covered_eq S h h.issuer).mpr
+      ⟨r, mr, hr, by simp [adminReach, hi], by simp [exempt, hi]⟩
   -- every live delegation reaches its issuer in its own context, so its issuer
   -- is not covered there
   have never : ∀ c ∈ S.ground.live S.delegations.eraseDups,

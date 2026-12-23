@@ -1,0 +1,13 @@
+certflow
+title Ranks form a DAG: Juniors answers to two senior tiers
+principals: Doc, Team, Seniors, Leads, Juniors, Alice, Bob, Dan, Eve
+(Team)-[admin(Team)]->(Seniors)       : Team's founding key appoints Seniors
+(Team)-[admin(Team)]->(Leads)         : Leads
+(Team)-[admin(Team)]->(Juniors)       : and Juniors
+(Seniors)-[admin(Seniors)]->(Alice)   : Alice founds Seniors
+(Leads)-[admin(Leads)]->(Bob)         : Bob founds Leads
+(Juniors)-[admin(Juniors)]->(Seniors) : Juniors' founding key appoints Seniors
+(Juniors)-[admin(Juniors)]->(Leads)   : and Leads
+(Alice)-[admin(Juniors)]->(Dan)       : Alice adds Dan, through Seniors
+(Bob)-[admin(Juniors)]->(Eve)         : Bob adds Eve, through Leads
+(Doc)-[admin(Doc)]->(Team)            : Doc is owned by Team

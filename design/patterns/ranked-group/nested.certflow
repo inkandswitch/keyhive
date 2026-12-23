@@ -1,0 +1,11 @@
+certflow
+title Nesting at Admin: Juniors is an Admin member of Seniors
+principals: Doc, Seniors, Juniors, Alice, Bob, Carol, Dan, Eve
+(Seniors)-[admin(Seniors)]->(Alice)   : Alice founds Seniors
+(Juniors)-[admin(Juniors)]->(Seniors) : Juniors' founding key appoints only Seniors
+(Alice)-[admin(Seniors)]->(Bob)       : Alice adds Bob to Seniors
+(Alice)-[admin(Juniors)]->(Dan)       : Alice adds Dan to Juniors
+(Bob)-[admin(Seniors)]->(Carol)       : Bob adds Carol to Seniors
+(Carol)-[admin(Juniors)]->(Eve)       : Carol adds Eve to Juniors
+(Doc)-[admin(Doc)]->(Seniors)         : Doc is owned by Seniors
+(Seniors)-[admin(Seniors)]->(Juniors) : Juniors becomes an admin of Seniors

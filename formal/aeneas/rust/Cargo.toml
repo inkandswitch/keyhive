@@ -1,0 +1,11 @@
+[package]
+name = "keyline_kernel"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Keyline's level pass over node indices, written for Aeneas"
+
+# Not a member of the repository's workspace: Charon extracts it on its own.
+[workspace]
+
+[dependencies]

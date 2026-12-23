@@ -11,6 +11,12 @@ listings) have no counterpart here, because the model has no store.
 A scenario that inserts certificates between assertions is a sequence of
 sets, each the last plus what was inserted. The cast's numbers are the
 Rust's, so a failure here names the same keys as a failure there.
+
+This file is a copy, kept in step with `scenarios.rs` by hand: change both
+together. The crate's `lean_copy_names_every_scenario` test fails on a
+scenario this file does not name, and `keyline_memory/tests/lean_conformance.rs`
+runs the Rust scenarios against the compiled model, so a copy that drifts from
+the Rust is caught from both sides.
 -/
 
 namespace Keyline.Scenarios
@@ -34,6 +40,19 @@ def officers : Node := 15
 def officersB : Node := 16
 def pin : Node := 17
 def caretaker : Node := 18
+def seniorMods : Node := 24
+def juniorMods : Node := 25
+def dave : Node := 26
+def davePhone : Node := 27
+def daveLaptop : Node := 28
+def hal : Node := 29
+def team : Node := 30
+def doc3 : Node := 31
+def subMods : Node := 32
+def seniorModsB : Node := 33
+def keys : Node := 34
+def devices : Node := 35
+def recoveryKey : Node := 36
 
 def d (issuer audience subject : Node) (power : Power) : Delegation :=
   { issuer, audience, subject, power }
@@ -155,34 +174,48 @@ end
 /-! ## ex_admin_reach_is_frozen -/
 
 section
-def bobSponsors := d bob alice members .admin
-def frozen1 := standard.add [] [r bob carolOwner]
-def frozen2 := frozen1.add [bobSponsors]
-def frozen3 := frozen2.add [] [r carol bobSponsors]
+def frozenCarol := d bob carol owners .admin
+def frozenAlice := d carol alice members .admin
+def frozen0 := build
+  [ d doc owners doc .admin, d owners bob owners .admin, frozenCarol,
+    d members owners members .admin, d bob members doc .edit, frozenAlice ]
+def frozen1 := frozen0.add [] [r bob frozenCarol]
+def asEditor := d bob alice members .edit
+def frozen2 := frozen1.add [asEditor]
+def frozen3 := frozen2.add [] [r carol asEditor]
+-- A re-sponsor at Admin fares no better: its route runs from Members
+-- through Owners to Bob, and Owners is still in Carol's frozen reach.
+def asAdmin := d bob alice members .admin
+def frozen4 := frozen3.add [asAdmin] [r carol asAdmin]
 #guard power frozen1 doc carol == none
 #guard power frozen1 doc alice == none
+#guard !live frozen1 frozenAlice
 #guard power frozen2 doc alice == some .edit
 #guard power frozen3 doc alice == none
-#guard !live frozen3 aliceMember
+#guard !live frozen4 asAdmin
+#guard power frozen4 doc alice == none
 end
 
-/-! ## mutual_revocations_both_take_effect -/
+/-! ## peer_admins_cannot_revoke_each_other -/
 
 section
-def duel := standard.add [] [r bob carolOwner, r carol (d owners bob owners .admin)]
-#guard power duel doc bob == none
-#guard power duel doc carol == none
-#guard memberIds duel doc == [owners]
+def peerBob := d owners bob owners .admin
+def peers := standard.add [] [r bob carolOwner, r carol peerBob]
+#guard live peers carolOwner && live peers peerBob
+#guard (evaluate peers).members doc == (evaluate standard).members doc
 end
 
-/-! ## root_role_admin_can_revoke_the_root_edge -/
+/-! ## root_edge_answers_only_to_its_endpoints -/
 
 section
-def bricked := standard.add [] [r bob (d doc owners doc .admin)]
-#guard power standard doc bob == some .admin
-#guard !live bricked (d doc owners doc .admin)
-#guard memberIds bricked doc == []
-#guard power bricked owners bob == some .admin
+def stdRoot := d doc owners doc .admin
+def rootByBob := standard.add [] [r bob stdRoot]
+def rootByOwners := rootByBob.add [] [r owners stdRoot]
+#guard live rootByBob stdRoot
+#guard (evaluate rootByBob).members doc == (evaluate standard).members doc
+#guard !live rootByOwners stdRoot
+#guard memberIds rootByOwners doc == []
+#guard power rootByOwners owners bob == some .admin
 end
 
 /-! ## edit_rooted_root_edge_is_irrevocable -/
@@ -204,7 +237,7 @@ end
 /-! ## senior_role_admin_revokes_inside_junior_role -/
 
 section
-def juniorMember := d dan alice members .admin
+def juniorMember := d dan alice members .edit
 def junior := build
   [ d doc owners doc .admin, d owners bob owners .admin, d members dan members .admin,
     d dan owners members .admin, d bob members doc .edit, juniorMember ]
@@ -306,13 +339,13 @@ end
 
 section
 def rotSupply := d bob members doc .edit
-def rotMember := d members alice members .admin
+def rotMember := d members alice members .edit
 def rot0 := build
   [ d doc owners doc .admin, d owners bob owners .admin, rotSupply,
     d members dan members .admin, rotMember ]
 def rot1 := rot0.add [] [r dan rotMember]
 -- `mods` is `Members'`
-def aliceSuccessor := d bob alice mods .admin
+def aliceSuccessor := d bob alice mods .edit
 def newSupply := d bob mods doc .edit
 def rot2 := (rot1.add [d mods bob mods .admin, newSupply, aliceSuccessor]).add [] [r bob rotSupply]
 def rot3 := rot2.add [] [r dan aliceSuccessor, r dan newSupply]
@@ -392,7 +425,7 @@ def regift := reissue gift 2
 #guard power ((severed.add [regift]).add [] [r alice regift]) doc alice == some .read
 end
 
-/-! ## root_role_duel_kills_creation_memberships_even_when_edit_rooted -/
+/-! ## root_role_admins_cannot_duel -/
 
 section
 def duelRoot := d doc owners doc .edit
@@ -400,11 +433,149 @@ def aliceOwner := d owners alice owners .admin
 def bobOwner := d owners bob owners .admin
 def editDuel0 := build [duelRoot, aliceOwner, bobOwner]
 def editDuel := editDuel0.add [] [r alice bobOwner, r bob aliceOwner]
-#guard power editDuel0 doc alice == some .edit
-#guard live editDuel duelRoot
-#guard !live editDuel aliceOwner
-#guard !live editDuel bobOwner
-#guard memberIds editDuel doc == [owners]
+#guard live editDuel aliceOwner && live editDuel bobOwner
+#guard power editDuel doc alice == some .edit
+#guard power editDuel doc bob == some .edit
+end
+
+/-! ## senior_removes_an_appointee_of_an_appointee -/
+
+section
+def apBob := d alice bob doc .admin
+def apCarol := d bob carol doc .admin
+def chain0 := build [d doc alice doc .admin, apBob, apCarol]
+def chain1 := chain0.add [] [r carol apBob]
+def chain2 := chain1.add [] [r alice apCarol]
+def chainOut := chain2.add [] [r alice apBob]
+-- `3` stands for the digest of Alice's revocation of Bob
+def chainBack := chainOut.add [reissue apBob 3]
+#guard power chain1 doc bob == some .admin
+#guard power chain2 doc bob == some .admin
+#guard power chain2 doc carol == none
+#guard power chainOut doc bob == none
+#guard power chainBack doc bob == some .admin
+#guard power chainBack doc carol == none
+end
+
+/-! ## senior_role_removes_any_junior_role_member -/
+
+section
+-- Doc ← junior mods ← senior mods ← Alice. The junior role's founding key
+-- grants Admin only to the senior role, so every route into the junior role
+-- passes through it.
+def hierBob := d alice bob seniorMods .admin
+def hierDan := d alice dan seniorMods .admin
+def hierCarol := d alice carol juniorMods .admin
+def hierEve := d alice eve juniorMods .admin
+def hierGus := d eve gus juniorMods .admin
+def hierSupply := d juniorMods seniorMods juniorMods .admin
+def hier0 := build
+  [ d doc juniorMods doc .admin, hierSupply, d seniorMods alice seniorMods .admin,
+    hierCarol, hierEve, hierGus, hierBob, hierDan ]
+-- Peers in either tier cannot remove each other, and a junior can remove
+-- neither a senior nor the senior role.
+def hier1 := hier0.add []
+  [ r bob hierDan, r dan hierBob, r carol hierEve, r eve hierCarol, r carol hierBob,
+    r eve hierSupply ]
+#guard [bob, dan, carol, eve, gus].all fun k => power hier1 doc k == some .admin
+-- A senior removes a junior, whichever senior or junior appointed them.
+def hier2 := hier1.add [] [r bob hierCarol, r bob hierGus]
+#guard power hier2 doc carol == none
+#guard power hier2 doc gus == none
+#guard power hier2 doc eve == some .admin
+#guard power hier2 juniorMods dan == some .admin
+-- A senior appointed after every junior outranks them all the same.
+def hierHal := d dan hal seniorMods .admin
+def hierLate := hier2.add [hierHal] [r eve hierHal]
+#guard power hierLate doc hal == some .admin
+def hierLateOut := hierLate.add [] [r hal hierEve]
+#guard power hierLateOut doc eve == none
+-- A founding member of the junior role stands beside the senior role, not
+-- below it: neither they nor their appointees answer to a senior.
+def hierFrank := d juniorMods frank juniorMods .admin
+def frankGus := d frank gus juniorMods .admin
+def hier3 := hier0.add [hierFrank, frankGus] [r bob hierFrank, r bob hierGus, r bob frankGus]
+#guard power hier3 doc frank == some .admin
+#guard power hier3 doc gus == some .admin
+end
+
+/-! ## a_route_around_the_revoker_revives_the_appointment -/
+
+section
+def carolByBob := d bob carol doc .admin
+def eveByBob := d bob eve doc .admin
+def around0 := build
+  [ d doc alice doc .admin, d doc dan doc .admin, d alice bob doc .admin, carolByBob,
+    d dan carol doc .admin ]
+def around1 := around0.add [] [r alice carolByBob]
+-- Alice's revocation blocks the routes through her reach, and Doc, the
+-- subject, is exempt. Dan's appointment of Bob gives Bob a route that avoids
+-- her, so the appointment lives again.
+def around2 := around1.add [d dan bob doc .admin]
+def around3 := around2.add [eveByBob] [r alice eveByBob]
+#guard !live around1 carolByBob
+#guard power around1 doc carol == some .admin
+#guard live around2 carolByBob
+#guard live around3 eveByBob
+#guard power around3 doc eve == some .admin
+end
+
+/-! ## devices_answer_to_the_recovery_key -/
+
+section
+-- Alice is an identity: Dan is her recovery key, and Eve and Frank her
+-- devices, each an Admin member of Alice.
+def laptop := d dan frank alice .admin
+def phone := d dan eve alice .admin
+def recovery := d alice dan alice .admin
+def aliceInMembers := d members alice members .admin
+def deviceBob := d members bob members .edit
+def devices0 := build
+  [ d doc members doc .edit, aliceInMembers, deviceBob, recovery, phone, laptop ]
+def devicesA := devices0.add [] [r eve laptop]
+def devicesB := devicesA.add [] [r eve recovery]
+def devicesC := devicesB.add [] [r eve aliceInMembers]
+def devicesD := devicesC.add [] [r eve deviceBob]
+def tablet := d eve carol alice .admin
+def devicesE := devicesD.add [tablet] [r frank tablet]
+def devicesF := devicesE.add [] [r dan tablet]
+def devicesG := devicesF.add [] [r dan phone]
+#guard power devices0 members eve == some .admin
+#guard live devicesA laptop
+#guard live devicesB recovery
+#guard live devicesC aliceInMembers
+#guard power devicesC members frank == some .admin
+#guard power devicesD doc bob == none
+#guard power devicesE members carol == some .admin
+#guard power devicesF members carol == none
+#guard power devicesF members eve == some .admin
+#guard power devicesG members eve == none
+#guard power devicesG members frank == some .admin
+end
+
+/-! ## devices_of_one_identity_are_peers -/
+
+section
+-- Dave is an identity: its own key makes the phone and the laptop Admin
+-- members of Dave, and Alice grants Dave Admin over Doc.
+def daveGrant := d alice dave doc .admin
+def phoneIn := d dave davePhone dave .admin
+def laptopIn := d dave daveLaptop dave .admin
+def dave0 := build [d doc alice doc .admin, daveGrant, phoneIn, laptopIn]
+#guard power dave0 doc davePhone == some .admin
+-- A device removes neither its sibling, nor the identity's grant, nor the
+-- grant's issuer.
+def dave1 := dave0.add []
+  [ r davePhone laptopIn, r davePhone daveGrant, r davePhone (d doc alice doc .admin) ]
+#guard [davePhone, daveLaptop, alice].all fun k => power dave1 doc k == some .admin
+-- Nor can Doc's owner remove a device: only Dave's key, or the device itself.
+def dave2 := dave1.add [] [r alice phoneIn]
+#guard power dave2 doc davePhone == some .admin
+def dave3 := dave2.add [] [r dave phoneIn]
+#guard power dave3 doc davePhone == none
+#guard power dave3 doc daveLaptop == some .admin
+-- Alice can still withdraw her grant from the whole identity.
+#guard [davePhone, daveLaptop].all fun k => power (dave0.add [] [r alice daveGrant]) doc k == none
 end
 
 /-! ## steward_rotation_leaves_former_officers_nothing -/
@@ -527,6 +698,181 @@ def bobReader := d bob alice members .read
 def listing := standard.add [bobReader] [r carol aliceMember]
 #guard !live listing aliceMember
 #guard live listing bobReader
+end
+
+/-! ## The patterns: forwarder, ranked group, identity
+
+Each check builds its own set: `revokedBy ds rs` is `ds` with every
+`(revoker, target)` revocation in `rs`, and `allRevokedBy ds k` is `ds` with
+`k`'s revocation of each of them. `standingOf` evaluates once per set. -/
+
+def revokedBy (ds : List Delegation) (rs : List (Node × Delegation)) : CertSet :=
+  build ds (rs.map fun (k, h) => r k h)
+def allRevokedBy (ds : List Delegation) (k : Node) : CertSet :=
+  revokedBy ds (ds.map (k, ·))
+def standingOf (S : CertSet) (x : Node) (subjects : List Node) : List (Option Power) :=
+  let e := evaluate S
+  subjects.map fun s => e.power s x
+
+/-! ## forwarder_passes_later_grants_to_every_member -/
+
+section
+def fwdGrant := d carol team doc .admin
+def fwdDan := d bob dan team .admin
+def fwd0 := [d doc carol doc .admin, d team alice team .admin, d team bob team .admin, fwdGrant,
+  fwdDan]
+def fwd1 := fwd0 ++ [d otherDoc carol otherDoc .admin, d carol team otherDoc .edit]
+def fwdSubjects := [doc, otherDoc, team]
+#guard [alice, bob, dan].all fun k =>
+  standingOf (build fwd0) k [doc, otherDoc] == [some .admin, none]
+#guard [alice, bob, dan].all fun k => power (build fwd1) otherDoc k == some .edit
+#guard [bob, dan].all fun k =>
+  standingOf (allRevokedBy fwd1 alice) k fwdSubjects == standingOf (build fwd1) k fwdSubjects
+#guard [alice, bob].all fun k =>
+  standingOf (allRevokedBy fwd1 dan) k fwdSubjects == standingOf (build fwd1) k fwdSubjects
+#guard power (revokedBy fwd1 [(bob, fwdDan)]) team dan == none
+#guard [alice, bob, dan].all fun k =>
+  standingOf (revokedBy fwd1 [(carol, fwdGrant)]) k [doc, otherDoc] == [none, some .edit]
+end
+
+/-! ## ranked_group_seniors_remove_juniors -/
+
+section
+def rgBob := d alice bob seniorMods .admin
+def rgCarol := d bob carol seniorMods .admin
+def rgDan := d alice dan juniorMods .admin
+def rgEve := d carol eve juniorMods .admin
+def rgShare := d bob frank doc .edit
+def rg := [d team seniorMods team .admin, d team juniorMods team .admin,
+  d seniorMods alice seniorMods .admin, d juniorMods seniorMods juniorMods .admin, rgBob, rgDan,
+  rgCarol, rgEve, d doc team doc .admin, rgShare]
+def rgSubjects := [doc, team, seniorMods, juniorMods]
+#guard [alice, bob, carol, dan, eve].all fun k =>
+  standingOf (build rg) k [doc, juniorMods] == [some .admin, some .admin]
+#guard [dan, eve].all fun k => power (build rg) seniorMods k == none
+#guard power (revokedBy rg [(carol, rgEve)]) doc eve == none
+#guard [alice, bob, carol].all fun k => power (revokedBy rg [(k, rgDan)]) juniorMods dan == none
+#guard [(bob, rgBob), (carol, rgCarol), (dan, rgDan), (eve, rgEve)].all fun (x, h) =>
+  standingOf (revokedBy rg [(alice, h)]) x rgSubjects == [none, none, none, none]
+#guard [(dan, [alice, bob, carol, eve]), (eve, [alice, bob, carol, dan])].all fun (j, others) =>
+  let after := allRevokedBy rg j
+  others.all fun x => standingOf after x rgSubjects == standingOf (build rg) x rgSubjects
+#guard !live (revokedBy rg [(dan, rgShare)]) rgShare
+end
+
+/-! ## ranked_group_parents_are_peers_in_a_shared_tier -/
+
+section
+def dagDan := d alice dan juniorMods .admin
+def dagEve := d bob eve juniorMods .admin
+def dag := [d team seniorMods team .admin, d team seniorModsB team .admin,
+  d team juniorMods team .admin, d seniorMods alice seniorMods .admin,
+  d seniorModsB bob seniorModsB .admin, d juniorMods seniorMods juniorMods .admin,
+  d juniorMods seniorModsB juniorMods .admin, dagDan, dagEve, d doc team doc .admin]
+#guard [alice, bob, dan, eve].all fun k => power (build dag) doc k == some .admin
+#guard power (revokedBy dag [(alice, dagDan)]) doc dan == none
+#guard power (revokedBy dag [(bob, dagEve)]) doc eve == none
+#guard power (revokedBy dag [(alice, dagEve)]) doc eve == some .admin
+#guard power (revokedBy dag [(bob, dagDan)]) doc dan == some .admin
+end
+
+/-! ## admin_membership_in_a_senior_tier_lets_juniors_duel -/
+
+section
+def cyDan := d alice dan juniorMods .admin
+def cyEve := d carol eve juniorMods .admin
+def cyRest := [d seniorMods alice seniorMods .admin, d alice bob seniorMods .admin, cyDan,
+  d bob carol seniorMods .admin, cyEve, d doc seniorMods doc .admin,
+  d seniorMods juniorMods seniorMods .admin]
+def cySubjects := [doc, seniorMods, juniorMods]
+def cyAlice := [d juniorMods alice juniorMods .admin, d alice seniorMods juniorMods .admin] ++ cyRest
+#guard [dan, eve].all fun k =>
+  standingOf (build cyAlice) k [doc, seniorMods] == [some .admin, some .admin]
+#guard [dan, eve].all fun j =>
+  let after := allRevokedBy cyAlice j
+  [bob, carol].all fun x => standingOf after x cySubjects == standingOf (build cyAlice) x cySubjects
+#guard power (revokedBy cyAlice [(carol, cyDan)]) juniorMods dan == some .admin
+#guard power (revokedBy cyAlice [(dan, cyEve)]) doc eve == none
+def cySeniors := d juniorMods seniorMods juniorMods .admin :: cyRest
+#guard power (revokedBy cySeniors [(carol, cyDan)]) juniorMods dan == none
+#guard power (revokedBy cySeniors [(dan, cyEve)]) doc eve == none
+#guard power (revokedBy cySeniors [(eve, cyDan)]) doc dan == none
+end
+
+/-! ## a_new_tier_hookup_answers_to_its_signer -/
+
+section
+def hkBob := d alice bob seniorMods .admin
+def hkDan := d alice dan juniorMods .admin
+def hkFrank := d dan frank subMods .admin
+def hkGus := d eve gus subMods .admin
+def hkGroup := [d team seniorMods team .admin, d team juniorMods team .admin,
+  d seniorMods alice seniorMods .admin, d juniorMods seniorMods juniorMods .admin, hkBob, hkDan,
+  d alice eve juniorMods .admin, d doc team doc .admin, d otherDoc team otherDoc .admin,
+  d subMods juniorMods subMods .admin, hkFrank, hkGus]
+def hkSubjects := [doc, otherDoc, team, subMods]
+#guard standingOf (build hkGroup) frank [subMods, doc] == [some .admin, none]
+def byAlice := d alice subMods team .admin
+def hkA := hkGroup ++ [byAlice]
+#guard [frank, gus].all fun k =>
+  standingOf (build hkA) k (hkSubjects ++ [juniorMods, seniorMods]) ==
+    [some .admin, some .admin, some .admin, some .admin, none, none]
+#guard [(frank, gus), (gus, frank)].all fun (k, o) =>
+  standingOf (allRevokedBy hkA k) o hkSubjects == standingOf (build hkA) o hkSubjects
+#guard power (revokedBy hkA [(eve, hkFrank)]) doc frank == none
+#guard power (revokedBy hkA [(eve, byAlice)]) doc gus == some .admin
+#guard power (revokedBy hkA [(bob, byAlice)]) doc gus == none
+#guard power (revokedBy hkA [(alice, hkDan)]) doc gus == some .admin
+#guard power (build (hkA ++ [d doc3 carol doc3 .admin, d carol team doc3 .admin])) doc3 frank ==
+  some .admin
+def byBob := d bob subMods team .admin
+#guard power (revokedBy (hkGroup ++ [byBob]) [(eve, byBob)]) doc gus == some .admin
+#guard power (revokedBy (hkGroup ++ [byBob]) [(alice, hkBob)]) doc gus == none
+def byDan := d dan subMods team .admin
+#guard power (revokedBy (hkGroup ++ [byDan]) [(eve, byDan)]) doc gus == none
+#guard power (revokedBy (hkGroup ++ [byDan]) [(alice, hkDan)]) doc gus == none
+def hkBoth := hkGroup ++ [byBob, byDan]
+#guard [hkBob, hkDan].all fun h => power (revokedBy hkBoth [(alice, h)]) doc gus == some .admin
+#guard power (revokedBy hkBoth [(alice, hkBob), (alice, hkDan)]) doc gus == none
+end
+
+/-! ## a_tier_nests_below_admin_without_a_forwarder -/
+
+section
+def nsGus := d eve gus subMods .admin
+def nsGroup := [d team seniorMods team .admin, d team juniorMods team .admin,
+  d seniorMods alice seniorMods .admin, d juniorMods seniorMods juniorMods .admin,
+  d alice dan juniorMods .admin, d alice eve juniorMods .admin, d doc team doc .admin,
+  d subMods juniorMods subMods .admin, d dan frank subMods .admin, nsGus]
+def nsSubjects := [doc, team, juniorMods, subMods]
+def nsEdit := nsGroup ++ [d dan subMods juniorMods .edit]
+#guard standingOf (build nsEdit) frank [doc, juniorMods] == [some .edit, some .edit]
+#guard standingOf (allRevokedBy nsEdit frank) gus nsSubjects ==
+  standingOf (build nsEdit) gus nsSubjects
+def nsAdmin := nsGroup ++ [d dan subMods juniorMods .admin]
+#guard standingOf (build nsAdmin) frank [doc, juniorMods] == [some .admin, some .admin]
+#guard power (revokedBy nsAdmin [(frank, nsGus)]) doc gus == none
+end
+
+/-! ## identity_devices_answer_to_the_recovery_key -/
+
+section
+def idPhone := d recoveryKey davePhone devices .admin
+def idLaptop := d recoveryKey daveLaptop devices .admin
+def idGrant := d alice dave doc .admin
+def ident := [d doc alice doc .admin, d dave keys dave .admin, d dave devices dave .admin,
+  d keys recoveryKey keys .admin, d devices keys devices .admin, idPhone, idLaptop, idGrant]
+def idSubjects := [doc, dave, keys, devices]
+#guard [davePhone, daveLaptop, recoveryKey].all fun k => power (build ident) doc k == some .admin
+#guard [davePhone, daveLaptop].all fun k => power (build ident) keys k == none
+#guard [(davePhone, [daveLaptop, recoveryKey, alice]), (daveLaptop, [davePhone, recoveryKey, alice])].all
+  fun (dv, others) =>
+    let after := allRevokedBy ident dv
+    others.all fun x => standingOf after x idSubjects == standingOf (build ident) x idSubjects
+#guard standingOf (revokedBy ident [(recoveryKey, idPhone)]) davePhone [doc] == [none]
+#guard power (revokedBy ident [(recoveryKey, idPhone)]) doc daveLaptop == some .admin
+#guard [davePhone, daveLaptop, recoveryKey].all fun k =>
+  power (revokedBy ident [(alice, idGrant)]) doc k == none
 end
 
 end Keyline.Scenarios

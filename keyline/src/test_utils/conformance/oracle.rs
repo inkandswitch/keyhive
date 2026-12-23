@@ -11,10 +11,16 @@
 //! Both follow the design document line by line and make no attempt at speed. A backend must agree with both on every generated set, and a law
 //! with no backend checks that they agree with each other.
 //!
+//! [`lean`] asks a third, the Lean model, which is a separate process and so
+//! no law can call it. `keyline/tests/lean_oracle.rs` checks it against
+//! [`naive`], and `keyline_memory/tests/lean_conformance.rs` runs the
+//! scenarios against it.
+//!
 //! Both share their inputs with every backend: `Delegation::digest`, `Power`'s
 //! order, and the generator. A bug there would pass every law; the unit tests
 //! in those modules are what catch it.
 
+pub mod lean;
 pub mod naive;
 pub mod threshold;
 

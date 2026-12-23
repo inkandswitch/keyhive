@@ -43,11 +43,12 @@ def CoveredTotal (c : Delegation) : Prop :=
   c ∈ S.delegations ∧
     ∃ r ∈ S.revocations, r.revoke = c ∧ (r.issuer = c.issuer ∨ r.issuer = c.audience)
 
-/-- `covered(C, N)`: revoked by a third party with `N` in its admin reach. -/
+/-- `covered(C, N)`: revoked by a third party with `N` in its admin reach. An
+Admin delegation's own subject is exempt. -/
 def Covered (c : Delegation) (n : Node) : Prop :=
   c ∈ S.delegations ∧
     ∃ r ∈ S.revocations, r.revoke = c ∧ r.issuer ≠ c.issuer ∧ r.issuer ≠ c.audience ∧
-      AdminReach S r.issuer n
+      AdminReach S r.issuer n ∧ ¬(c.power = .admin ∧ n = c.subject)
 
 /-! ## Contexts -/
 

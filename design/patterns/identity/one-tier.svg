@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="rain-diagram certflow" viewBox="0 0 578 1113" width="578" height="1113" font-family="system-ui, sans-serif" font-size="13"><style>
+.rain-diagram text { fill: #1d1c1a; }
+.rain-diagram .title { font-size: 16px; font-weight: 600; }
+.rain-diagram .notes text { fill: #6b6760; }
+/* Caveats sit under their label, haloed so lines behind stay readable */
+.rain-diagram text.caveat { fill: #6b6760; font-size: 11px; font-style: italic; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+.rain-diagram .head, .rain-diagram .node { fill: #fff; stroke-width: 2; }
+.rain-diagram .lifeline { stroke-width: 1.5; }
+.rain-diagram .event line, .rain-diagram .event .wire { fill: none; stroke-width: 1.5; }
+.rain-diagram .chevron { fill: none; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.rain-diagram .event line.double { stroke-width: 5; }
+.rain-diagram .event line.double-inner { stroke: #fff; stroke-width: 2; }
+.rain-diagram .pill { fill: #fff; }
+.rain-diagram .tint { fill-opacity: 0.14; stroke-width: 1.75; }
+.rain-diagram .inner { fill: none; stroke-width: 1.25; }
+.rain-diagram .handle, .rain-diagram .root { fill: #fff; stroke-width: 1.75; }
+.rain-diagram .powerline { fill: none; stroke-width: 1.5; stroke-dasharray: 5 4; }
+/* Authority flows: dashes march from source to consumer (two whole dash
+   periods per loop, so it's seamless) */
+.rain-diagram .powerline { animation: rain-flow 1.4s linear infinite; }
+@keyframes rain-flow { to { stroke-dashoffset: -18; } }
+.rain-diagram .powerline.void, .rain-diagram .powerline.revoked { animation: none; }
+@media (prefers-reduced-motion: reduce) { .rain-diagram .powerline { animation: none; } }
+.rain-diagram .revocation, .rain-diagram .cross { fill: none; stroke: #d33; stroke-width: 1.75; }
+.rain-diagram .diamond { fill: #fde8e8; stroke: #d33; stroke-width: 1.75; }
+.rain-diagram .revoke text { fill: #b3261e; font-size: 12px; }
+.rain-diagram .region-box { fill-opacity: 0.06; stroke-opacity: 0.6; stroke-width: 1.5; pointer-events: none; }
+.rain-diagram .region text.region-caption { fill: #fff; font-size: 11px; font-weight: 600; }
+.rain-diagram .now-line { stroke: #9a958c; stroke-width: 1.5; stroke-dasharray: 1 5; stroke-linecap: round; }
+/* Invisible hit areas, so rows and the now line are easy to grab */
+.rain-diagram .hit { fill: transparent; }
+.rain-diagram .now-handle text { font-size: 16px; }
+.rain-diagram .future { opacity: 0.18; }
+.rain-diagram .revoked, .rain-diagram .void { opacity: 0.4; }
+.rain-diagram .revoked .tint { stroke-dasharray: 3 2; }
+.rain-diagram .unauthorized .tint { stroke: #d33; stroke-dasharray: 2 2; }
+.rain-diagram .revoke.unauthorized .revocation, .rain-diagram .revoke.unauthorized .diamond { stroke-dasharray: 4 3; opacity: 0.55; }
+/* Dark: follows the system unless a host page adds a `light` or `dark` class
+   to the root element (the preview's theme toggle does). No angle brackets
+   in here: inline SVG styles are parsed as markup, not raw text */
+@media (prefers-color-scheme: dark) {
+  .rain-diagram:not(.light) text { fill: #ecebe8; }
+  .rain-diagram:not(.light) .notes text { fill: #9a958c; }
+  .rain-diagram:not(.light) text.caveat { fill: #9a958c; stroke: #1f1e1c; }
+  .rain-diagram:not(.light) :is(.head, .node, .pill, .handle, .root) { fill: #1f1e1c; }
+  .rain-diagram:not(.light) .event line.double-inner { stroke: #1f1e1c; }
+  .rain-diagram:not(.light) .diamond { fill: #3a1f1f; }
+  .rain-diagram:not(.light) .revoke text { fill: #f2867c; }
+}
+.rain-diagram.dark text { fill: #ecebe8; }
+.rain-diagram.dark .notes text { fill: #9a958c; }
+.rain-diagram.dark text.caveat { fill: #9a958c; stroke: #1f1e1c; }
+.rain-diagram.dark :is(.head, .node, .pill, .handle, .root) { fill: #1f1e1c; }
+.rain-diagram.dark .event line.double-inner { stroke: #1f1e1c; }
+.rain-diagram.dark .diamond { fill: #3a1f1f; }
+.rain-diagram.dark .revoke text { fill: #f2867c; }
+</style><text class="title" x="24" y="28">One tier: the recovery key enrols Dave&#39;s devices</text><g class="powerlines"><path class="powerline valid" data-to="0" d="M281.6,116.0 Q323.6,158.9 285.7,205.5" stroke="#3d7dd8"/><path class="powerline valid" data-to="1" d="M272.4,640.4 Q314.5,685.5 276.7,734.3" stroke="#3f9b5a"/><path class="powerline valid" data-from="1" data-to="2" d="M271.6,756.3 Q158.7,826.9 167.8,959.6" stroke="#3f9b5a"/><path class="powerline valid" data-from="1" data-to="3" d="M283.8,756.3 Q283.7,889.2 400.9,951.9" stroke="#3f9b5a"/><path class="powerline valid" data-from="0" data-to="4" d="M285.5,227.5 Q205.8,342.6 269.9,467.0" stroke="#3d7dd8"/></g><g class="event delegate valid" data-event="0" data-cert="doc-alice"><path class="wire" d="M281.6,116.0 L285.7,205.5 M285.0,227.5 L274.6,316.8" stroke="#3d7dd8"/><path class="chevron" d="M270.7,307.3 L274.6,316.8 L280.6,308.5" stroke="#3d7dd8"/><rect class="pill" x="246.4" y="205.5" width="79.6" height="22" rx="4"/><rect class="tint" x="246.4" y="205.5" width="79.6" height="22" rx="4" fill="#3d7dd8" stroke="#3d7dd8"/><text x="286.2" y="216.5" text-anchor="middle" dominant-baseline="central">👑 Admin</text><title>doc-alice: Doc grants Alice admin over Doc</title></g><g class="event delegate valid" data-event="1" data-cert="dave-recovery"><path class="wire" d="M272.4,640.4 L276.7,734.3 M277.6,756.3 L280.8,845.9" stroke="#3f9b5a"/><path class="chevron" d="M275.5,837.0 L280.8,845.9 L285.5,836.7" stroke="#3f9b5a"/><rect class="pill" x="237.4" y="734.3" width="79.6" height="22" rx="4"/><rect class="tint" x="237.4" y="734.3" width="79.6" height="22" rx="4" fill="#3f9b5a" stroke="#3f9b5a"/><text x="277.2" y="745.3" text-anchor="middle" dominant-baseline="central">👑 Admin</text><title>dave-recovery: Dave grants Recovery admin over Dave</title></g><g class="event delegate valid" data-event="2" data-cert="recovery-phone"><path class="wire" d="M247.2,912.5 L178.3,959.6 M148.7,981.6 L82.3,1035.8" stroke="#3f9b5a"/><path class="chevron" d="M86.1,1026.2 L82.3,1035.8 L92.4,1034.0" stroke="#3f9b5a"/><rect class="pill" x="122.4" y="959.6" width="79.6" height="22" rx="4"/><rect class="tint" x="122.4" y="959.6" width="79.6" height="22" rx="4" fill="#3f9b5a" stroke="#3f9b5a"/><text x="162.2" y="970.6" text-anchor="middle" dominant-baseline="central">👑 Admin</text><title>recovery-phone: Recovery grants Phone admin over Dave</title></g><g class="event delegate valid" data-event="3" data-cert="recovery-laptop"><path class="wire" d="M319.0,910.2 L389.0,951.9 M422.8,973.9 L489.2,1021.8" stroke="#3f9b5a"/><path class="chevron" d="M479.0,1020.6 L489.2,1021.8 L484.8,1012.4" stroke="#3f9b5a"/><rect class="pill" x="367.7" y="951.9" width="79.6" height="22" rx="4"/><rect class="tint" x="367.7" y="951.9" width="79.6" height="22" rx="4" fill="#3f9b5a" stroke="#3f9b5a"/><text x="407.5" y="962.9" text-anchor="middle" dominant-baseline="central">👑 Admin</text><title>recovery-laptop: Recovery grants Laptop admin over Dave</title></g><g class="event delegate valid" data-event="4" data-cert="alice-dave"><path class="wire" d="M270.7,376.6 L269.3,467.0 M269.3,489.0 L270.6,580.5" stroke="#3d7dd8"/><path class="chevron" d="M265.4,571.6 L270.6,580.5 L275.4,571.4" stroke="#3d7dd8"/><rect class="pill" x="229.3" y="467.0" width="79.6" height="22" rx="4"/><rect class="tint" x="229.3" y="467.0" width="79.6" height="22" rx="4" fill="#3d7dd8" stroke="#3d7dd8"/><text x="269.2" y="478.0" text-anchor="middle" dominant-baseline="central">👑 Admin</text><title>alice-dave: Alice grants Dave admin over Doc</title></g><g class="principals"><g class="principal" data-principal="doc"><circle class="node" cx="280.2" cy="86.0" r="30.0" stroke="#3d7dd8"/><text x="280.2" y="86.0" text-anchor="middle" dominant-baseline="central">Doc</text></g><g class="principal" data-principal="alice"><circle class="node" cx="271.2" cy="346.6" r="30.0" stroke="#e8892b"/><text x="271.2" y="346.6" text-anchor="middle" dominant-baseline="central">Alice</text></g><g class="principal" data-principal="dave"><circle class="node" cx="271.0" cy="610.5" r="30.0" stroke="#3f9b5a"/><text x="271.0" y="610.5" text-anchor="middle" dominant-baseline="central">Dave</text></g><g class="principal" data-principal="recovery"><circle class="node" cx="282.4" cy="888.4" r="42.6" stroke="#8a5cc9"/><text x="282.4" y="888.4" text-anchor="middle" dominant-baseline="central">Recovery</text></g><g class="principal" data-principal="phone"><circle class="node" cx="56.8" cy="1056.5" r="32.9" stroke="#c2553a"/><text x="56.8" y="1056.5" text-anchor="middle" dominant-baseline="central">Phone</text></g><g class="principal" data-principal="laptop"><circle class="node" cx="517.8" cy="1042.4" r="35.3" stroke="#2a9d96"/><text x="517.8" y="1042.4" text-anchor="middle" dominant-baseline="central">Laptop</text></g></g></svg>

@@ -311,10 +311,22 @@ pub fn power<C: Backend>(k: &Harness<C>, subject: u8, audience: u8) -> Option<Po
 /// names. The argument is a [`Backend`]. The scenario
 /// `retain_distinguishes_certificates_not_authority` also needs
 /// `Watermark: Clone + Default`, and the laws need [`TestWatermark`].
+///
+/// `keyline_conformance!(scenarios: Backend, #[attr]...)` writes the
+/// scenarios alone, each carrying the given attributes, for a backend too
+/// slow for the laws:
+///
+/// ```ignore
+/// keyline::keyline_conformance!(scenarios: MyBackend, #[ignore = "needs a server"]);
+/// ```
 #[macro_export]
 macro_rules! keyline_conformance {
     ($backend:ty) => {
-        $crate::keyline_conformance!(@each $backend, scenarios:
+        $crate::keyline_conformance!(scenarios: $backend);
+        $crate::__keyline_conformance_laws!($backend);
+    };
+    (scenarios: $backend:ty $(, #[$attr:meta])* $(,)?) => {
+        $crate::keyline_conformance!(@each $backend, [$(#[$attr])*], scenarios:
             empty_graph,
             attenuation_and_widest_path,
             ungrounded_edges_are_dead,
@@ -325,10 +337,10 @@ macro_rules! keyline_conformance {
             admin_reach_covers_a_transited_node,
             non_admin_revocation_is_confined_to_own_node,
             ex_admin_reach_is_frozen,
-            mutual_revocations_both_take_effect,
-            root_role_admin_can_revoke_the_root_edge,
+            peer_admins_cannot_revoke_each_other,
+            root_edge_answers_only_to_its_endpoints,
             edit_rooted_root_edge_is_irrevocable,
-            root_role_duel_kills_creation_memberships_even_when_edit_rooted,
+            root_role_admins_cannot_duel,
             senior_role_admin_revokes_inside_junior_role,
             supply_is_daisy_chained,
             covered_edges_are_clamped_not_just_gated,
@@ -349,16 +361,31 @@ macro_rules! keyline_conformance {
             signed_certificates_agree_with_fixtures,
             closure_holds_what_a_document_needs,
             delegations_to_lists_dead_delegations_too,
+            senior_removes_an_appointee_of_an_appointee,
+            a_route_around_the_revoker_revives_the_appointment,
+            senior_role_removes_any_junior_role_member,
+            devices_answer_to_the_recovery_key,
+            devices_of_one_identity_are_peers,
+            forwarder_passes_later_grants_to_every_member,
+            ranked_group_seniors_remove_juniors,
+            ranked_group_parents_are_peers_in_a_shared_tier,
+            admin_membership_in_a_senior_tier_lets_juniors_duel,
+            a_new_tier_hookup_answers_to_its_signer,
+            a_tier_nests_below_admin_without_a_forwarder,
+            identity_devices_answer_to_the_recovery_key,
         );
-        $crate::__keyline_conformance_laws!($backend);
     };
-    (@each $backend:ty, $module:ident: $($name:ident),* $(,)?) => {
+    (@each $backend:ty, $attrs:tt, $module:ident: $($name:ident),* $(,)?) => {
         $(
-            #[test]
-            fn $name() {
-                $crate::test_utils::conformance::$module::$name::<$backend>();
-            }
+            $crate::keyline_conformance!(@one $backend, $attrs, $module, $name);
         )*
+    };
+    (@one $backend:ty, [$(#[$attr:meta])*], $module:ident, $name:ident) => {
+        #[test]
+        $(#[$attr])*
+        fn $name() {
+            $crate::test_utils::conformance::$module::$name::<$backend>();
+        }
     };
 }
 
@@ -369,7 +396,7 @@ macro_rules! keyline_conformance {
 #[macro_export]
 macro_rules! __keyline_conformance_laws {
     ($backend:ty) => {
-        $crate::keyline_conformance!(@each $backend, laws:
+        $crate::keyline_conformance!(@each $backend, [], laws:
             matches_naive_oracle_without_revocations,
             matches_naive_oracle_with_revocations,
             matches_threshold_oracle,
@@ -422,6 +449,26 @@ mod tests {
                     "{name} is missing from keyline_conformance!"
                 );
             }
+        }
+    }
+
+    /// Every scenario is named in its Lean copy, which is kept in step with
+    /// `scenarios.rs` by hand. The storage scenarios are named too, in the
+    /// section that keeps their evaluation parts.
+    #[test]
+    fn lean_copy_names_every_scenario() {
+        let lean = include_str!("../../../formal/lean/Keyline/Scenarios.lean");
+        let names = include_str!("conformance/scenarios.rs")
+            .lines()
+            .filter_map(|line| line.strip_prefix("pub fn "))
+            .filter_map(|rest| rest.split(['<', '(']).next())
+            .filter(|name| *name != "standard");
+        for name in names {
+            assert!(
+                lean.contains(&alloc::format!("## {name} "))
+                    || lean.contains(&alloc::format!("`{name}`")),
+                "{name} has no copy in formal/lean/Keyline/Scenarios.lean"
+            );
         }
     }
 }

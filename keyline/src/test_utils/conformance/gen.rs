@@ -6,15 +6,17 @@
 //! edge for each subject (at Admin or Edit), and wire the rest at random.
 //! Revocations mostly name delegations already in the set, and occasionally
 //! one that is absent; a few delegations are re-issued past a revocation, and
-//! some re-issues are revoked again. Most sets also get one of eight shapes
+//! some re-issues are revoked again. Most sets also get one of nine shapes
 //! that random wiring rarely produces: a clamped delegation, two covered
 //! delegations on each other's avoiding derivation, a three-deep role chain
 //! (sometimes with a revocation through its composed reach), a clamped
 //! delegation whose subject is a role, a duel between two admins of one
-//! role, a role admin against the supply into its role and a senior against
-//! a junior member, a role rotated away from an ex-admin, and one delegation
-//! that two roles' admins may each revoke. The later shapes include each of
-//! their revocations at random, so the laws see both sides of every claim.
+//! role, tiers (a role's founder against the supply into its role, and a
+//! senior against a junior Admin member), a role rotated away from an
+//! ex-admin, one delegation that two roles' admins may each revoke, and a
+//! ranked group, its juniors sometimes nested at Admin instead. The later
+//! shapes include each of their revocations at random, so the laws see both
+//! sides of every claim.
 //! `coverage` measures how often each structure occurs.
 
 use crate::{
@@ -180,9 +182,9 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
         // nodes, so they also interact; more than two would make sets large,
         // and evaluation cost grows faster than set size while the laws
         // evaluate many times per set.
-        let first = u.int_in_range(0..=8)?;
+        let first = u.int_in_range(0..=9)?;
         let second = if u.arbitrary()? {
-            u.int_in_range(0..=8)?
+            u.int_in_range(0..=9)?
         } else {
             0
         };
@@ -303,8 +305,9 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
         }
 
         // Shape 5, a duel: `b` and `c` are Admin members of the root role `o`,
-        // and each may revoke the other's membership. Both revocations stand,
-        // and the role is left to whoever else it has.
+        // and each may revoke the other's membership. Neither revocation takes
+        // anything away: each membership is about `o`, which a peer's
+        // revocation spares.
         if planted(5) {
             let s_n = u.int_in_range(1..=subjects)?;
             let s = id(s_n);
@@ -333,29 +336,35 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
         }
 
         // Shape 6, seniority: `b` administers the root role `o` and supplies
-        // role `m` into `s`; `c` administers `m` and adds `a`. `c` may revoke
-        // the supply into its own role, which is inert: the supply routes
-        // above `c`. Half the time `o` also administers `m`, so `b` reaches
-        // inside it and may revoke `a`'s membership.
+        // role `m` into `s`; `c` founded `m`. `c` may revoke the supply into
+        // its own role, which is inert: the supply routes above `c`. Half the
+        // time `o` also administers `m`, so `b` reaches inside it and may
+        // revoke `a`'s Admin membership. When `c` appointed `a`, the route
+        // runs from `m` to `c` alone, so the revocation is inert: a founder
+        // stands beside the senior role. When `b2`, another admin of `o`,
+        // appointed `a`, the route passes `o`, and the revocation takes effect.
         if planted(6) {
             let s_n = u.int_in_range(1..=subjects)?;
             let s = id(s_n);
-            let [o, b, m, c, a] = distinct(u, &clear_of(s_n))?;
+            let [o, b, m, c, a, b2] = distinct(u, &clear_of(s_n))?;
             let supply_level = if u.arbitrary()? {
                 Power::Edit
             } else {
                 Power::Read
             };
             let supply = delegation(b, m, s, supply_level);
-            let a_member = delegation(c, a, m, Power::Admin);
-            certs.extend::<[Statement<W>; 5]>([
+            let tiered = u.arbitrary()?;
+            let appointer = if tiered && u.arbitrary()? { b2 } else { c };
+            let a_member = delegation(appointer, a, m, Power::Admin);
+            certs.extend::<[Statement<W>; 6]>([
                 delegation(s, o, s, Power::Admin).into(),
                 delegation(o, b, o, Power::Admin).into(),
+                delegation(o, b2, o, Power::Admin).into(),
                 supply.into(),
                 delegation(m, c, m, Power::Admin).into(),
                 a_member.into(),
             ]);
-            if u.arbitrary()? {
+            if tiered {
                 certs.push(delegation(c, o, m, Power::Admin).into());
             }
             if u.arbitrary()? {
@@ -424,6 +433,53 @@ impl<'a, W: Arbitrary<'a> + Clone + Encode + Decode> Arbitrary<'a> for CertSet<W
             ]);
             if u.ratio(2, 3)? {
                 certs.push(revocation(k2, h.digest()).into());
+            }
+        }
+
+        // Shape 9, a ranked group: a forwarder `t` with the tiers `sr` and
+        // `jr` as Admin members, and `s` rooted at `t`. `jr`'s founding key
+        // appoints only `sr`; `a` founds `sr` and appoints the junior `j1`,
+        // who appoints `j2`. `jr` joins `t` by `t`'s founding key or, half the
+        // time, by a hookup `a` signs. Half the time `jr` is instead nested as
+        // an Admin member of `sr`, which makes the juniors admins of `sr`, so
+        // that `j2`'s revocation of `j1` takes effect where under the
+        // forwarder it is inert. Each revocation is included at random: a
+        // junior against a junior, a junior against the senior, the senior
+        // from above, and a junior against the hookup.
+        if planted(9) {
+            let s_n = u.int_in_range(1..=subjects)?;
+            let s = id(s_n);
+            let [t, sr, jr, a, j1, j2] = distinct(u, &clear_of(s_n))?;
+            let senior = delegation(sr, a, sr, Power::Admin);
+            let first = delegation(a, j1, jr, Power::Admin);
+            let second = delegation(j1, j2, jr, Power::Admin);
+            let joined = if u.arbitrary()? {
+                delegation(a, jr, t, Power::Admin)
+            } else {
+                delegation(t, jr, t, Power::Admin)
+            };
+            let nested = u.arbitrary()?;
+            certs.extend::<[Statement<W>; 7]>([
+                delegation(s, t, s, Power::Admin).into(),
+                delegation(t, sr, t, Power::Admin).into(),
+                senior.into(),
+                delegation(jr, sr, jr, Power::Admin).into(),
+                first.into(),
+                second.into(),
+                if nested {
+                    delegation(sr, jr, sr, Power::Admin)
+                } else {
+                    joined
+                }
+                .into(),
+            ]);
+            for (k, h) in [(j2, first), (j1, senior), (a, second)] {
+                if u.arbitrary()? {
+                    certs.push(revocation(k, h.digest()).into());
+                }
+            }
+            if !nested && u.arbitrary()? {
+                certs.push(revocation(j2, joined.digest()).into());
             }
         }
 

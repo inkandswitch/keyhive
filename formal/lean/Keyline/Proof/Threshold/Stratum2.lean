@@ -150,7 +150,7 @@ theorem not_total {c : Delegation}
   rintro ⟨_, r, mr, e, hi | ha⟩
   · have := h.stop
     have hc : vctx S c c.issuer = true :=
-      (covered_eq S c c.issuer).mpr ⟨r, mr, e, by simp [adminReach, hi]⟩
+      (covered_eq S c c.issuer).mpr ⟨r, mr, e, by simp [adminReach, hi], by simp [exempt, hi]⟩
     rw [hc] at this; cases this
   · have := (revokedByAudience_iff S c).mpr ⟨r, mr, e, ha⟩
     rw [this] at na; cases na

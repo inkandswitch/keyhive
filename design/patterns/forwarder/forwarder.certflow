@@ -1,0 +1,10 @@
+certflow
+title A forwarder: what is shared with Team reaches every member
+principals: Doc, Other Doc, Carol, Team, Alice, Bob, Dan
+(Doc)-[admin(Doc)]->(Carol)             : Carol creates Doc
+(Other Doc)-[admin(Other Doc)]->(Carol) : and Other Doc
+(Team)-[admin(Team)]->(Alice)           : Team's founding key appoints Alice
+(Team)-[admin(Team)]->(Bob)             : and Bob, then is discarded
+(Carol)-[admin(Doc)]->(Team)            : Carol shares Doc with Team
+(Bob)-[admin(Team)]->(Dan)              : Bob adds Dan
+(Carol)-[edit(Other Doc)]->(Team)       : later, Carol shares Other Doc

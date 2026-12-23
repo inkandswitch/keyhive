@@ -1,0 +1,19 @@
+rain
+// The first use of Doc by Frank is refused on purpose, so `rain-diagram check` warns about it.
+title Adding a tier: Trainees is ranked under Juniors, then hooked into Team
+principals: Doc, Doc 3, Team, Seniors, Juniors, Trainees, Alice, Dan, Eve, Frank, Gus
+(Team)-[admin(Team)]->(Seniors)         : Team's founding key appoints Seniors
+(Team)-[admin(Team)]->(Juniors)         : and Juniors, then is discarded
+(Seniors)-[admin(Seniors)]->(Alice)     : Alice founds Seniors
+(Juniors)-[admin(Juniors)]->(Seniors)   : Juniors' founding key appoints only Seniors
+(Alice)-[admin(Juniors)]->(Dan)         : Alice adds Dan to Juniors
+(Alice)-[admin(Juniors)]->(Eve)         : and Eve
+(Doc)-[admin(Doc)]->(Team)              : Doc is owned by Team
+(Trainees)-[admin(Trainees)]->(Juniors) : founding: Trainees answers to Juniors
+(Dan)-[admin(Trainees)]->(Frank)        : Dan adds Frank to Trainees
+(Eve)-[admin(Trainees)]->(Gus)          : Eve adds Gus
+(Frank)=[[edit]]=>(Doc)                 : refused: Trainees holds nothing yet
+(Alice)-[admin(Team)]->(Trainees)       : hookup: Trainees joins Team
+(Frank)=[[edit]]=>(Doc)                 : Frank edits Doc through Team
+(Doc 3)-[admin(Doc 3)]->(Team)          : later, Doc 3 is made, owned by Team
+(Gus)=[[edit]]=>(Doc 3)                 : Gus edits it, with nothing new signed for him

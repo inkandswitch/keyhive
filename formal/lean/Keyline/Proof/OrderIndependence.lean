@@ -45,8 +45,8 @@ theorem Same.coveredTotal {c : Delegation} (t : CoveredTotal S c) : CoveredTotal
 
 /-- So does third-party coverage. -/
 theorem Same.covered {c : Delegation} {n : Node} (t : Covered S c n) : Covered S' c n := by
-  obtain ⟨mc, r, mr, e, i, a, ar⟩ := t
-  exact ⟨(h.delegations _).mp mc, r, (h.revocations _).mp mr, e, i, a, h.adminReach ar⟩
+  obtain ⟨mc, r, mr, e, i, a, ar, ex⟩ := t
+  exact ⟨(h.delegations _).mp mc, r, (h.revocations _).mp mr, e, i, a, h.adminReach ar, ex⟩
 
 end
 

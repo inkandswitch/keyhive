@@ -1,5 +1,11 @@
-//! Named scenarios from `design/keyline/{README,edge-cases}.md`, each a
-//! function generic over the backend. Every backend must pass every one.
+//! Named scenarios from `design/keyline/{README,edge-cases}.md` and
+//! `design/patterns/`, each a function generic over the backend. Every
+//! backend must pass every one.
+//!
+//! `formal/lean/Keyline/Scenarios.lean` copies each scenario's evaluation by
+//! hand, checked when the Lean model builds. Change both together:
+//! `lean_copy_names_every_scenario` fails on a scenario the copy does not name,
+//! and `keyline_memory/tests/lean_conformance.rs` runs these against the model.
 //!
 //! The cast: `DOC` is a document; `OWNERS` and `MEMBERS` are roles; `MODS` is a
 //! role in the clamping example; the rest are people.
@@ -181,45 +187,67 @@ pub fn non_admin_revocation_is_confined_to_own_node<C: Backend>() {
     assert_eq!(power(&g, DOC, EVE), Some(Power::Edit));
 }
 
-/// Bob removes Carol; Carol was Alice's sponsor, so Alice dies implicitly.
-/// Carol's admin reach still holds Owners, so she can revoke Bob's re-sponsor.
+/// Bob sponsored Carol and removes her; Carol was Alice's sponsor, so Alice
+/// dies implicitly. Carol's admin reach still holds Owners, and every route
+/// into Members passes through it, so she can revoke Bob's re-sponsor, at Edit
+/// or at Admin. Rotation is the remedy.
 pub fn ex_admin_reach_is_frozen<C: Backend>() {
-    let (mut g, carol_owner, alice_member) = standard::<C>();
+    let carol_owner = d(BOB, CAROL, OWNERS, Power::Admin);
+    let alice_member = d(CAROL, ALICE, MEMBERS, Power::Admin);
+    let mut g: Harness<C> = build([
+        d(DOC, OWNERS, DOC, Power::Admin).into(),
+        d(OWNERS, BOB, OWNERS, Power::Admin).into(),
+        carol_owner.into(),
+        d(MEMBERS, OWNERS, MEMBERS, Power::Admin).into(),
+        d(BOB, MEMBERS, DOC, Power::Edit).into(),
+        alice_member.into(),
+    ]);
     g.insert(assume_verified(r(BOB, &carol_owner)));
     assert_eq!(power(&g, DOC, CAROL), None);
     assert_eq!(power(&g, DOC, ALICE), None);
-
-    let bob_sponsors = d(BOB, ALICE, MEMBERS, Power::Admin);
-    g.insert(assume_verified(bob_sponsors));
-    assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
-    g.insert(assume_verified(r(CAROL, &bob_sponsors)));
-    assert_eq!(power(&g, DOC, ALICE), None);
     assert!(!g.is_live(&alice_member.digest()));
+
+    let as_editor = d(BOB, ALICE, MEMBERS, Power::Edit);
+    g.insert(assume_verified(as_editor));
+    assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
+    g.insert(assume_verified(r(CAROL, &as_editor)));
+    assert_eq!(power(&g, DOC, ALICE), None);
+
+    let as_admin = d(BOB, ALICE, MEMBERS, Power::Admin);
+    g.insert(assume_verified(as_admin));
+    g.insert(assume_verified(r(CAROL, &as_admin)));
+    assert!(!g.is_live(&as_admin.digest()));
+    assert_eq!(power(&g, DOC, ALICE), None);
 }
 
-pub fn mutual_revocations_both_take_effect<C: Backend>() {
+/// Two Owners revoke each other's memberships. Each membership is an Admin
+/// delegation Owners issued about itself, so a third party's revocation of it
+/// spares Owners, the only node on its routes: admins of one node cannot
+/// remove each other.
+pub fn peer_admins_cannot_revoke_each_other<C: Backend>() {
     let (mut g, carol_owner, _) = standard::<C>();
+    let before = g.members(id(DOC));
     let bob_owner = d(OWNERS, BOB, OWNERS, Power::Admin);
     g.insert(assume_verified(r(BOB, &carol_owner)));
     g.insert(assume_verified(r(CAROL, &bob_owner)));
-    assert_eq!(power(&g, DOC, BOB), None);
-    assert_eq!(power(&g, DOC, CAROL), None);
-    // The root role is bricked: nothing below survives.
-    assert!(g.members(id(DOC)).into_keys().eq([id(OWNERS)]));
+    assert!(g.is_live(&carol_owner.digest()) && g.is_live(&bob_owner.digest()));
+    assert_eq!(g.members(id(DOC)), before);
 }
 
-/// `standard()` roots Doc at Admin, so Doc is in every Owners admin's reach
-/// and any of them can revoke the root edge. One certificate bricks the
-/// document; nothing below survives.
-pub fn root_role_admin_can_revoke_the_root_edge<C: Backend>() {
+/// The root edge is an Admin delegation Doc issued about itself, so a third
+/// party's revocation of it spares Doc, the only node on its routes: an Owners
+/// admin cannot revoke it, and Owners can.
+pub fn root_edge_answers_only_to_its_endpoints<C: Backend>() {
     let (mut g, _, _) = standard::<C>();
     let root = d(DOC, OWNERS, DOC, Power::Admin);
-    assert_eq!(power(&g, DOC, BOB), Some(Power::Admin));
+    let before = g.members(id(DOC));
     g.insert(assume_verified(r(BOB, &root)));
+    assert!(g.is_live(&root.digest()));
+    assert_eq!(g.members(id(DOC)), before);
+
+    g.insert(assume_verified(r(OWNERS, &root)));
     assert!(!g.is_live(&root.digest()));
     assert!(g.members(id(DOC)).is_empty());
-    // Owners itself is untouched: Bob is still an Owner, of a role that no
-    // longer reaches anything.
     assert_eq!(power(&g, OWNERS, BOB), Some(Power::Admin));
 }
 
@@ -251,11 +279,12 @@ pub fn edit_rooted_root_edge_is_irrevocable<C: Backend>() {
 
 /// Bob is an Owner and Owners is Admin over Members, but Bob holds no
 /// `subject: Members` grant of his own. Composed reach still puts Members in his
-/// reach, so his revocations cover delegations inside it.
+/// reach, so his revocations cover delegations inside it. An Admin delegation
+/// would spare Members, and Dan, who founded Members, is not in Bob's reach.
 pub fn senior_role_admin_revokes_inside_junior_role<C: Backend>() {
     // Members is rooted at Dan, who then makes Owners an admin of Members via
     // an ordinary (non-root) edge. Bob's only path to Members is through Owners.
-    let alice_member = d(DAN, ALICE, MEMBERS, Power::Admin);
+    let alice_member = d(DAN, ALICE, MEMBERS, Power::Edit);
     let mut g: Harness<C> = build([
         d(DOC, OWNERS, DOC, Power::Admin).into(),
         d(OWNERS, BOB, OWNERS, Power::Admin).into(),
@@ -436,7 +465,7 @@ pub fn reissue_with_citation_heals<C: Backend>() {
 /// frozen reach does not name: his revocations there are inert.
 pub fn rotation_escapes_frozen_reach<C: Backend>() {
     let supply = d(BOB, MEMBERS, DOC, Power::Edit);
-    let alice_member = d(MEMBERS, ALICE, MEMBERS, Power::Admin);
+    let alice_member = d(MEMBERS, ALICE, MEMBERS, Power::Edit);
     let mut g: Harness<C> = build([
         d(DOC, OWNERS, DOC, Power::Admin).into(),
         d(OWNERS, BOB, OWNERS, Power::Admin).into(),
@@ -455,7 +484,7 @@ pub fn rotation_escapes_frozen_reach<C: Backend>() {
 
     // Rotate: mint the successor, supply it, re-roster Alice, revoke the old
     // supply. `MODS` here is `Members'`.
-    let alice_successor = d(BOB, ALICE, MODS, Power::Admin);
+    let alice_successor = d(BOB, ALICE, MODS, Power::Edit);
     let new_supply = d(BOB, MODS, DOC, Power::Edit);
     for c in [
         d(MODS, BOB, MODS, Power::Admin),
@@ -660,22 +689,20 @@ pub fn second_signature_is_the_same_certificate<C: Backend>() {
     assert_eq!(power(&g, DOC, ALICE), Some(Power::Admin));
 }
 
-/// Edit-rooting protects only the root edge. Memberships the role key signed
-/// at creation are grounded at the role, which is in every root-role admin's reach,
-/// so two root-role admins who revoke each other both lose their standing.
-pub fn root_role_duel_kills_creation_memberships_even_when_edit_rooted<C: Backend>() {
+/// Memberships the role key signed at creation are Admin delegations about the
+/// role, so a peer's revocation spares the role, the only node on their
+/// routes: two root-role admins who revoke each other both keep their
+/// standing.
+pub fn root_role_admins_cannot_duel<C: Backend>() {
     let root = d(DOC, OWNERS, DOC, Power::Edit);
     let alice_owner = d(OWNERS, ALICE, OWNERS, Power::Admin);
     let bob_owner = d(OWNERS, BOB, OWNERS, Power::Admin);
     let mut g: Harness<C> = build([root.into(), alice_owner.into(), bob_owner.into()]);
-    assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
-
     g.insert(assume_verified(r(ALICE, &bob_owner)));
     g.insert(assume_verified(r(BOB, &alice_owner)));
-    assert!(g.is_live(&root.digest()));
-    assert!(!g.is_live(&alice_owner.digest()));
-    assert!(!g.is_live(&bob_owner.digest()));
-    assert!(g.members(id(DOC)).into_keys().eq([id(OWNERS)]));
+    assert!(g.is_live(&alice_owner.digest()) && g.is_live(&bob_owner.digest()));
+    assert_eq!(power(&g, DOC, ALICE), Some(Power::Edit));
+    assert_eq!(power(&g, DOC, BOB), Some(Power::Edit));
 }
 
 /// `retain` is part of a revocation's identity but not of its effect: two
@@ -908,4 +935,711 @@ pub fn delegations_to_lists_dead_delegations_too<C: Backend>() {
     assert!(!g.is_live(&alice_member.digest()));
     assert!(g.is_live(&alice_reader.digest()));
     assert!(g.delegations_to(id(DOC), id(ALICE)).is_empty());
+}
+
+/// Revocations run down the chain, never up or sideways. Alice appointed
+/// Bob, who appointed Carol. Carol cannot remove Bob: Doc, the subject, is
+/// exempt, and Alice is outside her reach. Every route to Bob runs through
+/// Alice, so she removes Carol and keeps Bob; re-admitting Bob does not bring
+/// Carol back, since every route to Bob still runs through Alice.
+pub fn senior_removes_an_appointee_of_an_appointee<C: Backend>() {
+    let bob = d(ALICE, BOB, DOC, Power::Admin);
+    let carol = d(BOB, CAROL, DOC, Power::Admin);
+    let mut g: Harness<C> = build([
+        d(DOC, ALICE, DOC, Power::Admin).into(),
+        bob.into(),
+        carol.into(),
+    ]);
+    g.insert(assume_verified(r(CAROL, &bob)));
+    assert_eq!(power(&g, DOC, BOB), Some(Power::Admin));
+
+    g.insert(assume_verified(r(ALICE, &carol)));
+    assert_eq!(power(&g, DOC, BOB), Some(Power::Admin));
+    assert_eq!(power(&g, DOC, CAROL), None);
+
+    let out: Issued<Revocation<C::Watermark>> = r(ALICE, &bob);
+    let back = bob.reissue(out.digest());
+    g.insert(assume_verified(out));
+    assert_eq!(power(&g, DOC, BOB), None);
+    g.insert(assume_verified(back));
+    assert_eq!(power(&g, DOC, BOB), Some(Power::Admin));
+    assert_eq!(power(&g, DOC, CAROL), None);
+}
+
+const SENIOR_MODS: u8 = 24;
+const JUNIOR_MODS: u8 = 25;
+const HAL: u8 = 29;
+
+/// Tiers of admins. Doc is rooted at junior mods, whose founding key makes
+/// senior mods its only admin, so every route into junior mods passes through
+/// senior mods. Alice adds Bob and Dan to senior mods, and Carol and Eve to
+/// junior mods; Eve adds Gus. Peers in either tier cannot remove each other,
+/// and a junior can remove neither a senior nor the senior role. A senior
+/// removes any junior, whoever appointed them, and a senior appointed after
+/// every junior outranks them all the same: tiers follow the graph, not the
+/// order of appointment. A founding member of junior mods stands beside senior
+/// mods, not below it, so neither they nor their appointees answer to a
+/// senior.
+pub fn senior_role_removes_any_junior_role_member<C: Backend>() {
+    let bob = d(ALICE, BOB, SENIOR_MODS, Power::Admin);
+    let dan = d(ALICE, DAN, SENIOR_MODS, Power::Admin);
+    let carol = d(ALICE, CAROL, JUNIOR_MODS, Power::Admin);
+    let eve = d(ALICE, EVE, JUNIOR_MODS, Power::Admin);
+    let gus = d(EVE, GUS, JUNIOR_MODS, Power::Admin);
+    let supply = d(JUNIOR_MODS, SENIOR_MODS, JUNIOR_MODS, Power::Admin);
+    let base = [
+        d(DOC, JUNIOR_MODS, DOC, Power::Admin),
+        supply,
+        d(SENIOR_MODS, ALICE, SENIOR_MODS, Power::Admin),
+        carol,
+        eve,
+        gus,
+        bob,
+        dan,
+    ];
+    let mut g: Harness<C> = build(base.iter().map(|d| (*d).into()));
+    for (k, h) in [
+        (BOB, &dan),
+        (DAN, &bob),
+        (CAROL, &eve),
+        (EVE, &carol),
+        (CAROL, &bob),
+        (EVE, &supply),
+    ] {
+        g.insert(assume_verified(r(k, h)));
+    }
+    for k in [BOB, DAN, CAROL, EVE, GUS] {
+        assert_eq!(power(&g, DOC, k), Some(Power::Admin));
+    }
+
+    g.insert(assume_verified(r(BOB, &carol)));
+    g.insert(assume_verified(r(BOB, &gus)));
+    assert_eq!(power(&g, DOC, CAROL), None);
+    assert_eq!(power(&g, DOC, GUS), None);
+    assert_eq!(power(&g, DOC, EVE), Some(Power::Admin));
+    assert_eq!(power(&g, JUNIOR_MODS, DAN), Some(Power::Admin));
+
+    let hal = d(DAN, HAL, SENIOR_MODS, Power::Admin);
+    g.insert(assume_verified(hal));
+    g.insert(assume_verified(r(EVE, &hal)));
+    assert_eq!(power(&g, DOC, HAL), Some(Power::Admin));
+    g.insert(assume_verified(r(HAL, &eve)));
+    assert_eq!(power(&g, DOC, EVE), None);
+
+    let frank = d(JUNIOR_MODS, FRANK, JUNIOR_MODS, Power::Admin);
+    let gus_by_frank = d(FRANK, GUS, JUNIOR_MODS, Power::Admin);
+    let mut founded: Harness<C> = build(
+        base.iter()
+            .chain([&frank, &gus_by_frank])
+            .map(|d| (*d).into()),
+    );
+    for h in [&frank, &gus, &gus_by_frank] {
+        founded.insert(assume_verified(r(BOB, h)));
+    }
+    assert_eq!(power(&founded, DOC, FRANK), Some(Power::Admin));
+    assert_eq!(power(&founded, DOC, GUS), Some(Power::Admin));
+}
+
+const DAVE: u8 = 26;
+const PHONE: u8 = 27;
+const LAPTOP: u8 = 28;
+
+/// An identity whose own key enrolls its devices. `DAVE` makes `PHONE` and
+/// `LAPTOP` Admin members of itself, and Alice grants Dave Admin over Doc.
+/// Each membership is an Admin delegation Dave issued about itself, so a
+/// device cannot remove its sibling, and neither can Doc's owner: only Dave's
+/// key or the device itself can. A device cannot remove the identity's grant
+/// or its issuer either. Alice can still withdraw her grant from the whole
+/// identity. With Dave's key discarded, a lost device is removable only by
+/// rotating the identity, so `devices_answer_to_the_recovery_key` enrolls
+/// through a recovery key instead.
+pub fn devices_of_one_identity_are_peers<C: Backend>() {
+    let root = d(DOC, ALICE, DOC, Power::Admin);
+    let grant = d(ALICE, DAVE, DOC, Power::Admin);
+    let phone = d(DAVE, PHONE, DAVE, Power::Admin);
+    let laptop = d(DAVE, LAPTOP, DAVE, Power::Admin);
+    let base = [root, grant, phone, laptop];
+    let mut g: Harness<C> = build(base.iter().map(|d| (*d).into()));
+    assert_eq!(power(&g, DOC, PHONE), Some(Power::Admin));
+
+    for h in [&laptop, &grant, &root] {
+        g.insert(assume_verified(r(PHONE, h)));
+    }
+    for k in [PHONE, LAPTOP, ALICE] {
+        assert_eq!(power(&g, DOC, k), Some(Power::Admin));
+    }
+
+    g.insert(assume_verified(r(ALICE, &phone)));
+    assert_eq!(power(&g, DOC, PHONE), Some(Power::Admin));
+    g.insert(assume_verified(r(DAVE, &phone)));
+    assert_eq!(power(&g, DOC, PHONE), None);
+    assert_eq!(power(&g, DOC, LAPTOP), Some(Power::Admin));
+
+    let mut withdrawn: Harness<C> = build(base.iter().map(|d| (*d).into()));
+    withdrawn.insert(assume_verified(r(ALICE, &grant)));
+    for k in [PHONE, LAPTOP] {
+        assert_eq!(power(&withdrawn, DOC, k), None);
+    }
+}
+
+/// Revocation follows routes. Alice and Dan co-found Doc. Alice appointed Bob
+/// and Bob appointed Carol, so every route to Bob runs through Alice, and she
+/// removes Bob's appointment of Carol; Dan appointed Carol too, and she keeps
+/// Admin through him. Once Dan also appoints Bob, Bob has a route that avoids
+/// Alice: her revocation of Bob's appointment of Carol no longer blocks every
+/// route, and her revocation of his appointment of Eve blocks none.
+pub fn a_route_around_the_revoker_revives_the_appointment<C: Backend>() {
+    let carol_by_bob = d(BOB, CAROL, DOC, Power::Admin);
+    let eve_by_bob = d(BOB, EVE, DOC, Power::Admin);
+    let mut g: Harness<C> = build([
+        d(DOC, ALICE, DOC, Power::Admin).into(),
+        d(DOC, DAN, DOC, Power::Admin).into(),
+        d(ALICE, BOB, DOC, Power::Admin).into(),
+        carol_by_bob.into(),
+        d(DAN, CAROL, DOC, Power::Admin).into(),
+    ]);
+    g.insert(assume_verified(r(ALICE, &carol_by_bob)));
+    assert!(!g.is_live(&carol_by_bob.digest()));
+    assert_eq!(power(&g, DOC, CAROL), Some(Power::Admin));
+
+    // Dan's appointment of Bob opens a route around Alice's reach, so the
+    // appointment lives again.
+    g.insert(assume_verified(d(DAN, BOB, DOC, Power::Admin)));
+    assert!(g.is_live(&carol_by_bob.digest()));
+
+    g.insert(assume_verified(eve_by_bob));
+    g.insert(assume_verified(r(ALICE, &eve_by_bob)));
+    assert!(g.is_live(&eve_by_bob.digest()));
+    assert_eq!(power(&g, DOC, EVE), Some(Power::Admin));
+}
+
+/// A multi-device identity. `ALICE` is the identity, an Admin member of
+/// `MEMBERS`; `DAN` is its recovery key; `EVE` and `FRANK` are devices the
+/// recovery key made Admin members of `ALICE`. `BOB` is an Edit member of
+/// `MEMBERS`, and Members has Edit over Doc.
+///
+/// A device governs what the identity governs, and can remove Bob. It cannot
+/// remove its sibling, the recovery key, or the identity's own membership in
+/// Members: each is an Admin delegation whose subject its revocation spares,
+/// and nothing else on their routes is in its reach. A device it enrolls
+/// answers to it and to the recovery key, not to its sibling. The recovery key
+/// removes it.
+pub fn devices_answer_to_the_recovery_key<C: Backend>() {
+    let laptop = d(DAN, FRANK, ALICE, Power::Admin);
+    let phone = d(DAN, EVE, ALICE, Power::Admin);
+    let recovery = d(ALICE, DAN, ALICE, Power::Admin);
+    let alice_in_members = d(MEMBERS, ALICE, MEMBERS, Power::Admin);
+    let bob = d(MEMBERS, BOB, MEMBERS, Power::Edit);
+    let mut g: Harness<C> = build([
+        d(DOC, MEMBERS, DOC, Power::Edit).into(),
+        alice_in_members.into(),
+        bob.into(),
+        recovery.into(),
+        phone.into(),
+        laptop.into(),
+    ]);
+    assert_eq!(power(&g, MEMBERS, EVE), Some(Power::Admin));
+
+    for target in [&laptop, &recovery, &alice_in_members] {
+        g.insert(assume_verified(r(EVE, target)));
+        assert!(g.is_live(&target.digest()));
+    }
+    assert_eq!(power(&g, MEMBERS, FRANK), Some(Power::Admin));
+
+    g.insert(assume_verified(r(EVE, &bob)));
+    assert_eq!(power(&g, DOC, BOB), None);
+
+    let tablet = d(EVE, CAROL, ALICE, Power::Admin);
+    g.insert(assume_verified(tablet));
+    g.insert(assume_verified(r(FRANK, &tablet)));
+    assert_eq!(power(&g, MEMBERS, CAROL), Some(Power::Admin));
+    g.insert(assume_verified(r(DAN, &tablet)));
+    assert_eq!(power(&g, MEMBERS, CAROL), None);
+    assert_eq!(power(&g, MEMBERS, EVE), Some(Power::Admin));
+
+    g.insert(assume_verified(r(DAN, &phone)));
+    assert_eq!(power(&g, MEMBERS, EVE), None);
+    assert_eq!(power(&g, MEMBERS, FRANK), Some(Power::Admin));
+}
+
+// The patterns in `design/patterns/`: forwarder, ranked group, identity.
+const TEAM: u8 = 30;
+const DOC3: u8 = 31;
+const SUB_MODS: u8 = 32;
+const SENIOR_MODS_B: u8 = 33;
+const KEYS: u8 = 34;
+const DEVICES: u8 = 35;
+const RECOVERY: u8 = 36;
+
+/// `certs` with each `(revoker, target)` revocation added.
+fn revoked<C: Backend>(
+    certs: &[Issued<Delegation>],
+    revocations: &[(u8, &Issued<Delegation>)],
+) -> Harness<C> {
+    build(
+        certs.iter().map(|c| (*c).into()).chain(
+            revocations
+                .iter()
+                .map(|(k, h)| r::<C::Watermark>(*k, h).into()),
+        ),
+    )
+}
+
+/// `certs` with `k`'s revocation of every one of them.
+fn all_revoked_by<C: Backend>(certs: &[Issued<Delegation>], k: u8) -> Harness<C> {
+    let revocations: Vec<_> = certs.iter().map(|h| (k, h)).collect();
+    revoked(certs, &revocations)
+}
+
+/// `x`'s level over each of `subjects`.
+fn standing<C: Backend>(g: &Harness<C>, x: u8, subjects: &[u8]) -> Vec<Option<Power>> {
+    subjects.iter().map(|s| power(g, *s, x)).collect()
+}
+
+/// A forwarder (`design/patterns/forwarder.md`). Team's founding key makes
+/// Alice and Bob Admin members and is discarded; Carol shares Doc with Team,
+/// and later Other Doc. Both reach every member with no new membership. No
+/// member can remove another, nor anyone another member added: Bob adds Dan,
+/// and only Bob or Dan can end that. The grantor can withdraw from the whole
+/// team.
+pub fn forwarder_passes_later_grants_to_every_member<C: Backend>() {
+    let grant = d(CAROL, TEAM, DOC, Power::Admin);
+    let alice = d(TEAM, ALICE, TEAM, Power::Admin);
+    let bob = d(TEAM, BOB, TEAM, Power::Admin);
+    let dan = d(BOB, DAN, TEAM, Power::Admin);
+    let mut certs = alloc::vec![d(DOC, CAROL, DOC, Power::Admin), alice, bob, grant, dan];
+    let subjects = [DOC, OTHER_DOC, TEAM];
+    let g: Harness<C> = revoked(&certs, &[]);
+    for k in [ALICE, BOB, DAN] {
+        assert_eq!(power(&g, DOC, k), Some(Power::Admin));
+        assert_eq!(power(&g, OTHER_DOC, k), None);
+    }
+
+    certs.extend([
+        d(OTHER_DOC, CAROL, OTHER_DOC, Power::Admin),
+        d(CAROL, TEAM, OTHER_DOC, Power::Edit),
+    ]);
+    let g: Harness<C> = revoked(&certs, &[]);
+    for k in [ALICE, BOB, DAN] {
+        assert_eq!(power(&g, OTHER_DOC, k), Some(Power::Edit));
+    }
+
+    let by_alice = all_revoked_by::<C>(&certs, ALICE);
+    for k in [BOB, DAN] {
+        assert_eq!(
+            standing(&by_alice, k, &subjects),
+            standing(&g, k, &subjects)
+        );
+    }
+    let by_dan = all_revoked_by::<C>(&certs, DAN);
+    for k in [ALICE, BOB] {
+        assert_eq!(standing(&by_dan, k, &subjects), standing(&g, k, &subjects));
+    }
+    assert_eq!(
+        power(&revoked::<C>(&certs, &[(BOB, &dan)]), TEAM, DAN),
+        None
+    );
+
+    let withdrawn = revoked::<C>(&certs, &[(CAROL, &grant)]);
+    for k in [ALICE, BOB, DAN] {
+        assert_eq!(power(&withdrawn, DOC, k), None);
+        assert_eq!(power(&withdrawn, OTHER_DOC, k), Some(Power::Edit));
+    }
+}
+
+/// The ranked group of `design/patterns/ranked-group.md`. Team is a forwarder
+/// whose founding key makes senior mods and junior mods Admin members; Doc is
+/// rooted at Team. Junior mods' founding key appoints only senior mods, so
+/// every junior's appointment routes through senior mods. Alice founded
+/// senior mods and adds Bob, who adds Carol; Alice adds Dan to junior mods and
+/// Carol adds Eve. Bob shares Doc with Frank at Edit.
+///
+/// Everyone holds Admin over Doc and Team; the juniors hold nothing over
+/// senior mods. Any senior removes any junior, and a junior removes nobody but
+/// themselves: not a senior, and not another junior, even revoking every
+/// certificate in the set. What a junior can revoke is a share of Doc below
+/// Admin, because Doc is in the reach of everyone with Admin over it.
+pub fn ranked_group_seniors_remove_juniors<C: Backend>() {
+    let alice = d(SENIOR_MODS, ALICE, SENIOR_MODS, Power::Admin);
+    let bob = d(ALICE, BOB, SENIOR_MODS, Power::Admin);
+    let carol = d(BOB, CAROL, SENIOR_MODS, Power::Admin);
+    let dan = d(ALICE, DAN, JUNIOR_MODS, Power::Admin);
+    let eve = d(CAROL, EVE, JUNIOR_MODS, Power::Admin);
+    let share = d(BOB, FRANK, DOC, Power::Edit);
+    let certs = [
+        d(TEAM, SENIOR_MODS, TEAM, Power::Admin),
+        d(TEAM, JUNIOR_MODS, TEAM, Power::Admin),
+        alice,
+        d(JUNIOR_MODS, SENIOR_MODS, JUNIOR_MODS, Power::Admin),
+        bob,
+        dan,
+        carol,
+        eve,
+        d(DOC, TEAM, DOC, Power::Admin),
+        share,
+    ];
+    let subjects = [DOC, TEAM, SENIOR_MODS, JUNIOR_MODS];
+    let g: Harness<C> = revoked(&certs, &[]);
+    for k in [ALICE, BOB, CAROL, DAN, EVE] {
+        assert_eq!(power(&g, DOC, k), Some(Power::Admin));
+        assert_eq!(power(&g, JUNIOR_MODS, k), Some(Power::Admin));
+    }
+    for k in [DAN, EVE] {
+        assert_eq!(power(&g, SENIOR_MODS, k), None);
+    }
+
+    assert_eq!(
+        power(&revoked::<C>(&certs, &[(CAROL, &eve)]), DOC, EVE),
+        None
+    );
+    for k in [ALICE, BOB, CAROL] {
+        assert_eq!(
+            power(&revoked::<C>(&certs, &[(k, &dan)]), JUNIOR_MODS, DAN),
+            None
+        );
+    }
+    for (x, h) in [(BOB, &bob), (CAROL, &carol), (DAN, &dan), (EVE, &eve)] {
+        let after = revoked::<C>(&certs, &[(ALICE, h)]);
+        assert_eq!(standing(&after, x, &subjects), [None; 4]);
+    }
+
+    for (junior, others) in [
+        (DAN, [ALICE, BOB, CAROL, EVE]),
+        (EVE, [ALICE, BOB, CAROL, DAN]),
+    ] {
+        let after = all_revoked_by::<C>(&certs, junior);
+        for x in others {
+            assert_eq!(standing(&after, x, &subjects), standing(&g, x, &subjects));
+        }
+    }
+    assert!(!revoked::<C>(&certs, &[(DAN, &share)]).is_live(&share.digest()));
+}
+
+/// Ranks form a DAG, not only a tree. Junior mods' founding key appoints both
+/// senior tiers, so they are peers inside it: each adds juniors, and each
+/// removes only the juniors appointed through it. Alice, of senior mods,
+/// removes Dan, whom she appointed, but not Eve, whom Bob appointed through
+/// the second senior tier.
+pub fn ranked_group_parents_are_peers_in_a_shared_tier<C: Backend>() {
+    let dan = d(ALICE, DAN, JUNIOR_MODS, Power::Admin);
+    let eve = d(BOB, EVE, JUNIOR_MODS, Power::Admin);
+    let certs = [
+        d(TEAM, SENIOR_MODS, TEAM, Power::Admin),
+        d(TEAM, SENIOR_MODS_B, TEAM, Power::Admin),
+        d(TEAM, JUNIOR_MODS, TEAM, Power::Admin),
+        d(SENIOR_MODS, ALICE, SENIOR_MODS, Power::Admin),
+        d(SENIOR_MODS_B, BOB, SENIOR_MODS_B, Power::Admin),
+        d(JUNIOR_MODS, SENIOR_MODS, JUNIOR_MODS, Power::Admin),
+        d(JUNIOR_MODS, SENIOR_MODS_B, JUNIOR_MODS, Power::Admin),
+        dan,
+        eve,
+        d(DOC, TEAM, DOC, Power::Admin),
+    ];
+    for k in [ALICE, BOB, DAN, EVE] {
+        assert_eq!(
+            power(&revoked::<C>(&certs, &[]), DOC, k),
+            Some(Power::Admin)
+        );
+    }
+    assert_eq!(
+        power(&revoked::<C>(&certs, &[(ALICE, &dan)]), DOC, DAN),
+        None
+    );
+    assert_eq!(power(&revoked::<C>(&certs, &[(BOB, &eve)]), DOC, EVE), None);
+    assert_eq!(
+        power(&revoked::<C>(&certs, &[(ALICE, &eve)]), DOC, EVE),
+        Some(Power::Admin)
+    );
+    assert_eq!(
+        power(&revoked::<C>(&certs, &[(BOB, &dan)]), DOC, DAN),
+        Some(Power::Admin)
+    );
+}
+
+/// Why a ranked group needs a forwarder. Making junior mods an Admin member of
+/// senior mods passes everything senior mods holds to the juniors, but it also
+/// makes every junior an admin of senior mods: Admin over a role carries its
+/// grants and governs its roster at once. Juniors still cannot eject seniors,
+/// whose memberships are about senior mods and route around the juniors. But
+/// senior mods is in every junior's reach, and Eve's appointment routes
+/// through it, so Dan can remove her. Alice also founded junior mods, so
+/// Dan's appointment never passes senior mods, and Carol cannot remove him.
+/// With junior mods founded by senior mods instead, Carol can, and the two
+/// juniors can each remove the other.
+pub fn admin_membership_in_a_senior_tier_lets_juniors_duel<C: Backend>() {
+    let bob = d(ALICE, BOB, SENIOR_MODS, Power::Admin);
+    let carol = d(BOB, CAROL, SENIOR_MODS, Power::Admin);
+    let dan = d(ALICE, DAN, JUNIOR_MODS, Power::Admin);
+    let eve = d(CAROL, EVE, JUNIOR_MODS, Power::Admin);
+    let rest = [
+        d(SENIOR_MODS, ALICE, SENIOR_MODS, Power::Admin),
+        bob,
+        dan,
+        carol,
+        eve,
+        d(DOC, SENIOR_MODS, DOC, Power::Admin),
+        d(SENIOR_MODS, JUNIOR_MODS, SENIOR_MODS, Power::Admin),
+    ];
+    let subjects = [DOC, SENIOR_MODS, JUNIOR_MODS];
+
+    let founded_by_alice: Vec<_> = [
+        d(JUNIOR_MODS, ALICE, JUNIOR_MODS, Power::Admin),
+        d(ALICE, SENIOR_MODS, JUNIOR_MODS, Power::Admin),
+    ]
+    .into_iter()
+    .chain(rest)
+    .collect();
+    let g: Harness<C> = revoked(&founded_by_alice, &[]);
+    for k in [DAN, EVE] {
+        assert_eq!(power(&g, DOC, k), Some(Power::Admin));
+        assert_eq!(power(&g, SENIOR_MODS, k), Some(Power::Admin));
+    }
+    for junior in [DAN, EVE] {
+        let after = all_revoked_by::<C>(&founded_by_alice, junior);
+        for x in [BOB, CAROL] {
+            assert_eq!(standing(&after, x, &subjects), standing(&g, x, &subjects));
+        }
+    }
+    let carol_on_dan = revoked::<C>(&founded_by_alice, &[(CAROL, &dan)]);
+    assert_eq!(power(&carol_on_dan, JUNIOR_MODS, DAN), Some(Power::Admin));
+    assert_eq!(
+        power(&revoked::<C>(&founded_by_alice, &[(DAN, &eve)]), DOC, EVE),
+        None
+    );
+
+    let founded_by_seniors: Vec<_> = [d(JUNIOR_MODS, SENIOR_MODS, JUNIOR_MODS, Power::Admin)]
+        .into_iter()
+        .chain(rest)
+        .collect();
+    let carol_on_dan = revoked::<C>(&founded_by_seniors, &[(CAROL, &dan)]);
+    assert_eq!(power(&carol_on_dan, JUNIOR_MODS, DAN), None);
+    assert_eq!(
+        power(&revoked::<C>(&founded_by_seniors, &[(DAN, &eve)]), DOC, EVE),
+        None
+    );
+    assert_eq!(
+        power(&revoked::<C>(&founded_by_seniors, &[(EVE, &dan)]), DOC, DAN),
+        None
+    );
+}
+
+/// A new tier joins a ranked group with two certificates, each signed once:
+/// its founding edge, which ranks it under junior mods, and a hookup into the
+/// forwarder, which passes it everything Team holds. Frank and Gus, members of
+/// sub mods, then reach Doc, Other Doc, and Doc 3 shared later, and hold
+/// nothing over the tiers above. They cannot remove each other, and a junior
+/// removes either.
+///
+/// Alice appoints Bob to senior mods and Dan and Eve to junior mods, so Gus,
+/// whom Eve appoints, depends on neither Bob nor Dan. The hookup lives and
+/// dies with its signer's standing over Team, and anyone
+/// whose reach holds a node of the signer's route can undo it. Alice's answers
+/// only to seniors and survives any junior's removal; Bob's dies when Bob is
+/// removed; Dan's can be undone by any junior, Eve included. Two hookups keep
+/// the tier in as long as either survives.
+pub fn a_new_tier_hookup_answers_to_its_signer<C: Backend>() {
+    let bob = d(ALICE, BOB, SENIOR_MODS, Power::Admin);
+    let dan = d(ALICE, DAN, JUNIOR_MODS, Power::Admin);
+    let frank = d(DAN, FRANK, SUB_MODS, Power::Admin);
+    let gus = d(EVE, GUS, SUB_MODS, Power::Admin);
+    let group = [
+        d(TEAM, SENIOR_MODS, TEAM, Power::Admin),
+        d(TEAM, JUNIOR_MODS, TEAM, Power::Admin),
+        d(SENIOR_MODS, ALICE, SENIOR_MODS, Power::Admin),
+        d(JUNIOR_MODS, SENIOR_MODS, JUNIOR_MODS, Power::Admin),
+        bob,
+        dan,
+        d(ALICE, EVE, JUNIOR_MODS, Power::Admin),
+        d(DOC, TEAM, DOC, Power::Admin),
+        d(OTHER_DOC, TEAM, OTHER_DOC, Power::Admin),
+        d(SUB_MODS, JUNIOR_MODS, SUB_MODS, Power::Admin),
+        frank,
+        gus,
+    ];
+    let with = |hookups: &[Issued<Delegation>]| -> Vec<Issued<Delegation>> {
+        group.iter().chain(hookups).copied().collect()
+    };
+    let subjects = [DOC, OTHER_DOC, TEAM, SUB_MODS];
+
+    let unhooked: Harness<C> = revoked(&with(&[]), &[]);
+    assert_eq!(power(&unhooked, SUB_MODS, FRANK), Some(Power::Admin));
+    assert_eq!(power(&unhooked, DOC, FRANK), None);
+
+    let by_alice = d(ALICE, SUB_MODS, TEAM, Power::Admin);
+    let mut certs = with(&[by_alice]);
+    let g: Harness<C> = revoked(&certs, &[]);
+    for k in [FRANK, GUS] {
+        assert_eq!(standing(&g, k, &subjects), [Some(Power::Admin); 4]);
+        assert_eq!(power(&g, JUNIOR_MODS, k), None);
+        assert_eq!(power(&g, SENIOR_MODS, k), None);
+    }
+    for (k, other) in [(FRANK, GUS), (GUS, FRANK)] {
+        let after = all_revoked_by::<C>(&certs, k);
+        assert_eq!(
+            standing(&after, other, &subjects),
+            standing(&g, other, &subjects)
+        );
+    }
+    assert_eq!(
+        power(&revoked::<C>(&certs, &[(EVE, &frank)]), DOC, FRANK),
+        None
+    );
+    assert_eq!(
+        power(&revoked::<C>(&certs, &[(EVE, &by_alice)]), DOC, GUS),
+        Some(Power::Admin)
+    );
+    assert_eq!(
+        power(&revoked::<C>(&certs, &[(BOB, &by_alice)]), DOC, GUS),
+        None
+    );
+    assert_eq!(
+        power(&revoked::<C>(&certs, &[(ALICE, &dan)]), DOC, GUS),
+        Some(Power::Admin)
+    );
+    certs.extend([
+        d(DOC3, CAROL, DOC3, Power::Admin),
+        d(CAROL, TEAM, DOC3, Power::Admin),
+    ]);
+    assert_eq!(
+        power(&revoked::<C>(&certs, &[]), DOC3, FRANK),
+        Some(Power::Admin)
+    );
+
+    let by_bob = d(BOB, SUB_MODS, TEAM, Power::Admin);
+    let certs = with(&[by_bob]);
+    assert_eq!(
+        power(&revoked::<C>(&certs, &[(EVE, &by_bob)]), DOC, GUS),
+        Some(Power::Admin)
+    );
+    assert_eq!(
+        power(&revoked::<C>(&certs, &[(ALICE, &bob)]), DOC, GUS),
+        None
+    );
+
+    let by_dan = d(DAN, SUB_MODS, TEAM, Power::Admin);
+    let certs = with(&[by_dan]);
+    assert_eq!(
+        power(&revoked::<C>(&certs, &[(EVE, &by_dan)]), DOC, GUS),
+        None
+    );
+    assert_eq!(
+        power(&revoked::<C>(&certs, &[(ALICE, &dan)]), DOC, GUS),
+        None
+    );
+
+    let certs = with(&[by_bob, by_dan]);
+    for removed in [&bob, &dan] {
+        assert_eq!(
+            power(&revoked::<C>(&certs, &[(ALICE, removed)]), DOC, GUS),
+            Some(Power::Admin)
+        );
+    }
+    assert_eq!(
+        power(
+            &revoked::<C>(&certs, &[(ALICE, &bob), (ALICE, &dan)]),
+            DOC,
+            GUS
+        ),
+        None
+    );
+}
+
+/// Below Admin, a tier nests directly. Sub mods as an Edit member of junior
+/// mods passes Edit over everything junior mods reaches, and an Edit
+/// membership puts nothing in anyone's reach, so Frank and Gus cannot remove
+/// each other. As an Admin member, sub mods' members become admins of junior
+/// mods, which Gus's appointment routes through, and Frank can remove him.
+pub fn a_tier_nests_below_admin_without_a_forwarder<C: Backend>() {
+    let frank = d(DAN, FRANK, SUB_MODS, Power::Admin);
+    let gus = d(EVE, GUS, SUB_MODS, Power::Admin);
+    let group = [
+        d(TEAM, SENIOR_MODS, TEAM, Power::Admin),
+        d(TEAM, JUNIOR_MODS, TEAM, Power::Admin),
+        d(SENIOR_MODS, ALICE, SENIOR_MODS, Power::Admin),
+        d(JUNIOR_MODS, SENIOR_MODS, JUNIOR_MODS, Power::Admin),
+        d(ALICE, DAN, JUNIOR_MODS, Power::Admin),
+        d(ALICE, EVE, JUNIOR_MODS, Power::Admin),
+        d(DOC, TEAM, DOC, Power::Admin),
+        d(SUB_MODS, JUNIOR_MODS, SUB_MODS, Power::Admin),
+        frank,
+        gus,
+    ];
+    let subjects = [DOC, TEAM, JUNIOR_MODS, SUB_MODS];
+    let nest = |level: Power| -> Vec<Issued<Delegation>> {
+        group
+            .iter()
+            .copied()
+            .chain([d(DAN, SUB_MODS, JUNIOR_MODS, level)])
+            .collect()
+    };
+
+    let edit = nest(Power::Edit);
+    let g: Harness<C> = revoked(&edit, &[]);
+    assert_eq!(power(&g, DOC, FRANK), Some(Power::Edit));
+    assert_eq!(power(&g, JUNIOR_MODS, FRANK), Some(Power::Edit));
+    let by_frank = all_revoked_by::<C>(&edit, FRANK);
+    assert_eq!(
+        standing(&by_frank, GUS, &subjects),
+        standing(&g, GUS, &subjects)
+    );
+
+    let admin = nest(Power::Admin);
+    let g: Harness<C> = revoked(&admin, &[]);
+    assert_eq!(power(&g, DOC, FRANK), Some(Power::Admin));
+    assert_eq!(power(&g, JUNIOR_MODS, FRANK), Some(Power::Admin));
+    assert_eq!(
+        power(&revoked::<C>(&admin, &[(FRANK, &gus)]), DOC, GUS),
+        None
+    );
+}
+
+/// A person's identity as a ranked group (`design/patterns/identity.md`). Dave
+/// is the forwarder people share with: its founding key makes Keys and Devices
+/// Admin members and is discarded. Keys holds the recovery key; Devices'
+/// founding key appoints only Keys, so the recovery key enrols every device.
+/// Alice shares Doc with Dave.
+///
+/// Both devices act on Doc as Admin and hold nothing over Keys. Neither can
+/// remove the other, the recovery key, or Alice's grant, even revoking every
+/// certificate in the set. The recovery key removes a lost device, and Alice
+/// can withdraw her grant from the whole identity.
+pub fn identity_devices_answer_to_the_recovery_key<C: Backend>() {
+    let phone = d(RECOVERY, PHONE, DEVICES, Power::Admin);
+    let laptop = d(RECOVERY, LAPTOP, DEVICES, Power::Admin);
+    let grant = d(ALICE, DAVE, DOC, Power::Admin);
+    let certs = [
+        d(DOC, ALICE, DOC, Power::Admin),
+        d(DAVE, KEYS, DAVE, Power::Admin),
+        d(DAVE, DEVICES, DAVE, Power::Admin),
+        d(KEYS, RECOVERY, KEYS, Power::Admin),
+        d(DEVICES, KEYS, DEVICES, Power::Admin),
+        phone,
+        laptop,
+        grant,
+    ];
+    let subjects = [DOC, DAVE, KEYS, DEVICES];
+    let g: Harness<C> = revoked(&certs, &[]);
+    for k in [PHONE, LAPTOP, RECOVERY] {
+        assert_eq!(power(&g, DOC, k), Some(Power::Admin));
+    }
+    for k in [PHONE, LAPTOP] {
+        assert_eq!(power(&g, KEYS, k), None);
+    }
+
+    for (device, others) in [
+        (PHONE, [LAPTOP, RECOVERY, ALICE]),
+        (LAPTOP, [PHONE, RECOVERY, ALICE]),
+    ] {
+        let after = all_revoked_by::<C>(&certs, device);
+        for x in others {
+            assert_eq!(standing(&after, x, &subjects), standing(&g, x, &subjects));
+        }
+    }
+    let lost = revoked::<C>(&certs, &[(RECOVERY, &phone)]);
+    assert_eq!(power(&lost, DOC, PHONE), None);
+    assert_eq!(power(&lost, DOC, LAPTOP), Some(Power::Admin));
+    let withdrawn = revoked::<C>(&certs, &[(ALICE, &grant)]);
+    for k in [PHONE, LAPTOP, RECOVERY] {
+        assert_eq!(power(&withdrawn, DOC, k), None);
+    }
 }

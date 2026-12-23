@@ -25,8 +25,10 @@ additional_cargo_args = ["--features", "test_utils"]
 
 # Mutating `Debug`/`Display` impls only produces noisy survivors.
 #
-# `Context::excludes_an_endpoint` is a shortcut whose answer the following
-# search recomputes, so its mutants are equivalent (see its doc comment).
+# `excludes_an_endpoint`, in the reference evaluator, is a shortcut whose
+# answer the following search recomputes, so its mutants are equivalent (see
+# its doc comment). `same_exclusion` lets delegations share a search: answering
+# `false` for equal sets searches again for the same answer.
 #
 # `Keyhive::keyline` and `Keyhive::sign_certificate` have two definitions,
 # public for `test_utils` builds and `pub(crate)` otherwise. Mutants build
@@ -97,10 +99,10 @@ additional_cargo_args = ["--features", "test_utils"]
 exclude_re = [
   "<impl From<InvalidIdentifier> for SigningError>::from",
   "<impl LacksKeylineAnswer for ReceiveCgkaOpError<E>>::lacked -> .* with Some\\(Box::leak\\(Box::new\\(BTreeSet::new\\(\\)\\)\\)\\)",
-  "Context::excludes_an_endpoint",
   "Keyhive<[^>]*>::(keyline|sign_certificate) ",
   "Keyhive<[^>]*>::cache_replay_answers",
   "Keyhive<[^>]*>::settle_for_write",
+  "excludes_an_endpoint",
   "impl (arbitrary::)?Arbitrary",
   "impl (core::|std::)?(fmt::)?(Debug|Display) for",
   "keyhive_core/src/cgka.rs:.*Cgka::membership_sets -> .* with Ok\\(vec!\\[(BTreeSet::new\\(\\))?\\]\\)",
@@ -111,6 +113,7 @@ exclude_re = [
   "replace == with != in Keyhive<[^>]*>::require_keyline_answers",
   "replace Keyhive<[^>]*>::has_cgka_op -> bool with false",
   "replace RootSecrets::contains -> bool with false",
+  "replace same_exclusion -> bool with false",
   "replace \\|\\| with && in Cgka::apply_batch",
   "replace \\|\\| with && in Keyhive<[^>]*>::subject_views",
   "replace match guard readers == before with false in Keyhive<[^>]*>::reconcile_locked",

@@ -79,9 +79,10 @@ Groups may be members of groups, and the graph MAY contain cycles. Evaluation is
 
 ### Revocation
 
-- _Coverage._ A revocation by a delegation's issuer or audience breaks it on every route. A revocation by anyone else breaks it only on routes through the revoker's _admin reach_: the nodes it ever held `Admin` over, computed with every revocation ignored, so reach only grows. A revocation that reaches nothing is inert, not invalid.
+- _Coverage._ A revocation by a delegation's issuer or audience breaks it on every route. A revocation by anyone else breaks it only on routes through the revoker's _admin reach_: the nodes it ever held `Admin` over, computed with every revocation ignored, so reach only grows. When the revoked delegation is `Admin`, its own subject does not count. A revocation that reaches nothing is inert, not invalid.
 - _No seniority rule._ An edge above your admin reach never routes through it, so you cannot revoke the branch you stand on.
-- _Concurrent revocations._ Both stand ([permanence][keyline permanence]). Peers who revoke each other are resolved by rotating the role, not by a tiebreak.
+- _Peer immunity._ Admins of one node cannot remove each other: their memberships are `Admin` delegations about that node, which a third party's revocation spares ([Keyline, Peer Immunity][keyline peer immunity]). A senior tier removes a junior one when every route into the junior role passes through the senior role.
+- _Concurrent revocations._ Both stand ([permanence][keyline permanence]), with no tiebreak.
 - _Cascades._ Revoking a delegation implicitly ends everything that depended on its audience's standing, without enumerating it.
 - _Retention._ Revoked certificates are kept: later certificates may depend on them, and a re-grant cites them.
 
@@ -103,7 +104,7 @@ The capability graph determines membership of a document's BeeKEM tree: every in
 - _No delegator-independence._ If your standing ends, everything you delegated goes with it. When that is not wanted, the revoker can re-issue the removed member's delegations (_adoption_).
 - _Membership is visible to relays._ A `Relay` must see the graph to evaluate it.
 - _Causal, not temporal._ A genuinely old operation arriving late is indistinguishable from a back-dated one; see the [threat model](./threat_model.md#t5-back-dating).
-- _Mutual destruction._ Peers holding `Admin` over the same node can revoke each other, and both revocations stand. Recovery is rotating the role.
+- _Rogue peers._ Peers holding `Admin` over the same node cannot remove each other, so a rogue admin is removed from above, by rotating the role. A root role has nothing above it.
 
 ## FAQ
 
@@ -128,6 +129,7 @@ No. Forbidding delegation leads users to share secret keys instead. Attenuate: d
 [Keyline]: ./keyline/README.md
 [keyline computation]: ./keyline/README.md#computation
 [keyline glossary]: ./keyline/README.md#glossary
+[keyline peer immunity]: ./keyline/README.md#peer-immunity
 [keyline permanence]: ./keyline/README.md#permanence
 [PoLA]: https://en.wikipedia.org/wiki/Principle_of_least_privilege
 [SPKI]: https://datatracker.ietf.org/doc/html/rfc2693

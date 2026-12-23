@@ -536,7 +536,7 @@ impl<W> View<W> {
         self.closure.get_or_init(|| {
             let mut closure = Reference::new();
             closure.insert_all(self.certificates.iter().cloned());
-            closure.evaluate_with(self.reaches.clone());
+            closure.evaluate_with(&self.reaches);
             Box::new(closure)
         })
     }
